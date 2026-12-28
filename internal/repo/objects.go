@@ -169,8 +169,9 @@ func (s *session) flush() error {
 	return nil
 }
 
-// requested checks a tree or changeset whose ID came from the client. All other IDs come from something stored, so if there is no such
-// object, that is the client's mistake only here, and damage everywhere else.
+// requested checks a tree or changeset whose ID came from the client. All other
+// IDs come from something stored, so if there is no such object, that is the
+// client's mistake only here, and damage everywhere else.
 func (s *session) requested(ctx context.Context, kind object.Kind, id object.ID) error {
 	_, err := s.load(ctx, objectKey(kind, id))
 	if errors.Is(err, ErrNotFound) {

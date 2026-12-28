@@ -220,6 +220,24 @@ func TestLandAfterLostReply(t *testing.T) {
 	}
 }
 
+// TestLandOnBusyBranch checks that only the server keeps trying when others
+// land first.
+func TestLandOnBusyBranch(t *testing.T) {
+	server, url := startServer(t)
+	u := newUser(t, url)
+	u.scm("checkout", "--create", "project")
+	u = u.in("project")
+	u.write("a", "1")
+	u.scm("commit", "-m", "A")
+	server.loseReply(connect.CodeAborted)
+	if got := u.try("land"); got.code != ExitError {
+		t.Errorf("landing on a busy branch: %+v", got)
+	}
+	if server.changes != 1 {
+		t.Errorf("the client asked %d times, want 1", server.changes)
+	}
+}
+
 // The server creates main, but the client gives up before it hears of it. The
 // next land has more changesets, and must still work.
 func TestLandAfterUnknownCreation(t *testing.T) {

@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS refs (
 	name      TEXT    NOT NULL,
 	version   INTEGER NOT NULL,
 	changeset TEXT    NOT NULL,
-	deleted   INTEGER NOT NULL,
 	entry     BLOB    NOT NULL,
 	PRIMARY KEY (repo, name)
 ) WITHOUT ROWID`
@@ -40,10 +39,23 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	if _, err := db.ExecContext(ctx, schema); err != nil {
+	if err := prepare(ctx, db); err != nil {
 		return nil, errors.Join(fmt.Errorf("open %s: %w", path, err), db.Close())
 	}
 	return db, nil
+}
+
+func prepare(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		return err
+	}
+	// Databases from before 2026-12-28 have this column, which nothing ever set.
+	var old bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pragma_table_info('refs') WHERE name = 'deleted')").Scan(&old)
+	if err == nil && old {
+		_, err = db.ExecContext(ctx, "ALTER TABLE refs DROP COLUMN deleted")
+	}
+	return err
 }
 
 type store struct {
@@ -57,12 +69,12 @@ func New(db *sql.DB, repo string) refstore.Store {
 	return &store{db: db, repo: repo}
 }
 
-const columns = "name, version, changeset, deleted, entry"
+const columns = "name, version, changeset, entry"
 
 func scan(row interface{ Scan(...any) error }) (refstore.Ref, error) {
 	var ref refstore.Ref
 	var changeset string
-	if err := row.Scan(&ref.Name, &ref.Version, &changeset, &ref.Deleted, &ref.Entry); err != nil {
+	if err := row.Scan(&ref.Name, &ref.Version, &changeset, &ref.Entry); err != nil {
 		return refstore.Ref{}, err
 	}
 	return ref, ref.Changeset.UnmarshalText([]byte(changeset))
@@ -88,8 +100,8 @@ func (s *store) Create(ctx context.Context, ref refstore.Ref) error {
 		return err
 	}
 	return s.write(ctx, "create", ref, refstore.ErrAlreadyExists,
-		"INSERT INTO refs (repo, "+columns+") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-		s.repo, ref.Name, ref.Version, ref.Changeset.String(), ref.Deleted, entry(ref))
+		"INSERT INTO refs (repo, "+columns+") VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+		s.repo, ref.Name, ref.Version, ref.Changeset.String(), entry(ref))
 }
 
 func (s *store) Update(ctx context.Context, ref refstore.Ref, oldVersion int64) error {
@@ -97,8 +109,8 @@ func (s *store) Update(ctx context.Context, ref refstore.Ref, oldVersion int64) 
 		return err
 	}
 	return s.write(ctx, "update", ref, refstore.ErrVersionMismatch,
-		"UPDATE refs SET version = ?, changeset = ?, deleted = ?, entry = ? WHERE repo = ? AND name = ? AND version = ?",
-		ref.Version, ref.Changeset.String(), ref.Deleted, entry(ref), s.repo, ref.Name, oldVersion)
+		"UPDATE refs SET version = ?, changeset = ?, entry = ? WHERE repo = ? AND name = ? AND version = ?",
+		ref.Version, ref.Changeset.String(), entry(ref), s.repo, ref.Name, oldVersion)
 }
 
 // entry keeps a nil slice from being stored as NULL.

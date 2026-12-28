@@ -25,6 +25,7 @@ type testServer struct {
 
 	mu       sync.Mutex
 	failWith connect.Code // if set, the next change gets this for a reply
+	changes  int          // how many were asked for
 }
 
 // startServer runs a server. It accepts the token "secret", which is Ada's and
@@ -77,6 +78,7 @@ func (s *testServer) lost(path string) connect.Code {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.changes++
 	code := s.failWith
 	s.failWith = 0
 	return code

@@ -104,7 +104,7 @@ func (r *Repo) Ref(ctx context.Context, name string) (refstore.Ref, error) {
 	switch {
 	case errors.Is(err, refstore.ErrInvalidName):
 		return refstore.Ref{}, invalid(err)
-	case errors.Is(err, refstore.ErrNotFound), err == nil && ref.Deleted:
+	case errors.Is(err, refstore.ErrNotFound):
 		return refstore.Ref{}, fmt.Errorf("ref %s: %w", name, ErrNotFound)
 	}
 	return ref, rowError(err)
@@ -125,24 +125,13 @@ func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (r
 	if err := refstore.ValidateList(prefix, after, limit); err != nil {
 		return nil, "", invalid(err)
 	}
-	for {
-		page, err := r.refs.List(ctx, prefix, after, limit)
-		if err != nil {
-			return nil, "", rowError(err)
-		}
-		for _, ref := range page {
-			after = ref.Name
-			if ref.Deleted {
-				continue
-			}
-			if refs = append(refs, ref); len(refs) == limit {
-				return refs, after, nil
-			}
-		}
-		if len(page) < limit {
-			return refs, "", nil
-		}
+	if refs, err = r.refs.List(ctx, prefix, after, limit); err != nil {
+		return nil, "", rowError(err)
 	}
+	if len(refs) == limit {
+		next = refs[limit-1].Name
+	}
+	return refs, next, nil
 }
 
 // CreateRef creates a ref that points at an existing changeset. If the ref is
@@ -196,8 +185,7 @@ func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choo
 }
 
 // settled reads a ref for changing it, and makes sure that the ref and its log
-// agree. If there is no such ref, or a deleted one, the result has no Changeset
-// but does have the version to move on from.
+// agree. If there is no such ref, the result has only the name.
 //
 // The newest log entry must be in the blob store before the ref moves, because
 // the row then loses its copy. And the log must not go on after that entry. If
@@ -216,7 +204,7 @@ func (r *Repo) settled(ctx context.Context, name string) (refstore.Ref, error) {
 		}
 		_, err := r.blobs.Stat(ctx, logKey(name, ref.Version+1))
 		if errors.Is(err, blobstore.ErrNotFound) {
-			break
+			return ref, nil
 		}
 		if err != nil {
 			return refstore.Ref{}, err
@@ -231,10 +219,6 @@ func (r *Repo) settled(ctx context.Context, name string) (refstore.Ref, error) {
 		}
 		ref = now
 	}
-	if ref.Deleted {
-		ref.Changeset = object.ID{}
-	}
-	return ref, nil
 }
 
 // row reads a ref's row. If there is none, the result has only the name.

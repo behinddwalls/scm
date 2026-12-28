@@ -26,10 +26,11 @@ CREATE TABLE IF NOT EXISTS refs (
 	name      TEXT COLLATE "C" NOT NULL,
 	version   BIGINT           NOT NULL,
 	changeset TEXT             NOT NULL,
-	deleted   BOOLEAN          NOT NULL,
 	entry     BYTEA            NOT NULL,
 	PRIMARY KEY (repo, name)
-)`
+);
+-- Databases from before 2026-12-28 have this column, which nothing ever set.
+ALTER TABLE refs DROP COLUMN IF EXISTS deleted`
 
 // migrationLock is an arbitrary number that names the advisory lock held while
 // the schema changes.
@@ -63,12 +64,12 @@ func New(db *pgxpool.Pool, repo string) refstore.Store {
 	return &store{db: db, repo: repo}
 }
 
-const columns = "name, version, changeset, deleted, entry"
+const columns = "name, version, changeset, entry"
 
 func scan(row pgx.Row) (refstore.Ref, error) {
 	var ref refstore.Ref
 	var changeset string
-	if err := row.Scan(&ref.Name, &ref.Version, &changeset, &ref.Deleted, &ref.Entry); err != nil {
+	if err := row.Scan(&ref.Name, &ref.Version, &changeset, &ref.Entry); err != nil {
 		return refstore.Ref{}, err
 	}
 	return ref, ref.Changeset.UnmarshalText([]byte(changeset))
@@ -91,7 +92,7 @@ func (s *store) Get(ctx context.Context, name string) (refstore.Ref, error) {
 
 func (s *store) Create(ctx context.Context, ref refstore.Ref) error {
 	return s.write(ctx, "create", ref, refstore.ErrAlreadyExists,
-		"INSERT INTO refs (repo, "+columns+") VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING")
+		"INSERT INTO refs (repo, "+columns+") VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING")
 }
 
 // Update relies on Postgres checking the condition again after waiting for
@@ -99,12 +100,12 @@ func (s *store) Create(ctx context.Context, ref refstore.Ref) error {
 // first changes it.
 func (s *store) Update(ctx context.Context, ref refstore.Ref, oldVersion int64) error {
 	return s.write(ctx, "update", ref, refstore.ErrVersionMismatch,
-		"UPDATE refs SET version = $3, changeset = $4, deleted = $5, entry = $6 WHERE repo = $1 AND name = $2 AND version = $7",
+		"UPDATE refs SET version = $3, changeset = $4, entry = $5 WHERE repo = $1 AND name = $2 AND version = $6",
 		oldVersion)
 }
 
 // write runs a statement that changes one row, or none if its condition does
-// not hold, which it reports as unmet. The statement's first six parameters are
+// not hold, which it reports as unmet. The statement's first five parameters are
 // the repository and the ref's columns, and extra holds the rest.
 func (s *store) write(ctx context.Context, op string, ref refstore.Ref, unmet error, query string, extra ...any) error {
 	if err := refstore.ValidateName(ref.Name); err != nil {
@@ -114,7 +115,7 @@ func (s *store) write(ctx context.Context, op string, ref refstore.Ref, unmet er
 	if entry == nil {
 		entry = []byte{} // nil would be stored as NULL
 	}
-	args := append([]any{s.repo, ref.Name, ref.Version, ref.Changeset.String(), ref.Deleted, entry}, extra...)
+	args := append([]any{s.repo, ref.Name, ref.Version, ref.Changeset.String(), entry}, extra...)
 	result, err := s.db.Exec(ctx, query, args...)
 	if err == nil && result.RowsAffected() == 0 {
 		err = unmet
