@@ -12,6 +12,7 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
+    # Allows about 11 targets at 5 minutes each.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -21,7 +22,7 @@ jobs:
       - name: Fuzz each target for 5 minutes
         run: ./.github/fuzz.sh 5m
       - name: Keep the failing inputs
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:
           name: failing-inputs
