@@ -114,8 +114,13 @@ has them:
    the backup may come from an older version.
 3. For every ref you know of, run `scm-server recover <repo> <ref>` with the
    server's settings. That includes refs made after the backup, and the `git/`
-   ones that importing makes. With Compose, that is `docker compose run --rm
-   scm-server recover <repo> <ref>`.
+   ones that importing makes. For the server that `make start` runs, that is:
+
+   ```sh
+   ./bazel run //tools:compose -- --project-directory "$PWD" \
+   	run --rm scm-server recover <repo> <ref>
+   ```
+
 4. Start the servers again.
 
 If a standby can take over from the database, replicate to it synchronously.
@@ -138,7 +143,8 @@ it. The first build takes a few minutes, and later ones only redo what changed.
 Tests that need git, Postgres or S3 start one of their own, so nothing has to be
 running first. S3 there is [SeaweedFS](https://github.com/seaweedfs/seaweedfs).
 [internal/testtools](internal/testtools) does this, and
-[tools/prebuilt.bzl](tools/prebuilt.bzl) has the versions.
+[tools/prebuilt.bzl](tools/prebuilt.bzl) has the versions. The tests run on a Mac
+too, but CI only runs them on Linux, because servers run there.
 
 `make tidy` formats the code and updates the files that are made from others:
 the `BUILD.bazel` files after you add a file or an import, `go.mod`, and the Go
