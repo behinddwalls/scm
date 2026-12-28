@@ -159,8 +159,8 @@ type CommitResult struct {
 // Commit records every local change as a changeset on the server. The checkout
 // then has it as its base. No ref includes the changeset until Land.
 func Commit(ctx context.Context, c *remote.Client, w *worktree.Worktree, message string, extraIgnore []byte) (CommitResult, error) {
-	if !w.Checkout().SyncingTo.IsZero() {
-		return CommitResult{}, errors.New("a sync was interrupted: run \"scm sync\" to finish it first")
+	if err := checkNotSyncing(w); err != nil {
+		return CommitResult{}, err
 	}
 	if err := checkResolved(w); err != nil {
 		return CommitResult{}, err
@@ -268,6 +268,9 @@ type LandResult struct {
 // Land moves the checkout's ref to include everything committed here. Either
 // all of it lands or nothing does.
 func Land(ctx context.Context, c *remote.Client, w *worktree.Worktree) (LandResult, error) {
+	if err := checkNotSyncing(w); err != nil {
+		return LandResult{}, err
+	}
 	at := w.Checkout()
 	if at.Unlanded == nil {
 		return LandResult{}, ErrNothingToLand

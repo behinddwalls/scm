@@ -48,7 +48,7 @@ the latest main.`,
 			}
 			fmt.Fprintf(app.Out, "Now at %s. Files updated: %d\n", got.Head, got.Updated)
 			printPaths(app, "Your edits were combined with new ones in:", got.Merged)
-			printPaths(app, "These also changed on "+w.Checkout().Ref+" and can't be combined. Yours were kept:", got.Kept)
+			printPaths(app, "These also changed on "+w.Checkout().Ref+" and can't be combined. Yours were kept, and your next commit replaces theirs:", got.Kept)
 			printPaths(app, "Conflicts. Choose a version in each of these files, and remove the marker lines:", got.Conflicts)
 			if got.Unfolded > 0 {
 				fmt.Fprintf(app.Out, "Changesets that you had not landed are edits again (%d). Commit them when you are ready.\n", got.Unfolded)

@@ -44,10 +44,18 @@ type Checkout struct {
 	// set when the checkout is opened, that was interrupted, and the files are
 	// partly of one changeset and partly of the other.
 	SyncingTo object.ID `json:"syncingTo,omitzero"`
-	// Conflicts lists files in which a sync left both versions for the user to
-	// choose from, or was about to when it was interrupted. The next commit
-	// clears it.
-	Conflicts []string `json:"conflicts,omitempty"`
+	// Combined says what each file becomes that changed on both sides of a sync.
+	// It is saved before the files change, so after an interruption it tells
+	// which of them are done. The next commit clears it.
+	Combined map[string]Combined `json:"combined,omitempty"`
+}
+
+// Combined is a file with the changes of both sides.
+type Combined struct {
+	File
+	// Conflict means that it has both versions of some lines, for the user to
+	// choose from.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 // Unlanded describes the changesets that were committed here and have not

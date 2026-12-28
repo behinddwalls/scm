@@ -89,7 +89,10 @@ type syncPlan struct {
 	update []string // files that take the version in head
 	remove []string
 	merge  []string
-	result SyncResult
+	// combined says what the files in merge become. It also has those that an
+	// interrupted sync has already written.
+	combined map[string]worktree.Combined
+	result   SyncResult
 }
 
 func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head object.ID, extraIgnore []byte) (SyncResult, error) {
@@ -118,7 +121,11 @@ func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head ob
 		return SyncResult{}, err
 	}
 
-	p := plan(base, local, headFiles)
+	var before map[string]worktree.Combined
+	if !at.SyncingTo.IsZero() {
+		before = at.Combined
+	}
+	p := plan(base, local, headFiles, before)
 	p.result.Head = head
 	if at.Unlanded != nil {
 		p.result.Unfolded = len(at.Unlanded.Changesets)
@@ -130,11 +137,11 @@ func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head ob
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if err := w.StartSync(head, p.result.Conflicts); err != nil {
+	if err := w.StartSync(head, p.combined); err != nil {
 		return SyncResult{}, err
 	}
 	if err := p.apply(ctx, c, w, at.Repo, merged); err != nil {
-		return SyncResult{}, fmt.Errorf("the sync stopped halfway, so run it again after fixing this: %w", err)
+		return SyncResult{}, fmt.Errorf("the sync stopped halfway. Fix this, and run it again before you edit anything: %w", err)
 	}
 	return p.result, w.Synced()
 }
@@ -165,8 +172,10 @@ func filesAt(ctx context.Context, c *remote.Client, src worktree.Source, id obje
 }
 
 // plan compares three versions of every file. A missing file is the zero File.
-func plan(base, local, head map[string]worktree.File) *syncPlan {
-	p := &syncPlan{local: local, head: head}
+// If an earlier sync to the same head was interrupted, before is what it was
+// going to write into the files that it combined.
+func plan(base, local, head map[string]worktree.File, before map[string]worktree.Combined) *syncPlan {
+	p := &syncPlan{local: local, head: head, combined: make(map[string]worktree.Combined)}
 	all := maps.Clone(base)
 	if all == nil {
 		all = make(map[string]worktree.File)
@@ -175,7 +184,11 @@ func plan(base, local, head map[string]worktree.File) *syncPlan {
 	maps.Copy(all, head)
 	for _, name := range slices.Sorted(maps.Keys(all)) {
 		b, l, h := base[name], local[name], head[name]
+		done, ok := before[name]
 		switch {
+		case ok && l == done.File:
+			// Combining it again could apply the same change twice.
+			p.combined[name] = done
 		case l == h || b == h:
 			// Either there is nothing to do, or the change is only local.
 		case b == l && h == worktree.File{}:
@@ -213,14 +226,9 @@ func (p *syncPlan) check(w *worktree.Worktree) error {
 	return w.CheckPaths(slices.Sorted(maps.Keys(after)))
 }
 
-type mergedFile struct {
-	path string
-	file worktree.File
-	text string
-}
-
-// mergeAll combines the files that changed on both sides, in memory.
-func (p *syncPlan) mergeAll(ctx context.Context, c *remote.Client, w *worktree.Worktree, at worktree.Checkout, base map[string]worktree.File) ([]mergedFile, error) {
+// mergeAll combines the files that changed on both sides, in memory. It returns
+// their new content by path, without those that can't be combined.
+func (p *syncPlan) mergeAll(ctx context.Context, c *remote.Client, w *worktree.Worktree, at worktree.Checkout, base map[string]worktree.File) (map[string]string, error) {
 	var ids []object.ID
 	for _, name := range p.merge {
 		if b, ok := base[name]; ok {
@@ -233,7 +241,7 @@ func (p *syncPlan) mergeAll(ctx context.Context, c *remote.Client, w *worktree.W
 	if err != nil {
 		return nil, err
 	}
-	var all []mergedFile
+	texts := make(map[string]string)
 	for _, name := range p.merge {
 		b, l, h := base[name], p.local[name], p.head[name]
 		mine, err := readLocal(w, name)
@@ -245,30 +253,31 @@ func (p *syncPlan) mergeAll(ctx context.Context, c *remote.Client, w *worktree.W
 			p.result.Kept = append(p.result.Kept, name)
 			continue
 		}
-		if slices.Contains(at.Conflicts, name) && hasMarkers(mine.text) {
-			// An interrupted sync has already merged it.
-			p.result.Conflicts = append(p.result.Conflicts, name)
-			continue
-		}
 		text, conflict := merge(before.text, mine.text, theirs.text, "yours", at.Ref)
-		m := mergedFile{path: name, text: text, file: worktree.File{Mode: l.Mode, ID: object.Sum(object.KindBlob, []byte(text))}}
+		mode := l.Mode
 		if l.Mode == b.Mode {
-			m.file.Mode = h.Mode
+			mode = h.Mode
 		}
-		all = append(all, m)
-		if conflict {
+		texts[name] = text
+		p.combined[name] = worktree.Combined{
+			File:     worktree.File{Mode: mode, ID: object.Sum(object.KindBlob, []byte(text))},
+			Conflict: conflict,
+		}
+	}
+	slices.Sort(p.result.Kept)
+	for _, name := range slices.Sorted(maps.Keys(p.combined)) {
+		if p.combined[name].Conflict {
 			p.result.Conflicts = append(p.result.Conflicts, name)
 		} else {
 			p.result.Merged = append(p.result.Merged, name)
 		}
 	}
-	slices.Sort(p.result.Kept)
-	return all, nil
+	return texts, nil
 }
 
 // apply changes the files on disk, and then the record of the base. If it is
 // interrupted, running the sync again picks up where it stopped.
-func (p *syncPlan) apply(ctx context.Context, c *remote.Client, w *worktree.Worktree, repo string, merged []mergedFile) error {
+func (p *syncPlan) apply(ctx context.Context, c *remote.Client, w *worktree.Worktree, repo string, merged map[string]string) error {
 	for _, name := range p.remove { // first, because a folder may take its place
 		if err := w.Delete(name, p.local[name]); err != nil {
 			return err
@@ -280,8 +289,8 @@ func (p *syncPlan) apply(ctx context.Context, c *remote.Client, w *worktree.Work
 	if err != nil {
 		return err
 	}
-	for _, m := range merged {
-		if err := w.Replace(m.path, p.local[m.path], m.file, strings.NewReader(m.text)); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(merged)) {
+		if err := w.Replace(name, p.local[name], p.combined[name].File, strings.NewReader(merged[name])); err != nil {
 			return err
 		}
 	}
@@ -299,10 +308,22 @@ func (p *syncPlan) apply(ctx context.Context, c *remote.Client, w *worktree.Work
 // ErrUnresolved means that files still have both versions of a conflict.
 var ErrUnresolved = errors.New("choose between the versions in these files first, and remove the marker lines")
 
-// checkResolved looks for markers in the files that a sync left them in.
+// checkResolved returns ErrUnresolved if files still have both versions.
 func checkResolved(w *worktree.Worktree) error {
+	if left := Unresolved(w); left != nil {
+		return fmt.Errorf("%w:\n  %s", ErrUnresolved, strings.Join(left, "\n  "))
+	}
+	return nil
+}
+
+// Unresolved looks for markers in the files that a sync left them in.
+func Unresolved(w *worktree.Worktree) []string {
 	var left []string
-	for _, name := range w.Checkout().Conflicts {
+	combined := w.Checkout().Combined
+	for _, name := range slices.Sorted(maps.Keys(combined)) {
+		if !combined[name].Conflict {
+			continue
+		}
 		c, err := readLocal(w, name)
 		if err != nil {
 			continue // deleting or replacing it is a way to resolve it
@@ -311,8 +332,13 @@ func checkResolved(w *worktree.Worktree) error {
 			left = append(left, name)
 		}
 	}
-	if left == nil {
-		return nil
+	return left
+}
+
+// checkNotSyncing makes sure that the files are all of one changeset.
+func checkNotSyncing(w *worktree.Worktree) error {
+	if !w.Checkout().SyncingTo.IsZero() {
+		return errors.New("a sync was interrupted: run \"scm sync\" to finish it first")
 	}
-	return fmt.Errorf("%w:\n  %s", ErrUnresolved, strings.Join(left, "\n  "))
+	return nil
 }
