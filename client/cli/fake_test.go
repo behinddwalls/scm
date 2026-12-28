@@ -27,6 +27,7 @@ type fakeServer struct {
 	scmv1connect.UnimplementedFileServiceHandler
 	scmv1connect.UnimplementedChangesetServiceHandler
 	scmv1connect.UnimplementedRefServiceHandler
+	scmv1connect.UnimplementedImportServiceHandler
 
 	mu         sync.Mutex
 	blobs      map[string][]byte
@@ -35,6 +36,7 @@ type fakeServer struct {
 	refs       map[string]string // changeset by ref
 	landed     map[string]string // new head by request ID
 	copyOf     map[string]string // the original of a rebased changeset
+	imported   map[string]string // changeset by git commit
 
 	failWith connect.Code // if set, the next change to a ref gets this for a reply
 }
@@ -54,6 +56,7 @@ func startServer(t *testing.T) (*fakeServer, string) {
 		refs:       make(map[string]string),
 		landed:     make(map[string]string),
 		copyOf:     make(map[string]string),
+		imported:   make(map[string]string),
 	}
 	mux := http.NewServeMux()
 	mux.Handle(scmv1connect.NewServerServiceHandler(f))
@@ -61,6 +64,7 @@ func startServer(t *testing.T) (*fakeServer, string) {
 	mux.Handle(scmv1connect.NewFileServiceHandler(f))
 	mux.Handle(scmv1connect.NewChangesetServiceHandler(f))
 	mux.Handle(scmv1connect.NewRefServiceHandler(f))
+	mux.Handle(scmv1connect.NewImportServiceHandler(f))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer secret" {
 			w.Header().Set("Content-Type", "application/json")

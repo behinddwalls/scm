@@ -15,9 +15,10 @@ This is early work. What exists so far:
 - `extension/refstore`: the same for refs, with SQLite and Postgres
   implementations.
 - `cmd/scm` and `client`: the command line client. `scm --help`
-  lists what it can do: log in, check out a repository, commit and land.
+  lists what it can do: log in, import a git repository, check one out,
+  commit and land.
 - `client/gitimport`: copies a git repository's history to a server, one
-  changeset for each commit. No command uses it yet.
+  changeset for each commit.
 
 ## Development
 
