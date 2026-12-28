@@ -477,8 +477,9 @@ client against the container image.
 
 Bazel builds and tests everything. It pins the Go toolchain, the C compiler that
 the race detector needs, and the git, Postgres and SeaweedFS that tests run. So
-a test gives the same result on any machine, and one whose inputs didn't change
-isn't run again.
+every machine uses the same tools, and a test whose inputs didn't change isn't
+run again. The test of many clients landing at once is different each time, so
+it also runs every night, many times over, beside the fuzzing.
 
 ## Not built yet
 

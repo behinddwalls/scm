@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/behinddwalls/scm/internal/testtools"
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 func (u *user) path(name string) string { return filepath.Join(u.dir, name) }
@@ -66,7 +66,7 @@ func tree(t *testing.T, dir string) map[string]string {
 
 // TestDiffIsAPatch has git apply the output of diff to a second checkout.
 func TestDiffIsAPatch(t *testing.T) {
-	testtools.UseGit(t)
+	testgit.Use(t)
 	_, url := startServer(t)
 	u := newProject(t, url)
 	long := strings.Repeat("line\n", 50)

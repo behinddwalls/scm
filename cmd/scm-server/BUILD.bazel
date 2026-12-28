@@ -61,7 +61,7 @@ go_test(
         "//api/scm/v1:scm",
         "//api/scm/v1/scmv1connect",
         "//extension/auth/static",
-        "//internal/testtools",
+        "//internal/testtools/testservers",
         "@com_connectrpc_connect//:connect",
     ],
 )

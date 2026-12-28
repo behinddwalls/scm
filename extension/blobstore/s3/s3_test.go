@@ -16,10 +16,10 @@ import (
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/blobstore/blobstoretest"
 	"github.com/behinddwalls/scm/extension/blobstore/s3"
-	"github.com/behinddwalls/scm/internal/testtools"
+	"github.com/behinddwalls/scm/internal/testtools/testservers"
 )
 
-func TestMain(m *testing.M) { testtools.Main(m) }
+func TestMain(m *testing.M) { testservers.Main(m) }
 
 // partSize matches the constant of the same name in the package. A blob of at
 // least this size is sent in parts.
@@ -152,7 +152,7 @@ func TestKeyTooLongWithPrefix(t *testing.T) {
 // connect returns a client for the server under test, and a bucket on it.
 func connect(t *testing.T) (*awss3.Client, string) {
 	t.Helper()
-	server := testtools.StartS3(t)
+	server := testservers.StartS3(t)
 	return server.Client(), server.Bucket
 }
 

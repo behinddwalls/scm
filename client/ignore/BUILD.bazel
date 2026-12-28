@@ -11,5 +11,5 @@ go_test(
     name = "ignore_test",
     srcs = ["ignore_test.go"],
     embed = [":ignore"],
-    deps = ["//internal/testtools"],
+    deps = ["//internal/testtools/testgit"],
 )

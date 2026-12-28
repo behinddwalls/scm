@@ -54,7 +54,7 @@ go_test(
         "//client/workflow",
         "//extension/auth",
         "//extension/auth/static",
-        "//internal/testtools",
+        "//internal/testtools/testgit",
         "//server",
         "//server/servertest",
         "@com_connectrpc_connect//:connect",

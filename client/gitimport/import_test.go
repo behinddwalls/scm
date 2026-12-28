@@ -19,7 +19,7 @@ import (
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/client/remote"
-	"github.com/behinddwalls/scm/internal/testtools"
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -30,7 +30,7 @@ type repo struct {
 }
 
 func newRepo(t *testing.T) *repo {
-	testtools.UseGit(t)
+	testgit.Use(t)
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	for _, who := range []string{"AUTHOR", "COMMITTER"} {

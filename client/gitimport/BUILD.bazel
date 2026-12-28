@@ -30,7 +30,7 @@ go_test(
     deps = [
         "//api/scm/v1:scm",
         "//client/remote",
-        "//internal/testtools",
+        "//internal/testtools/testgit",
         "//object",
         "//server/servertest",
         "@com_connectrpc_connect//:connect",

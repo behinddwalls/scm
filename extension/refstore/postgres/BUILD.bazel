@@ -19,7 +19,7 @@ go_test(
         ":postgres",
         "//extension/refstore",
         "//extension/refstore/refstoretest",
-        "//internal/testtools",
+        "//internal/testtools/testservers",
         "@com_github_jackc_pgx_v5//pgxpool",
     ],
 )

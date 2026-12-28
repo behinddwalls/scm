@@ -45,7 +45,7 @@ go_test(
         "//extension/refstore",
         "//extension/refstore/postgres",
         "//extension/refstore/sqlite",
-        "//internal/testtools",
+        "//internal/testtools/testservers",
         "//object",
         "@com_github_jackc_pgx_v5//pgxpool",
     ],

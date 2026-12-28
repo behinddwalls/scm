@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/behinddwalls/scm/internal/testtools"
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 func TestMatch(t *testing.T) {
@@ -101,7 +101,7 @@ func TestHostilePatternIsFast(t *testing.T) {
 
 // TestAgainstGit compares random patterns with what git itself does.
 func TestAgainstGit(t *testing.T) {
-	testtools.UseGit(t)
+	testgit.Use(t)
 	dir := t.TempDir()
 	run := func(stdin string, args ...string) string {
 		cmd := exec.Command("git", args...)
