@@ -10,6 +10,7 @@ This is early work. What exists so far:
   their encoding.
 - `extension/blobstore`: the contract for storing those objects, a local disk
   implementation, and the tests every implementation must pass.
+- `extension/refstore`: the same for refs, with a SQLite implementation.
 
 ## Development
 
@@ -17,10 +18,10 @@ This is early work. What exists so far:
 go test -race ./...
 ```
 
-## Adding a blob store
+## Adding a store
 
-Implement `blobstore.Store` in a package of your own, then run the contract
-tests against it:
+Implement `blobstore.Store` or `refstore.Store` in a package of your own, then
+run the contract tests against it:
 
 ```go
 func TestStore(t *testing.T) {
