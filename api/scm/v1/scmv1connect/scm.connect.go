@@ -351,8 +351,9 @@ type ChangesetServiceClient interface {
 	// CreateChangeset records a change on top of a base. Nothing points at the
 	// new changeset until it lands on a ref. All blobs must have been uploaded.
 	//
-	// Changes may be in any order. Making a path a file removes any directory
-	// there, but a changeset can't hold both "a" and "a/b".
+	// Changes may be in any order. Adding a file where there is a directory
+	// removes everything in it, whether or not those deletions are listed.
+	// Adding a file inside a path that is a file needs that file's deletion.
 	CreateChangeset(context.Context, *connect.Request[v1.CreateChangesetRequest]) (*connect.Response[v1.CreateChangesetResponse], error)
 	GetChangeset(context.Context, *connect.Request[v1.GetChangesetRequest]) (*connect.Response[v1.GetChangesetResponse], error)
 	// ListHistory lists a revision and its ancestors, newest first, following
@@ -419,8 +420,9 @@ type ChangesetServiceHandler interface {
 	// CreateChangeset records a change on top of a base. Nothing points at the
 	// new changeset until it lands on a ref. All blobs must have been uploaded.
 	//
-	// Changes may be in any order. Making a path a file removes any directory
-	// there, but a changeset can't hold both "a" and "a/b".
+	// Changes may be in any order. Adding a file where there is a directory
+	// removes everything in it, whether or not those deletions are listed.
+	// Adding a file inside a path that is a file needs that file's deletion.
 	CreateChangeset(context.Context, *connect.Request[v1.CreateChangesetRequest]) (*connect.Response[v1.CreateChangesetResponse], error)
 	GetChangeset(context.Context, *connect.Request[v1.GetChangesetRequest]) (*connect.Response[v1.GetChangesetResponse], error)
 	// ListHistory lists a revision and its ancestors, newest first, following

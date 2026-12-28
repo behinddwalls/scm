@@ -2,6 +2,7 @@ package object
 
 import (
 	"encoding/binary"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -33,11 +34,12 @@ type Tree struct {
 const (
 	maxNameLen = 255
 	maxPathLen = 4096
-
-	// reservedName is where a checkout keeps its own state. A repository that
-	// could contain it could overwrite that state on checkout.
-	reservedName = ".scm"
 )
+
+// reservedNames can't appear anywhere in a repository. A checkout keeps its own
+// state in .scm. A repository that held a .git directory could make git run a
+// program of the repository's choosing on the machine that checks it out.
+var reservedNames = []string{".scm", ".git"}
 
 // ValidateName checks a single file or directory name.
 func ValidateName(name string) error {
@@ -48,7 +50,7 @@ func ValidateName(name string) error {
 		return invalidf("name is longer than %d bytes", maxNameLen)
 	case name == "." || name == "..":
 		return invalidf("name %q is not allowed", name)
-	case strings.EqualFold(name, reservedName):
+	case slices.ContainsFunc(reservedNames, func(r string) bool { return strings.EqualFold(name, r) }):
 		return invalidf("name %q is reserved", name)
 	case strings.ContainsAny(name, "/\x00"):
 		return invalidf("name %q contains a slash or a zero byte", name)

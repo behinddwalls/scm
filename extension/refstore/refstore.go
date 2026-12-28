@@ -79,7 +79,8 @@ type Store interface {
 	Update(ctx context.Context, ref Ref, oldVersion int64) error
 	// List returns up to limit refs whose names start with prefix and sort
 	// after the name after, including deleted ones. Names sort by their bytes,
-	// whatever the database's own collation is.
+	// whatever the database's own collation is. It returns ErrInvalidName if
+	// prefix or after fails ValidateBound.
 	List(ctx context.Context, prefix, after string, limit int) ([]Ref, error)
 }
 
@@ -90,8 +91,7 @@ const maxNameLen = 255
 // changeset ID, so that one argument can accept either.
 //
 // Every Store method that takes a whole name must reject one that fails this
-// check. The prefix and after arguments of List are not names and are not
-// checked.
+// check.
 func ValidateName(name string) error {
 	if len(name) > maxNameLen {
 		return fmt.Errorf("%w: longer than %d bytes", ErrInvalidName, maxNameLen)
@@ -109,6 +109,15 @@ func ValidateName(name string) error {
 		if segment == "" || segment == "." || segment == ".." {
 			return fmt.Errorf("%w: %q has the segment %q", ErrInvalidName, name, segment)
 		}
+	}
+	return nil
+}
+
+// ValidateBound checks the prefix or after argument of List. Any text will do,
+// whether or not it could be a name, as long as every database can hold it.
+func ValidateBound(s string) error {
+	if !utf8.ValidString(s) || strings.Contains(s, "\x00") {
+		return fmt.Errorf("%w: %q is not UTF-8 or contains a zero byte", ErrInvalidName, s)
 	}
 	return nil
 }

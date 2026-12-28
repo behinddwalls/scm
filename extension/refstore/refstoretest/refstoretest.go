@@ -172,6 +172,18 @@ func testInvalidName(t *testing.T, s refstore.Store) {
 			t.Errorf("Update(%.20q) returned %v, want ErrInvalidName", name, err)
 		}
 	}
+	for _, bound := range []string{"\xff", "a\x00"} {
+		if _, err := s.List(t.Context(), bound, "", 1); !errors.Is(err, refstore.ErrInvalidName) {
+			t.Errorf("List with prefix %q returned %v, want ErrInvalidName", bound, err)
+		}
+		if _, err := s.List(t.Context(), "", bound, 1); !errors.Is(err, refstore.ErrInvalidName) {
+			t.Errorf("List after %q returned %v, want ErrInvalidName", bound, err)
+		}
+	}
+	// Text that could not be a name is still a valid bound.
+	if _, err := s.List(t.Context(), "a//", " ", 1); err != nil {
+		t.Errorf("List: %v", err)
+	}
 }
 
 func testCancelledContext(t *testing.T, s refstore.Store) {

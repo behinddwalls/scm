@@ -150,12 +150,12 @@ func TestInvalidChangesets(t *testing.T) {
 }
 
 func TestValidatePath(t *testing.T) {
-	for _, p := range []string{"a", "a/b.c", "...", "a b", "é", ".scmignore", `a\b`} {
+	for _, p := range []string{"a", "a/b.c", "...", "a b", "é", ".scmignore", ".gitignore", `a\b`} {
 		if err := ValidatePath(p); err != nil {
 			t.Errorf("ValidatePath(%q): %v", p, err)
 		}
 	}
-	for _, p := range []string{"", "/a", "a/", "a//b", ".", "..", "a/./b", "../a", ".scm", "a/.SCM/b", "a\x00", "\xff", strings.Repeat("a", 256), strings.Repeat("a/", 2100) + "a"} {
+	for _, p := range []string{"", "/a", "a/", "a//b", ".", "..", "a/./b", "../a", ".scm", "a/.SCM/b", ".git", "a/.Git", "a\x00", "\xff", strings.Repeat("a", 256), strings.Repeat("a/", 2100) + "a"} {
 		if err := ValidatePath(p); !errors.Is(err, ErrInvalid) {
 			t.Errorf("ValidatePath(%.20q) returned %v, want ErrInvalid", p, err)
 		}

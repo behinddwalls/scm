@@ -43,8 +43,9 @@ type Info struct {
 
 // Store keeps blobs under keys. It must be safe for concurrent use.
 //
-// Callers always write the same content under the same key, so a Store needs
-// no conditional writes and may keep either copy when a key is written twice.
+// Whatever callers write under one key always means the same thing, though the
+// bytes may differ, for example in how they are compressed. So a Store needs no
+// conditional writes and may keep either copy when a key is written twice.
 // Callers never use a key that is a parent of another, such as "a" and "a/b".
 //
 // Once Put returns, the blob must survive a crash and every later Get and Stat
