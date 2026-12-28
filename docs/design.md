@@ -514,9 +514,6 @@ client against the container image.
 - Splitting large files into chunks.
 - Landing several requests in one move.
 
-## Open decisions
+## Open decision
 
-| Decision            | Likely answer                                           |
-| ------------------- | ------------------------------------------------------- |
-| Open source licence | Apache 2.0                                              |
-| Project name        | `scm` is a placeholder, since Scion is Anthropic's name |
+The project name. `scm` is a placeholder, since Scion is Anthropic's name.
