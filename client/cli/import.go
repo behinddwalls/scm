@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
 	"github.com/behinddwalls/scm/client/gitimport"
@@ -27,7 +29,8 @@ On the server it gets the same name, unless you give another one.
 
 Import the same source again to add new commits, or to continue after an
 interruption. An import never overwrites changes that were landed on main here:
-it then updates only the branch git/<branch>.`,
+it then updates only the branch git/<branch>. It also refuses to replace a
+repository that has no history in common with the source.`,
 		Example: `  scm import https://github.com/you/project
   scm import ./project new-name
   scm import --branch release https://github.com/you/project`,
@@ -83,9 +86,12 @@ func (a *App) importGit(ctx context.Context, source, branch, repo string) error 
 		fmt.Fprintf(a.Err, "%d of %d commits\n", done, total)
 	})
 	printNotices(a.Err, report.Notices)
+	if errors.Is(err, gitimport.ErrNameTaken) {
+		return fmt.Errorf("%s already holds another history, which this import would replace\nTo import under another name, add it to the end of the command", repo)
+	}
 	if err != nil {
-		if report.Imported > 0 {
-			fmt.Fprintf(a.Err, "The import stopped after %d new commits. Run the same command again to continue.\n", report.Imported)
+		if canContinue(err) {
+			fmt.Fprintln(a.Err, "The import is not finished. Run the same command again to continue.")
 		}
 		return err
 	}
@@ -100,6 +106,15 @@ func (a *App) importGit(ctx context.Context, source, branch, repo string) error 
 		fmt.Fprintf(a.Err, "main was left alone, because this is not the default branch. The imported history is in git/%s.\n", printablePath(src.Branch))
 	}
 	return nil
+}
+
+// canContinue reports whether running an import again could get further.
+func canContinue(err error) bool {
+	switch connect.CodeOf(err) {
+	case connect.CodePermissionDenied, connect.CodeUnauthenticated, connect.CodeInvalidArgument:
+		return false
+	}
+	return true
 }
 
 // maxNotices is how many paths or commits are listed for each reason.

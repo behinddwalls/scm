@@ -143,11 +143,27 @@ func TestImportFailures(t *testing.T) {
 		}
 	}
 
+	const advice = "Run the same command again"
+	if got := u.try("import", "project", "other"); strings.Contains(got.err, advice) {
+		t.Errorf("an import that is not allowed says to try again:\n%s", got.err)
+	}
 	f.loseReply(connect.CodeUnavailable)
-	if got := u.try("import", "project"); got.code != ExitError {
+	got := u.try("import", "project")
+	wantAll(t, got.err, advice)
+	if got.code != ExitError {
 		t.Errorf("an import that lost its server exited with %d", got.code)
 	}
 	wantAll(t, u.scm("import", "project"), "0 new commits, 1 already there")
+
+	another := u.in("another")
+	another.write("c", "c\n")
+	another.git("init", "-q", "-b", "main")
+	another.gitCommit("d", "d\n")
+	got = u.try("import", "another", "project")
+	wantAll(t, got.err, "project already holds another history", "add it to the end")
+	if got.code != ExitError || strings.Contains(got.err, advice) {
+		t.Errorf("importing over another repository exited with %d and printed\n%s", got.code, got.err)
+	}
 }
 
 func TestRepoName(t *testing.T) {
