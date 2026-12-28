@@ -9,6 +9,13 @@ nogo(
     deps = TOOLS_NOGO,
 )
 
+# Whether a build has the --stamp flag, and so puts the version in programs.
+config_setting(
+    name = "stamped",
+    values = {"stamp": "1"},
+    visibility = ["//cmd:__subpackages__"],
+)
+
 [
     config_setting(
         name = platform,

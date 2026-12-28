@@ -47,6 +47,10 @@ go_binary(
     race = "off",
     static = "on",
     visibility = ["//visibility:public"],
+    x_defs = select({
+        "//tools:stamped": {"main.version": "{STABLE_SCM_VERSION}"},
+        "//conditions:default": {},
+    }),
 )
 
 go_test(

@@ -6,6 +6,8 @@ common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 common --@llvm//config:nostdlibxx
 # go.mod decides which version of a Go module is used.
 common --check_direct_dependencies=error
+# Says which version this is, for builds that ask for it with --stamp.
+common --workspace_status_command=tools/version.sh
 
 # Tests look for data races. The programs in cmd are built without this.
 common --@rules_go//go/config:race

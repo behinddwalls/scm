@@ -16,9 +16,9 @@ BIN ?= $(HOME)/.local/bin
 
 .PHONY: install
 install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
-	bazel build //cmd/scm
+	bazel build --stamp //cmd/scm
 	mkdir -p $(BIN)
-	install -m 755 "$$(bazel cquery --ui_event_filters=-info --noshow_progress --output=files //cmd/scm)" $(BIN)/scm
+	install -m 755 "$$(bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cmd/scm)" $(BIN)/scm
 
 .PHONY: tidy
 tidy: ## Format the code, and update every file that is made from others
