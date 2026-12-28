@@ -170,3 +170,7 @@ func TestStore(t *testing.T) {
 
 To run a server with it, copy `cmd/scmd` and return your store from the factory
 in `stores.go`.
+
+## Licence
+
+Copyright 2026 Preetam Dwivedi. Licensed under the [Apache License 2.0](LICENSE).
