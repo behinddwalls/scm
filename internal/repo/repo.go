@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -59,9 +58,8 @@ const RebasedFromLabel = "rebased-from"
 
 // Options configures a Service.
 type Options struct {
-	Blobs  blobstore.Factory
-	Refs   refstore.Factory
-	Logger *slog.Logger
+	Blobs blobstore.Factory
+	Refs  refstore.Factory
 	// MaxBlobSize is the largest file accepted, in bytes.
 	MaxBlobSize int64
 	// Meters receives metrics. Without it, there are none.
@@ -82,9 +80,6 @@ type Service struct {
 func NewService(o Options) (*Service, error) {
 	if o.Now == nil {
 		o.Now = time.Now
-	}
-	if o.Logger == nil {
-		o.Logger = slog.New(slog.DiscardHandler)
 	}
 	if o.Meters == nil {
 		o.Meters = noop.NewMeterProvider()

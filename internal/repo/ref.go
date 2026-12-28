@@ -133,7 +133,9 @@ func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (r
 	}
 }
 
-// CreateRef creates a ref that points at an existing changeset.
+// CreateRef creates a ref that points at an existing changeset. If the ref is
+// there and points at it already, that is a success too, because an earlier
+// request may have done it without its caller knowing.
 func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.ID) (refstore.Ref, error) {
 	if err := refstore.ValidateName(name); err != nil {
 		return refstore.Ref{}, invalid(err)
@@ -145,7 +147,7 @@ func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.
 		return refstore.Ref{}, err
 	}
 	return r.moveRef(ctx, by, name, "create", func(current refstore.Ref) (object.ID, error) {
-		if !current.Changeset.IsZero() {
+		if !current.Changeset.IsZero() && current.Changeset != id {
 			return object.ID{}, fmt.Errorf("ref %s: %w", name, ErrAlreadyExists)
 		}
 		return id, nil
@@ -154,21 +156,14 @@ func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.
 
 // moveRef points a ref at the changeset that choose returns, creating the ref
 // if needed. choose is given the current ref, whose Changeset is zero if there
-// is none. It may be called again if the ref moves in the meantime. If it
-// returns the current changeset, nothing changes.
-//
-// If a write takes effect but its reply is lost, the next attempt recognizes
-// its own log entry. Only if others have moved the ref on by then is choose
-// asked again.
-func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choose func(current refstore.Ref) (object.ID, error)) (refstore.Ref, error) {
-	var result refstore.Ref // of the last attempt
-	err := r.retry(ctx, name, func() (done bool, err error) {
+// is none. It may be called again if the ref moves in the meantime, or if a
+// write took effect but its reply was lost. If it returns the current changeset,
+// nothing changes.
+func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choose func(current refstore.Ref) (object.ID, error)) (result refstore.Ref, err error) {
+	err = r.retry(ctx, name, func() (done bool, err error) {
 		current, err := r.settled(ctx, name)
 		if err != nil {
 			return false, err
-		}
-		if current.Version > 0 && current.Version == result.Version && bytes.Equal(current.Entry, result.Entry) {
-			return true, nil
 		}
 		id, err := choose(current)
 		if err != nil {
@@ -182,9 +177,8 @@ func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choo
 		if err != nil {
 			return false, err
 		}
-		done, err = r.swap(ctx, current, next)
 		result = next
-		return done, err
+		return r.swap(ctx, current, next)
 	})
 	return result, err
 }
@@ -224,7 +218,12 @@ func (r *Repo) settle(ctx context.Context, ref refstore.Ref) error {
 	if err != nil {
 		return fmt.Errorf("newest log entry of ref %s: %w", ref.Name, err)
 	}
-	records := map[string][]byte{logKey(ref.Name, ref.Version): ref.Entry}
+	if err := r.blobs.Put(ctx, logKey(ref.Name, ref.Version), bytes.NewReader(pack(ref.Entry))); err != nil {
+		return err
+	}
+	// These come after the log entry, so that a repeated request never hears of
+	// a move that the log lacks.
+	records := map[string][]byte{}
 	if entry.RequestID != "" {
 		records[landKey(ref.Name, entry.RequestID)] = ref.Entry
 	}
@@ -257,7 +256,13 @@ func (r *Repo) next(current refstore.Ref, name string, entry logEntry) (refstore
 	return refstore.Ref{Name: name, Version: entry.Version, Changeset: entry.New, Entry: content}, nil
 }
 
-// swap replaces a ref's row if it has not changed. done is false if it had.
+// swap replaces a ref's row if it has not changed, and stores the new log entry.
+// done is false if the row had changed.
+//
+// An error can mean that the ref has moved but its log entry is not stored yet.
+// Until it is, only the database knows of the move, so nobody may hear that it
+// succeeded. Whoever repeats the request, or moves the ref next, stores the
+// entry first. See settled.
 func (r *Repo) swap(ctx context.Context, current, next refstore.Ref) (done bool, err error) {
 	if current.Version == 0 {
 		err = r.refs.Create(ctx, next)
@@ -270,10 +275,8 @@ func (r *Repo) swap(ctx context.Context, current, next refstore.Ref) (done bool,
 	if err != nil {
 		return false, &unknownOutcome{err}
 	}
-	// The ref has moved, so the request has succeeded whatever happens now. If
-	// this fails, whoever moves the ref next does it instead.
 	if err := r.settle(ctx, next); err != nil {
-		r.service.options.Logger.WarnContext(ctx, "could not copy a ref's log entry yet", "repo", r.name, "ref", next.Name, "version", next.Version, "error", err)
+		return false, fmt.Errorf("ref %s moved to version %d, but its log entry is not stored yet: %w", next.Name, next.Version, err)
 	}
 	return true, nil
 }

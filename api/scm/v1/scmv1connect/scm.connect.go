@@ -640,8 +640,9 @@ func (UnimplementedFileServiceHandler) ReadFile(context.Context, *connect.Reques
 type RefServiceClient interface {
 	GetRef(context.Context, *connect.Request[v1.GetRefRequest]) (*connect.Response[v1.GetRefResponse], error)
 	ListRefs(context.Context, *connect.Request[v1.ListRefsRequest]) (*connect.Response[v1.ListRefsResponse], error)
-	// CreateRef creates a ref, or fails with ALREADY_EXISTS. Creating "main" is
-	// what starts a repository. Names starting with "git/" are for importing.
+	// CreateRef creates a ref. It fails with ALREADY_EXISTS if the ref is there,
+	// unless it points at the same changeset, so that sending the request again
+	// is safe. Creating "main" is what starts a repository. Names starting with "git/" are for importing.
 	CreateRef(context.Context, *connect.Request[v1.CreateRefRequest]) (*connect.Response[v1.CreateRefResponse], error)
 	// Land moves a ref to include a changeset, and any of its ancestors that the
 	// ref does not have yet. If the ref has moved on since, the server rebases
@@ -720,8 +721,9 @@ func (c *refServiceClient) Land(ctx context.Context, req *connect.Request[v1.Lan
 type RefServiceHandler interface {
 	GetRef(context.Context, *connect.Request[v1.GetRefRequest]) (*connect.Response[v1.GetRefResponse], error)
 	ListRefs(context.Context, *connect.Request[v1.ListRefsRequest]) (*connect.Response[v1.ListRefsResponse], error)
-	// CreateRef creates a ref, or fails with ALREADY_EXISTS. Creating "main" is
-	// what starts a repository. Names starting with "git/" are for importing.
+	// CreateRef creates a ref. It fails with ALREADY_EXISTS if the ref is there,
+	// unless it points at the same changeset, so that sending the request again
+	// is safe. Creating "main" is what starts a repository. Names starting with "git/" are for importing.
 	CreateRef(context.Context, *connect.Request[v1.CreateRefRequest]) (*connect.Response[v1.CreateRefResponse], error)
 	// Land moves a ref to include a changeset, and any of its ancestors that the
 	// ref does not have yet. If the ref has moved on since, the server rebases

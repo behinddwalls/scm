@@ -387,8 +387,56 @@ func TestCreateRefLosesReply(t *testing.T) {
 	if err != nil || ref.Version != 1 || ref.Changeset != id {
 		t.Errorf("CreateRef returned %+v, %v", ref, err)
 	}
-	if _, err := r.CreateRef(t.Context(), ada, MainRef, id); !errors.Is(err, ErrAlreadyExists) {
-		t.Errorf("a second CreateRef returned %v, want ErrAlreadyExists", err)
+}
+
+// logDown is a blob store that stores no log entries while it is down.
+type logDown struct {
+	blobstore.Store
+	down *bool
+}
+
+func (l logDown) Put(ctx context.Context, key string, r io.Reader) error {
+	if *l.down && strings.HasPrefix(key, "reflog/") {
+		return errInjected
+	}
+	return l.Store.Put(ctx, key, r)
+}
+
+// TestLogEntryNotStored checks that a move is only reported once its log entry
+// is stored, and that repeating the request then finishes the job.
+func TestLogEntryNotStored(t *testing.T) {
+	r := newRepo(t)
+	var down bool
+	r.blobs = logDown{r.blobs, &down}
+	first := commit(t, r, object.ID{}, write(t, r, "a", "a"))
+	mine := commit(t, r, first, write(t, r, "a", "x"))
+	logged := func(version int64) bool {
+		_, err := r.reader().load(t.Context(), logKey(MainRef, version))
+		return err == nil
+	}
+
+	down = true
+	if ref, err := r.CreateRef(t.Context(), ada, MainRef, first); !errors.Is(err, errInjected) {
+		t.Errorf("CreateRef without a log gave %+v, %v", ref, err)
+	}
+	down = false
+	if ref, err := r.CreateRef(t.Context(), ada, MainRef, first); err != nil || ref.Version != 1 || ref.Changeset != first || !logged(1) {
+		t.Errorf("repeating CreateRef gave %+v, %v, logged: %v", ref, err, logged(1))
+	}
+
+	down = true
+	req := LandRequest{Ref: MainRef, Changeset: mine, RequestID: "mine"}
+	for range 2 {
+		if got, err := r.Land(t.Context(), ada, req); !errors.Is(err, errInjected) {
+			t.Errorf("landing without a log gave %+v, %v", got, err)
+		}
+	}
+	if entry, err := r.landRecord(t.Context(), req); entry != nil || err != nil {
+		t.Errorf("the land record was stored before the log entry: %+v, %v", entry, err)
+	}
+	down = false
+	if got, err := r.Land(t.Context(), ada, req); err != nil || got.Version != 2 || got.Changeset != mine || !logged(2) {
+		t.Errorf("repeating the land gave %+v, %v, logged: %v", got, err, logged(2))
 	}
 }
 
@@ -451,8 +499,12 @@ func TestLandRefuses(t *testing.T) {
 func TestCreateRef(t *testing.T) {
 	r := newRepo(t)
 	first := startMain(t, r, "a")
-	if _, err := r.CreateRef(t.Context(), ada, MainRef, first); !errors.Is(err, ErrAlreadyExists) {
-		t.Errorf("creating main twice gave %v, want ErrAlreadyExists", err)
+	if ref, err := r.CreateRef(t.Context(), ada, MainRef, first); err != nil || ref.Version != 1 {
+		t.Errorf("creating main again gave %+v, %v", ref, err)
+	}
+	other := commit(t, r, first, write(t, r, "a", "x"))
+	if _, err := r.CreateRef(t.Context(), ada, MainRef, other); !errors.Is(err, ErrAlreadyExists) {
+		t.Errorf("creating main elsewhere gave %v, want ErrAlreadyExists", err)
 	}
 	for _, name := range []string{"git/x", "a//b"} {
 		if _, err := r.CreateRef(t.Context(), ada, name, first); !errors.Is(err, ErrInvalid) {
