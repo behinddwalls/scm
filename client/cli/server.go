@@ -119,3 +119,17 @@ func (a *App) source(repo, revision string) (source, error) {
 	}
 	return source{client: client, repo: c.Repo, revision: revision, checkout: &c}, nil
 }
+
+// pathIn turns the name of a file that the user typed into its path in the
+// source's repository. In a checkout, the name is relative to the current
+// folder. Otherwise it already is that path.
+func (a *App) pathIn(s source, name string) (string, error) {
+	if s.checkout == nil {
+		return name, nil
+	}
+	path, err := s.checkout.Rel(a.path(name))
+	if err != nil {
+		return "", usageError{err}
+	}
+	return path, nil
+}

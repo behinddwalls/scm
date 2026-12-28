@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"golang.org/x/sync/errgroup"
 
@@ -93,6 +94,56 @@ func (r *Repo) History(ctx context.Context, id object.ID, limit int) (ids []obje
 	if err := s.requested(ctx, object.KindChangeset, id); err != nil {
 		return nil, nil, object.ID{}, err
 	}
+	return s.history(ctx, id, limit)
+}
+
+// maxSearched bounds how many changesets one call of FileHistory reads, so that
+// the time a call takes does not depend on how long the history is.
+const maxSearched = 16 * parallel
+
+// FileHistory lists those changesets of History that changed the file at a path.
+// It also returns where to continue, which is zero at the end. Because one call
+// searches at most maxSearched changesets, it can return fewer than limit, or
+// none, before the end.
+func (r *Repo) FileHistory(ctx context.Context, id object.ID, path string, limit int) (ids []object.ID, changesets []object.Changeset, next object.ID, err error) {
+	fail := func(err error) ([]object.ID, []object.Changeset, object.ID, error) {
+		return nil, nil, object.ID{}, err
+	}
+	if limit < 1 {
+		return fail(invalidf("limit must be at least 1, not %d", limit))
+	}
+	if err := object.ValidatePath(path); err != nil {
+		return fail(invalid(err))
+	}
+	s := r.reader()
+	if err := s.requested(ctx, object.KindChangeset, id); err != nil {
+		return fail(err)
+	}
+	next = id
+	for searched := 0; searched < maxSearched && !next.IsZero(); searched += parallel {
+		batch, found, after, err := s.history(ctx, next, parallel)
+		if err != nil {
+			return fail(err)
+		}
+		for i, c := range found {
+			if !slices.ContainsFunc(c.Changes, func(ch object.Change) bool { return ch.Path == path }) {
+				continue
+			}
+			ids, changesets = append(ids, batch[i]), append(changesets, c)
+			if len(ids) == limit {
+				if i+1 < len(batch) {
+					after = batch[i+1]
+				}
+				return ids, changesets, after, nil
+			}
+		}
+		next = after
+	}
+	return ids, changesets, next, nil
+}
+
+// history is History for a changeset that is known to exist.
+func (s *session) history(ctx context.Context, id object.ID, limit int) (ids []object.ID, changesets []object.Changeset, next object.ID, err error) {
 	ids = append(ids, id)
 	for len(ids) <= limit { // one more than asked for, to know where to continue
 		a, err := s.ancestry(ctx, ids[len(ids)-1])

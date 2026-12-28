@@ -265,6 +265,99 @@ func TestHistoryAndAncestry(t *testing.T) {
 	}
 }
 
+// fileHistory reads every page of a file's history. It returns the changesets
+// and the size of each page.
+func fileHistory(t *testing.T, r *Repo, head object.ID, path string, limit int) (all []object.ID, pages []int) {
+	t.Helper()
+	for next := head; !next.IsZero(); {
+		ids, changesets, after, err := r.FileHistory(t.Context(), next, path, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ids) > limit || len(changesets) != len(ids) {
+			t.Fatalf("FileHistory returned %d IDs and %d changesets for a limit of %d", len(ids), len(changesets), limit)
+		}
+		all, pages, next = append(all, ids...), append(pages, len(ids)), after
+	}
+	return all, pages
+}
+
+func TestFileHistory(t *testing.T) {
+	r := newRepo(t)
+	first := startMain(t, r, "a", "dir/b")
+	edited := commit(t, r, first, write(t, r, "a", "2"))
+	other := commit(t, r, edited, write(t, r, "dir/b", "2"))
+	deleted := commit(t, r, other, remove("a"))
+	folder := commit(t, r, deleted, write(t, r, "a/c", ""))
+	again := commit(t, r, folder, remove("a/c"), write(t, r, "a", "3"))
+	script := write(t, r, "a", "3")
+	script.Mode = object.ModeExecutable
+	head := commit(t, r, again, script)
+
+	for path, want := range map[string][]object.ID{
+		"a":     {head, again, deleted, edited, first},
+		"dir/b": {other, first},
+		"a/c":   {again, folder},
+		"dir":   nil, // only files have a history
+		"never": nil,
+	} {
+		for _, limit := range []int{1, 2, 100} {
+			if got, _ := fileHistory(t, r, head, path, limit); !slices.Equal(got, want) {
+				t.Errorf("history of %s in pages of %d is %v, want %v", path, limit, got, want)
+			}
+		}
+	}
+	if got, _ := fileHistory(t, r, other, "a", 100); !slices.Equal(got, []object.ID{edited, first}) {
+		t.Errorf("history from an older changeset is %v", got)
+	}
+
+	for name, call := range map[string]struct {
+		path  string
+		limit int
+	}{"no limit": {"a", 0}, "no path": {"", 1}, "bad path": {"../a", 1}} {
+		if _, _, _, err := r.FileHistory(t.Context(), head, call.path, call.limit); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", name, err)
+		}
+	}
+	unknown := object.Sum(object.KindChangeset, nil)
+	if _, _, _, err := r.FileHistory(t.Context(), unknown, "a", 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown changeset: got %v, want ErrNotFound", err)
+	}
+}
+
+// TestLongFileHistory checks that a call stops searching at some point, and says
+// where to continue even if it found nothing.
+func TestLongFileHistory(t *testing.T) {
+	blobs, refs := newStores(t)
+	r := openRepo(t, blobs, refs)
+	first := startMain(t, r, "rare", "busy")
+	line := []object.ID{first}
+	for i := range 2*maxSearched + 10 {
+		line = append(line, commit(t, r, line[i], write(t, r, "busy", fmt.Sprint(i))))
+	}
+	head := line[len(line)-1]
+	got, pages := fileHistory(t, r, head, "rare", 5)
+	if !slices.Equal(got, []object.ID{first}) || !slices.Equal(pages, []int{0, 0, 1}) {
+		t.Errorf("history is %v in pages of %v, want only the first changeset on the third page", got, pages)
+	}
+	slices.Reverse(line)
+	if got, _ := fileHistory(t, r, head, "busy", 7); !slices.Equal(got, line) {
+		t.Errorf("got %d changesets in pages of 7, want all %d", len(got), len(line))
+	}
+
+	// Only the changeset that the request names may be unknown. One that is
+	// missing further back is damage.
+	r = openRepo(t, blobs, refs) // with nothing in its cache
+	r.blobs = altered{r.blobs, map[string][]byte{objectKey(object.KindChangeset, line[parallel]): nil}}
+	if _, _, _, err := r.FileHistory(t.Context(), head, "rare", 1); !errors.Is(err, ErrDamaged) || errors.Is(err, ErrNotFound) {
+		t.Errorf("with a missing changeset: got %v, want ErrDamaged", err)
+	}
+	// Once a page is full, nothing further back is read.
+	if ids, _, next, err := r.FileHistory(t.Context(), head, "busy", 1); err != nil || !slices.Equal(ids, line[:1]) || next != line[1] {
+		t.Errorf("a full page is %v, next %v, %v", ids, next, err)
+	}
+}
+
 func TestBlobs(t *testing.T) {
 	r := newRepo(t)
 	random := make([]byte, 3<<20)

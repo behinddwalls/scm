@@ -69,27 +69,56 @@ func (s *Server) ListHistory(ctx context.Context, req *connect.Request[scmv1.Lis
 	if err != nil {
 		return nil, err
 	}
-	// The token is the changeset to continue from, so it does not matter where
-	// the ref has moved since.
-	start, err := parseOptionalID(req.Msg.PageToken)
+	start, err := historyStart(ctx, r, req.Msg.Revision, req.Msg.PageToken)
 	if err != nil {
 		return nil, err
-	}
-	if start.IsZero() {
-		if start, _, err = r.Resolve(ctx, req.Msg.Revision); err != nil {
-			return nil, err
-		}
 	}
 	ids, changesets, next, err := r.History(ctx, start, limit)
 	if err != nil {
 		return nil, err
 	}
-	resp := &scmv1.ListHistoryResponse{NextPageToken: next.String()}
+	return connect.NewResponse(&scmv1.ListHistoryResponse{Changesets: historyProto(ids, changesets), NextPageToken: next.String()}), nil
+}
+
+func (s *Server) ListFileHistory(ctx context.Context, req *connect.Request[scmv1.ListFileHistoryRequest]) (*connect.Response[scmv1.ListFileHistoryResponse], error) {
+	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
+	if err != nil {
+		return nil, err
+	}
+	limit, err := pageSize(req.Msg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	start, err := historyStart(ctx, r, req.Msg.Revision, req.Msg.PageToken)
+	if err != nil {
+		return nil, err
+	}
+	ids, changesets, next, err := r.FileHistory(ctx, start, req.Msg.Path, limit)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&scmv1.ListFileHistoryResponse{Changesets: historyProto(ids, changesets), NextPageToken: next.String()}), nil
+}
+
+// historyStart returns the changeset that a page of history starts at. The
+// token is the changeset to continue from, so it does not matter where the ref
+// has moved since.
+func historyStart(ctx context.Context, r *repo.Repo, revision, token string) (object.ID, error) {
+	start, err := parseOptionalID(token)
+	if err == nil && start.IsZero() {
+		start, _, err = r.Resolve(ctx, revision)
+	}
+	return start, err
+}
+
+// historyProto leaves out what the changesets changed, which can be a lot.
+func historyProto(ids []object.ID, changesets []object.Changeset) []*scmv1.Changeset {
+	out := make([]*scmv1.Changeset, len(ids))
 	for i, c := range changesets {
 		c.Changes = nil
-		resp.Changesets = append(resp.Changesets, changesetProto(ids[i], c))
+		out[i] = changesetProto(ids[i], c)
 	}
-	return connect.NewResponse(resp), nil
+	return out
 }
 
 // FileService

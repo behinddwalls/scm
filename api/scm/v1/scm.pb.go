@@ -1236,6 +1236,142 @@ func (x *ListHistoryResponse) GetNextPageToken() string {
 	return ""
 }
 
+type ListFileHistoryRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Repo     string                 `protobuf:"bytes,1,opt,name=repo,proto3" json:"repo,omitempty"`
+	Revision string                 `protobuf:"bytes,2,opt,name=revision,proto3" json:"revision,omitempty"`
+	// path is the file's. It need not exist in the revision, and renames are not
+	// followed. A directory has no history of its own.
+	Path string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	// page_size is the most changesets to list, not to search. It is at most
+	// 1,000. Zero means 100.
+	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// page_token is next_page_token from the previous response, or empty. The
+	// pages stay consistent if the ref moves in between.
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFileHistoryRequest) Reset() {
+	*x = ListFileHistoryRequest{}
+	mi := &file_scm_v1_scm_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFileHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFileHistoryRequest) ProtoMessage() {}
+
+func (x *ListFileHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_scm_v1_scm_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFileHistoryRequest.ProtoReflect.Descriptor instead.
+func (*ListFileHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListFileHistoryRequest) GetRepo() string {
+	if x != nil {
+		return x.Repo
+	}
+	return ""
+}
+
+func (x *ListFileHistoryRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
+func (x *ListFileHistoryRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ListFileHistoryRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListFileHistoryRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListFileHistoryResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// changesets have no changes set. There may be none on any page.
+	Changesets []*Changeset `protobuf:"bytes,1,rep,name=changesets,proto3" json:"changesets,omitempty"`
+	// next_page_token is empty once the whole history has been searched.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFileHistoryResponse) Reset() {
+	*x = ListFileHistoryResponse{}
+	mi := &file_scm_v1_scm_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFileHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFileHistoryResponse) ProtoMessage() {}
+
+func (x *ListFileHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_scm_v1_scm_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFileHistoryResponse.ProtoReflect.Descriptor instead.
+func (*ListFileHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListFileHistoryResponse) GetChangesets() []*Changeset {
+	if x != nil {
+		return x.Changesets
+	}
+	return nil
+}
+
+func (x *ListFileHistoryResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
 type TreeEntry struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1248,7 +1384,7 @@ type TreeEntry struct {
 
 func (x *TreeEntry) Reset() {
 	*x = TreeEntry{}
-	mi := &file_scm_v1_scm_proto_msgTypes[19]
+	mi := &file_scm_v1_scm_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1396,7 @@ func (x *TreeEntry) String() string {
 func (*TreeEntry) ProtoMessage() {}
 
 func (x *TreeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[19]
+	mi := &file_scm_v1_scm_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1409,7 @@ func (x *TreeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TreeEntry.ProtoReflect.Descriptor instead.
 func (*TreeEntry) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{19}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TreeEntry) GetName() string {
@@ -1308,7 +1444,7 @@ type Tree struct {
 
 func (x *Tree) Reset() {
 	*x = Tree{}
-	mi := &file_scm_v1_scm_proto_msgTypes[20]
+	mi := &file_scm_v1_scm_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1320,7 +1456,7 @@ func (x *Tree) String() string {
 func (*Tree) ProtoMessage() {}
 
 func (x *Tree) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[20]
+	mi := &file_scm_v1_scm_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1333,7 +1469,7 @@ func (x *Tree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tree.ProtoReflect.Descriptor instead.
 func (*Tree) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{20}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Tree) GetId() string {
@@ -1360,7 +1496,7 @@ type GetTreesRequest struct {
 
 func (x *GetTreesRequest) Reset() {
 	*x = GetTreesRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[21]
+	mi := &file_scm_v1_scm_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1372,7 +1508,7 @@ func (x *GetTreesRequest) String() string {
 func (*GetTreesRequest) ProtoMessage() {}
 
 func (x *GetTreesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[21]
+	mi := &file_scm_v1_scm_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1385,7 +1521,7 @@ func (x *GetTreesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTreesRequest.ProtoReflect.Descriptor instead.
 func (*GetTreesRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{21}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetTreesRequest) GetRepo() string {
@@ -1414,7 +1550,7 @@ type GetTreesResponse struct {
 
 func (x *GetTreesResponse) Reset() {
 	*x = GetTreesResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[22]
+	mi := &file_scm_v1_scm_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1426,7 +1562,7 @@ func (x *GetTreesResponse) String() string {
 func (*GetTreesResponse) ProtoMessage() {}
 
 func (x *GetTreesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[22]
+	mi := &file_scm_v1_scm_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1439,7 +1575,7 @@ func (x *GetTreesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTreesResponse.ProtoReflect.Descriptor instead.
 func (*GetTreesResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{22}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetTreesResponse) GetTrees() []*Tree {
@@ -1460,7 +1596,7 @@ type ListDirectoryRequest struct {
 
 func (x *ListDirectoryRequest) Reset() {
 	*x = ListDirectoryRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[23]
+	mi := &file_scm_v1_scm_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1472,7 +1608,7 @@ func (x *ListDirectoryRequest) String() string {
 func (*ListDirectoryRequest) ProtoMessage() {}
 
 func (x *ListDirectoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[23]
+	mi := &file_scm_v1_scm_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1485,7 +1621,7 @@ func (x *ListDirectoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryRequest.ProtoReflect.Descriptor instead.
 func (*ListDirectoryRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{23}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListDirectoryRequest) GetRepo() string {
@@ -1520,7 +1656,7 @@ type ListDirectoryResponse struct {
 
 func (x *ListDirectoryResponse) Reset() {
 	*x = ListDirectoryResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[24]
+	mi := &file_scm_v1_scm_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1668,7 @@ func (x *ListDirectoryResponse) String() string {
 func (*ListDirectoryResponse) ProtoMessage() {}
 
 func (x *ListDirectoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[24]
+	mi := &file_scm_v1_scm_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1681,7 @@ func (x *ListDirectoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDirectoryResponse.ProtoReflect.Descriptor instead.
 func (*ListDirectoryResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{24}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListDirectoryResponse) GetChangesetId() string {
@@ -1573,7 +1709,7 @@ type ReadFileRequest struct {
 
 func (x *ReadFileRequest) Reset() {
 	*x = ReadFileRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[25]
+	mi := &file_scm_v1_scm_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1585,7 +1721,7 @@ func (x *ReadFileRequest) String() string {
 func (*ReadFileRequest) ProtoMessage() {}
 
 func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[25]
+	mi := &file_scm_v1_scm_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1598,7 +1734,7 @@ func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadFileRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{25}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ReadFileRequest) GetRepo() string {
@@ -1636,7 +1772,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[26]
+	mi := &file_scm_v1_scm_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1784,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[26]
+	mi := &file_scm_v1_scm_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1797,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{26}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReadFileResponse) GetChangesetId() string {
@@ -1712,7 +1848,7 @@ type Ref struct {
 
 func (x *Ref) Reset() {
 	*x = Ref{}
-	mi := &file_scm_v1_scm_proto_msgTypes[27]
+	mi := &file_scm_v1_scm_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1724,7 +1860,7 @@ func (x *Ref) String() string {
 func (*Ref) ProtoMessage() {}
 
 func (x *Ref) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[27]
+	mi := &file_scm_v1_scm_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1737,7 +1873,7 @@ func (x *Ref) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ref.ProtoReflect.Descriptor instead.
 func (*Ref) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{27}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Ref) GetName() string {
@@ -1771,7 +1907,7 @@ type GetRefRequest struct {
 
 func (x *GetRefRequest) Reset() {
 	*x = GetRefRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[28]
+	mi := &file_scm_v1_scm_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1783,7 +1919,7 @@ func (x *GetRefRequest) String() string {
 func (*GetRefRequest) ProtoMessage() {}
 
 func (x *GetRefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[28]
+	mi := &file_scm_v1_scm_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1796,7 +1932,7 @@ func (x *GetRefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRefRequest.ProtoReflect.Descriptor instead.
 func (*GetRefRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{28}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetRefRequest) GetRepo() string {
@@ -1822,7 +1958,7 @@ type GetRefResponse struct {
 
 func (x *GetRefResponse) Reset() {
 	*x = GetRefResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[29]
+	mi := &file_scm_v1_scm_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1834,7 +1970,7 @@ func (x *GetRefResponse) String() string {
 func (*GetRefResponse) ProtoMessage() {}
 
 func (x *GetRefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[29]
+	mi := &file_scm_v1_scm_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1847,7 +1983,7 @@ func (x *GetRefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRefResponse.ProtoReflect.Descriptor instead.
 func (*GetRefResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{29}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetRefResponse) GetRef() *Ref {
@@ -1871,7 +2007,7 @@ type ListRefsRequest struct {
 
 func (x *ListRefsRequest) Reset() {
 	*x = ListRefsRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[30]
+	mi := &file_scm_v1_scm_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1883,7 +2019,7 @@ func (x *ListRefsRequest) String() string {
 func (*ListRefsRequest) ProtoMessage() {}
 
 func (x *ListRefsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[30]
+	mi := &file_scm_v1_scm_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1896,7 +2032,7 @@ func (x *ListRefsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRefsRequest.ProtoReflect.Descriptor instead.
 func (*ListRefsRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{30}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListRefsRequest) GetRepo() string {
@@ -1937,7 +2073,7 @@ type ListRefsResponse struct {
 
 func (x *ListRefsResponse) Reset() {
 	*x = ListRefsResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[31]
+	mi := &file_scm_v1_scm_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1949,7 +2085,7 @@ func (x *ListRefsResponse) String() string {
 func (*ListRefsResponse) ProtoMessage() {}
 
 func (x *ListRefsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[31]
+	mi := &file_scm_v1_scm_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1962,7 +2098,7 @@ func (x *ListRefsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRefsResponse.ProtoReflect.Descriptor instead.
 func (*ListRefsResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{31}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListRefsResponse) GetRefs() []*Ref {
@@ -1990,7 +2126,7 @@ type CreateRefRequest struct {
 
 func (x *CreateRefRequest) Reset() {
 	*x = CreateRefRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[32]
+	mi := &file_scm_v1_scm_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2002,7 +2138,7 @@ func (x *CreateRefRequest) String() string {
 func (*CreateRefRequest) ProtoMessage() {}
 
 func (x *CreateRefRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[32]
+	mi := &file_scm_v1_scm_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2015,7 +2151,7 @@ func (x *CreateRefRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRefRequest.ProtoReflect.Descriptor instead.
 func (*CreateRefRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{32}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateRefRequest) GetRepo() string {
@@ -2048,7 +2184,7 @@ type CreateRefResponse struct {
 
 func (x *CreateRefResponse) Reset() {
 	*x = CreateRefResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[33]
+	mi := &file_scm_v1_scm_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2060,7 +2196,7 @@ func (x *CreateRefResponse) String() string {
 func (*CreateRefResponse) ProtoMessage() {}
 
 func (x *CreateRefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[33]
+	mi := &file_scm_v1_scm_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2073,7 +2209,7 @@ func (x *CreateRefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRefResponse.ProtoReflect.Descriptor instead.
 func (*CreateRefResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{33}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CreateRefResponse) GetRef() *Ref {
@@ -2102,7 +2238,7 @@ type LandRequest struct {
 
 func (x *LandRequest) Reset() {
 	*x = LandRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[34]
+	mi := &file_scm_v1_scm_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2114,7 +2250,7 @@ func (x *LandRequest) String() string {
 func (*LandRequest) ProtoMessage() {}
 
 func (x *LandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[34]
+	mi := &file_scm_v1_scm_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2127,7 +2263,7 @@ func (x *LandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LandRequest.ProtoReflect.Descriptor instead.
 func (*LandRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{34}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *LandRequest) GetRepo() string {
@@ -2179,7 +2315,7 @@ type LandResponse struct {
 
 func (x *LandResponse) Reset() {
 	*x = LandResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[35]
+	mi := &file_scm_v1_scm_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2191,7 +2327,7 @@ func (x *LandResponse) String() string {
 func (*LandResponse) ProtoMessage() {}
 
 func (x *LandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[35]
+	mi := &file_scm_v1_scm_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2204,7 +2340,7 @@ func (x *LandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LandResponse.ProtoReflect.Descriptor instead.
 func (*LandResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{35}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LandResponse) GetResult() isLandResponse_Result {
@@ -2278,7 +2414,7 @@ type Landed struct {
 
 func (x *Landed) Reset() {
 	*x = Landed{}
-	mi := &file_scm_v1_scm_proto_msgTypes[36]
+	mi := &file_scm_v1_scm_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +2426,7 @@ func (x *Landed) String() string {
 func (*Landed) ProtoMessage() {}
 
 func (x *Landed) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[36]
+	mi := &file_scm_v1_scm_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +2439,7 @@ func (x *Landed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Landed.ProtoReflect.Descriptor instead.
 func (*Landed) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{36}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Landed) GetChangesetId() string {
@@ -2332,7 +2468,7 @@ type LandConflict struct {
 
 func (x *LandConflict) Reset() {
 	*x = LandConflict{}
-	mi := &file_scm_v1_scm_proto_msgTypes[37]
+	mi := &file_scm_v1_scm_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2480,7 @@ func (x *LandConflict) String() string {
 func (*LandConflict) ProtoMessage() {}
 
 func (x *LandConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[37]
+	mi := &file_scm_v1_scm_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2357,7 +2493,7 @@ func (x *LandConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LandConflict.ProtoReflect.Descriptor instead.
 func (*LandConflict) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{37}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *LandConflict) GetPaths() []string {
@@ -2383,7 +2519,7 @@ type HeadMoved struct {
 
 func (x *HeadMoved) Reset() {
 	*x = HeadMoved{}
-	mi := &file_scm_v1_scm_proto_msgTypes[38]
+	mi := &file_scm_v1_scm_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +2531,7 @@ func (x *HeadMoved) String() string {
 func (*HeadMoved) ProtoMessage() {}
 
 func (x *HeadMoved) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[38]
+	mi := &file_scm_v1_scm_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +2544,7 @@ func (x *HeadMoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeadMoved.ProtoReflect.Descriptor instead.
 func (*HeadMoved) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{38}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *HeadMoved) GetHeadId() string {
@@ -2428,7 +2564,7 @@ type ImportedCommit struct {
 
 func (x *ImportedCommit) Reset() {
 	*x = ImportedCommit{}
-	mi := &file_scm_v1_scm_proto_msgTypes[39]
+	mi := &file_scm_v1_scm_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2440,7 +2576,7 @@ func (x *ImportedCommit) String() string {
 func (*ImportedCommit) ProtoMessage() {}
 
 func (x *ImportedCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[39]
+	mi := &file_scm_v1_scm_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2453,7 +2589,7 @@ func (x *ImportedCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportedCommit.ProtoReflect.Descriptor instead.
 func (*ImportedCommit) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{39}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ImportedCommit) GetGitCommit() string {
@@ -2481,7 +2617,7 @@ type FindImportedCommitsRequest struct {
 
 func (x *FindImportedCommitsRequest) Reset() {
 	*x = FindImportedCommitsRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[40]
+	mi := &file_scm_v1_scm_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2493,7 +2629,7 @@ func (x *FindImportedCommitsRequest) String() string {
 func (*FindImportedCommitsRequest) ProtoMessage() {}
 
 func (x *FindImportedCommitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[40]
+	mi := &file_scm_v1_scm_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2506,7 +2642,7 @@ func (x *FindImportedCommitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindImportedCommitsRequest.ProtoReflect.Descriptor instead.
 func (*FindImportedCommitsRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{40}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *FindImportedCommitsRequest) GetRepo() string {
@@ -2533,7 +2669,7 @@ type FindImportedCommitsResponse struct {
 
 func (x *FindImportedCommitsResponse) Reset() {
 	*x = FindImportedCommitsResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[41]
+	mi := &file_scm_v1_scm_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2545,7 +2681,7 @@ func (x *FindImportedCommitsResponse) String() string {
 func (*FindImportedCommitsResponse) ProtoMessage() {}
 
 func (x *FindImportedCommitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[41]
+	mi := &file_scm_v1_scm_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2558,7 +2694,7 @@ func (x *FindImportedCommitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindImportedCommitsResponse.ProtoReflect.Descriptor instead.
 func (*FindImportedCommitsResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{41}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *FindImportedCommitsResponse) GetCommits() []*ImportedCommit {
@@ -2586,7 +2722,7 @@ type GitCommit struct {
 
 func (x *GitCommit) Reset() {
 	*x = GitCommit{}
-	mi := &file_scm_v1_scm_proto_msgTypes[42]
+	mi := &file_scm_v1_scm_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2598,7 +2734,7 @@ func (x *GitCommit) String() string {
 func (*GitCommit) ProtoMessage() {}
 
 func (x *GitCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[42]
+	mi := &file_scm_v1_scm_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2611,7 +2747,7 @@ func (x *GitCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCommit.ProtoReflect.Descriptor instead.
 func (*GitCommit) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{42}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GitCommit) GetGitCommit() string {
@@ -2667,7 +2803,7 @@ type ImportCommitsRequest struct {
 
 func (x *ImportCommitsRequest) Reset() {
 	*x = ImportCommitsRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[43]
+	mi := &file_scm_v1_scm_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2679,7 +2815,7 @@ func (x *ImportCommitsRequest) String() string {
 func (*ImportCommitsRequest) ProtoMessage() {}
 
 func (x *ImportCommitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[43]
+	mi := &file_scm_v1_scm_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2692,7 +2828,7 @@ func (x *ImportCommitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCommitsRequest.ProtoReflect.Descriptor instead.
 func (*ImportCommitsRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{43}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ImportCommitsRequest) GetRepo() string {
@@ -2719,7 +2855,7 @@ type ImportCommitsResponse struct {
 
 func (x *ImportCommitsResponse) Reset() {
 	*x = ImportCommitsResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[44]
+	mi := &file_scm_v1_scm_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2731,7 +2867,7 @@ func (x *ImportCommitsResponse) String() string {
 func (*ImportCommitsResponse) ProtoMessage() {}
 
 func (x *ImportCommitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[44]
+	mi := &file_scm_v1_scm_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2744,7 +2880,7 @@ func (x *ImportCommitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportCommitsResponse.ProtoReflect.Descriptor instead.
 func (*ImportCommitsResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{44}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ImportCommitsResponse) GetCommits() []*ImportedCommit {
@@ -2770,7 +2906,7 @@ type FinishImportRequest struct {
 
 func (x *FinishImportRequest) Reset() {
 	*x = FinishImportRequest{}
-	mi := &file_scm_v1_scm_proto_msgTypes[45]
+	mi := &file_scm_v1_scm_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2782,7 +2918,7 @@ func (x *FinishImportRequest) String() string {
 func (*FinishImportRequest) ProtoMessage() {}
 
 func (x *FinishImportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[45]
+	mi := &file_scm_v1_scm_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2795,7 +2931,7 @@ func (x *FinishImportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishImportRequest.ProtoReflect.Descriptor instead.
 func (*FinishImportRequest) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{45}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *FinishImportRequest) GetRepo() string {
@@ -2839,7 +2975,7 @@ type FinishImportResponse struct {
 
 func (x *FinishImportResponse) Reset() {
 	*x = FinishImportResponse{}
-	mi := &file_scm_v1_scm_proto_msgTypes[46]
+	mi := &file_scm_v1_scm_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2851,7 +2987,7 @@ func (x *FinishImportResponse) String() string {
 func (*FinishImportResponse) ProtoMessage() {}
 
 func (x *FinishImportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scm_v1_scm_proto_msgTypes[46]
+	mi := &file_scm_v1_scm_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2864,7 +3000,7 @@ func (x *FinishImportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishImportResponse.ProtoReflect.Descriptor instead.
 func (*FinishImportResponse) Descriptor() ([]byte, []int) {
-	return file_scm_v1_scm_proto_rawDescGZIP(), []int{46}
+	return file_scm_v1_scm_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *FinishImportResponse) GetGitRef() *Ref {
@@ -2971,6 +3107,18 @@ const file_scm_v1_scm_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x04 \x01(\tR\tpageToken\"p\n" +
 	"\x13ListHistoryResponse\x121\n" +
+	"\n" +
+	"changesets\x18\x01 \x03(\v2\x11.scm.v1.ChangesetR\n" +
+	"changesets\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x98\x01\n" +
+	"\x16ListFileHistoryRequest\x12\x12\n" +
+	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\tR\brevision\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\"t\n" +
+	"\x17ListFileHistoryResponse\x121\n" +
 	"\n" +
 	"changesets\x18\x01 \x03(\v2\x11.scm.v1.ChangesetR\n" +
 	"changesets\x12&\n" +
@@ -3095,11 +3243,12 @@ const file_scm_v1_scm_proto_rawDesc = "" +
 	"\vUploadBlobs\x12\x1a.scm.v1.UploadBlobsRequest\x1a\x1b.scm.v1.UploadBlobsResponse\x12E\n" +
 	"\n" +
 	"UploadBlob\x12\x19.scm.v1.UploadBlobRequest\x1a\x1a.scm.v1.UploadBlobResponse(\x01\x12N\n" +
-	"\rDownloadBlobs\x12\x1c.scm.v1.DownloadBlobsRequest\x1a\x1d.scm.v1.DownloadBlobsResponse0\x012\xf9\x01\n" +
+	"\rDownloadBlobs\x12\x1c.scm.v1.DownloadBlobsRequest\x1a\x1d.scm.v1.DownloadBlobsResponse0\x012\xcd\x02\n" +
 	"\x10ChangesetService\x12R\n" +
 	"\x0fCreateChangeset\x12\x1e.scm.v1.CreateChangesetRequest\x1a\x1f.scm.v1.CreateChangesetResponse\x12I\n" +
 	"\fGetChangeset\x12\x1b.scm.v1.GetChangesetRequest\x1a\x1c.scm.v1.GetChangesetResponse\x12F\n" +
-	"\vListHistory\x12\x1a.scm.v1.ListHistoryRequest\x1a\x1b.scm.v1.ListHistoryResponse2\xdb\x01\n" +
+	"\vListHistory\x12\x1a.scm.v1.ListHistoryRequest\x1a\x1b.scm.v1.ListHistoryResponse\x12R\n" +
+	"\x0fListFileHistory\x12\x1e.scm.v1.ListFileHistoryRequest\x1a\x1f.scm.v1.ListFileHistoryResponse2\xdb\x01\n" +
 	"\vFileService\x12=\n" +
 	"\bGetTrees\x12\x17.scm.v1.GetTreesRequest\x1a\x18.scm.v1.GetTreesResponse\x12L\n" +
 	"\rListDirectory\x12\x1c.scm.v1.ListDirectoryRequest\x1a\x1d.scm.v1.ListDirectoryResponse\x12?\n" +
@@ -3128,7 +3277,7 @@ func file_scm_v1_scm_proto_rawDescGZIP() []byte {
 }
 
 var file_scm_v1_scm_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_scm_v1_scm_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_scm_v1_scm_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_scm_v1_scm_proto_goTypes = []any{
 	(Mode)(0),                           // 0: scm.v1.Mode
 	(*GetInfoRequest)(nil),              // 1: scm.v1.GetInfoRequest
@@ -3150,109 +3299,114 @@ var file_scm_v1_scm_proto_goTypes = []any{
 	(*GetChangesetResponse)(nil),        // 17: scm.v1.GetChangesetResponse
 	(*ListHistoryRequest)(nil),          // 18: scm.v1.ListHistoryRequest
 	(*ListHistoryResponse)(nil),         // 19: scm.v1.ListHistoryResponse
-	(*TreeEntry)(nil),                   // 20: scm.v1.TreeEntry
-	(*Tree)(nil),                        // 21: scm.v1.Tree
-	(*GetTreesRequest)(nil),             // 22: scm.v1.GetTreesRequest
-	(*GetTreesResponse)(nil),            // 23: scm.v1.GetTreesResponse
-	(*ListDirectoryRequest)(nil),        // 24: scm.v1.ListDirectoryRequest
-	(*ListDirectoryResponse)(nil),       // 25: scm.v1.ListDirectoryResponse
-	(*ReadFileRequest)(nil),             // 26: scm.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),            // 27: scm.v1.ReadFileResponse
-	(*Ref)(nil),                         // 28: scm.v1.Ref
-	(*GetRefRequest)(nil),               // 29: scm.v1.GetRefRequest
-	(*GetRefResponse)(nil),              // 30: scm.v1.GetRefResponse
-	(*ListRefsRequest)(nil),             // 31: scm.v1.ListRefsRequest
-	(*ListRefsResponse)(nil),            // 32: scm.v1.ListRefsResponse
-	(*CreateRefRequest)(nil),            // 33: scm.v1.CreateRefRequest
-	(*CreateRefResponse)(nil),           // 34: scm.v1.CreateRefResponse
-	(*LandRequest)(nil),                 // 35: scm.v1.LandRequest
-	(*LandResponse)(nil),                // 36: scm.v1.LandResponse
-	(*Landed)(nil),                      // 37: scm.v1.Landed
-	(*LandConflict)(nil),                // 38: scm.v1.LandConflict
-	(*HeadMoved)(nil),                   // 39: scm.v1.HeadMoved
-	(*ImportedCommit)(nil),              // 40: scm.v1.ImportedCommit
-	(*FindImportedCommitsRequest)(nil),  // 41: scm.v1.FindImportedCommitsRequest
-	(*FindImportedCommitsResponse)(nil), // 42: scm.v1.FindImportedCommitsResponse
-	(*GitCommit)(nil),                   // 43: scm.v1.GitCommit
-	(*ImportCommitsRequest)(nil),        // 44: scm.v1.ImportCommitsRequest
-	(*ImportCommitsResponse)(nil),       // 45: scm.v1.ImportCommitsResponse
-	(*FinishImportRequest)(nil),         // 46: scm.v1.FinishImportRequest
-	(*FinishImportResponse)(nil),        // 47: scm.v1.FinishImportResponse
-	nil,                                 // 48: scm.v1.Changeset.LabelsEntry
-	nil,                                 // 49: scm.v1.CreateChangesetRequest.LabelsEntry
+	(*ListFileHistoryRequest)(nil),      // 20: scm.v1.ListFileHistoryRequest
+	(*ListFileHistoryResponse)(nil),     // 21: scm.v1.ListFileHistoryResponse
+	(*TreeEntry)(nil),                   // 22: scm.v1.TreeEntry
+	(*Tree)(nil),                        // 23: scm.v1.Tree
+	(*GetTreesRequest)(nil),             // 24: scm.v1.GetTreesRequest
+	(*GetTreesResponse)(nil),            // 25: scm.v1.GetTreesResponse
+	(*ListDirectoryRequest)(nil),        // 26: scm.v1.ListDirectoryRequest
+	(*ListDirectoryResponse)(nil),       // 27: scm.v1.ListDirectoryResponse
+	(*ReadFileRequest)(nil),             // 28: scm.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),            // 29: scm.v1.ReadFileResponse
+	(*Ref)(nil),                         // 30: scm.v1.Ref
+	(*GetRefRequest)(nil),               // 31: scm.v1.GetRefRequest
+	(*GetRefResponse)(nil),              // 32: scm.v1.GetRefResponse
+	(*ListRefsRequest)(nil),             // 33: scm.v1.ListRefsRequest
+	(*ListRefsResponse)(nil),            // 34: scm.v1.ListRefsResponse
+	(*CreateRefRequest)(nil),            // 35: scm.v1.CreateRefRequest
+	(*CreateRefResponse)(nil),           // 36: scm.v1.CreateRefResponse
+	(*LandRequest)(nil),                 // 37: scm.v1.LandRequest
+	(*LandResponse)(nil),                // 38: scm.v1.LandResponse
+	(*Landed)(nil),                      // 39: scm.v1.Landed
+	(*LandConflict)(nil),                // 40: scm.v1.LandConflict
+	(*HeadMoved)(nil),                   // 41: scm.v1.HeadMoved
+	(*ImportedCommit)(nil),              // 42: scm.v1.ImportedCommit
+	(*FindImportedCommitsRequest)(nil),  // 43: scm.v1.FindImportedCommitsRequest
+	(*FindImportedCommitsResponse)(nil), // 44: scm.v1.FindImportedCommitsResponse
+	(*GitCommit)(nil),                   // 45: scm.v1.GitCommit
+	(*ImportCommitsRequest)(nil),        // 46: scm.v1.ImportCommitsRequest
+	(*ImportCommitsResponse)(nil),       // 47: scm.v1.ImportCommitsResponse
+	(*FinishImportRequest)(nil),         // 48: scm.v1.FinishImportRequest
+	(*FinishImportResponse)(nil),        // 49: scm.v1.FinishImportResponse
+	nil,                                 // 50: scm.v1.Changeset.LabelsEntry
+	nil,                                 // 51: scm.v1.CreateChangesetRequest.LabelsEntry
 }
 var file_scm_v1_scm_proto_depIdxs = []int32{
 	0,  // 0: scm.v1.Change.mode:type_name -> scm.v1.Mode
 	12, // 1: scm.v1.Changeset.changes:type_name -> scm.v1.Change
 	11, // 2: scm.v1.Changeset.author:type_name -> scm.v1.Signature
 	11, // 3: scm.v1.Changeset.committer:type_name -> scm.v1.Signature
-	48, // 4: scm.v1.Changeset.labels:type_name -> scm.v1.Changeset.LabelsEntry
+	50, // 4: scm.v1.Changeset.labels:type_name -> scm.v1.Changeset.LabelsEntry
 	12, // 5: scm.v1.CreateChangesetRequest.changes:type_name -> scm.v1.Change
-	49, // 6: scm.v1.CreateChangesetRequest.labels:type_name -> scm.v1.CreateChangesetRequest.LabelsEntry
+	51, // 6: scm.v1.CreateChangesetRequest.labels:type_name -> scm.v1.CreateChangesetRequest.LabelsEntry
 	13, // 7: scm.v1.CreateChangesetResponse.changeset:type_name -> scm.v1.Changeset
 	13, // 8: scm.v1.GetChangesetResponse.changeset:type_name -> scm.v1.Changeset
 	13, // 9: scm.v1.ListHistoryResponse.changesets:type_name -> scm.v1.Changeset
-	0,  // 10: scm.v1.TreeEntry.mode:type_name -> scm.v1.Mode
-	20, // 11: scm.v1.Tree.entries:type_name -> scm.v1.TreeEntry
-	21, // 12: scm.v1.GetTreesResponse.trees:type_name -> scm.v1.Tree
-	21, // 13: scm.v1.ListDirectoryResponse.tree:type_name -> scm.v1.Tree
-	0,  // 14: scm.v1.ReadFileResponse.mode:type_name -> scm.v1.Mode
-	28, // 15: scm.v1.GetRefResponse.ref:type_name -> scm.v1.Ref
-	28, // 16: scm.v1.ListRefsResponse.refs:type_name -> scm.v1.Ref
-	28, // 17: scm.v1.CreateRefResponse.ref:type_name -> scm.v1.Ref
-	37, // 18: scm.v1.LandResponse.landed:type_name -> scm.v1.Landed
-	38, // 19: scm.v1.LandResponse.conflict:type_name -> scm.v1.LandConflict
-	39, // 20: scm.v1.LandResponse.head_moved:type_name -> scm.v1.HeadMoved
-	28, // 21: scm.v1.Landed.ref:type_name -> scm.v1.Ref
-	40, // 22: scm.v1.FindImportedCommitsResponse.commits:type_name -> scm.v1.ImportedCommit
-	12, // 23: scm.v1.GitCommit.changes:type_name -> scm.v1.Change
-	11, // 24: scm.v1.GitCommit.author:type_name -> scm.v1.Signature
-	11, // 25: scm.v1.GitCommit.committer:type_name -> scm.v1.Signature
-	43, // 26: scm.v1.ImportCommitsRequest.commits:type_name -> scm.v1.GitCommit
-	40, // 27: scm.v1.ImportCommitsResponse.commits:type_name -> scm.v1.ImportedCommit
-	28, // 28: scm.v1.FinishImportResponse.git_ref:type_name -> scm.v1.Ref
-	28, // 29: scm.v1.FinishImportResponse.main:type_name -> scm.v1.Ref
-	1,  // 30: scm.v1.ServerService.GetInfo:input_type -> scm.v1.GetInfoRequest
-	3,  // 31: scm.v1.BlobService.FindMissingBlobs:input_type -> scm.v1.FindMissingBlobsRequest
-	5,  // 32: scm.v1.BlobService.UploadBlobs:input_type -> scm.v1.UploadBlobsRequest
-	7,  // 33: scm.v1.BlobService.UploadBlob:input_type -> scm.v1.UploadBlobRequest
-	9,  // 34: scm.v1.BlobService.DownloadBlobs:input_type -> scm.v1.DownloadBlobsRequest
-	14, // 35: scm.v1.ChangesetService.CreateChangeset:input_type -> scm.v1.CreateChangesetRequest
-	16, // 36: scm.v1.ChangesetService.GetChangeset:input_type -> scm.v1.GetChangesetRequest
-	18, // 37: scm.v1.ChangesetService.ListHistory:input_type -> scm.v1.ListHistoryRequest
-	22, // 38: scm.v1.FileService.GetTrees:input_type -> scm.v1.GetTreesRequest
-	24, // 39: scm.v1.FileService.ListDirectory:input_type -> scm.v1.ListDirectoryRequest
-	26, // 40: scm.v1.FileService.ReadFile:input_type -> scm.v1.ReadFileRequest
-	29, // 41: scm.v1.RefService.GetRef:input_type -> scm.v1.GetRefRequest
-	31, // 42: scm.v1.RefService.ListRefs:input_type -> scm.v1.ListRefsRequest
-	33, // 43: scm.v1.RefService.CreateRef:input_type -> scm.v1.CreateRefRequest
-	35, // 44: scm.v1.RefService.Land:input_type -> scm.v1.LandRequest
-	41, // 45: scm.v1.ImportService.FindImportedCommits:input_type -> scm.v1.FindImportedCommitsRequest
-	44, // 46: scm.v1.ImportService.ImportCommits:input_type -> scm.v1.ImportCommitsRequest
-	46, // 47: scm.v1.ImportService.FinishImport:input_type -> scm.v1.FinishImportRequest
-	2,  // 48: scm.v1.ServerService.GetInfo:output_type -> scm.v1.GetInfoResponse
-	4,  // 49: scm.v1.BlobService.FindMissingBlobs:output_type -> scm.v1.FindMissingBlobsResponse
-	6,  // 50: scm.v1.BlobService.UploadBlobs:output_type -> scm.v1.UploadBlobsResponse
-	8,  // 51: scm.v1.BlobService.UploadBlob:output_type -> scm.v1.UploadBlobResponse
-	10, // 52: scm.v1.BlobService.DownloadBlobs:output_type -> scm.v1.DownloadBlobsResponse
-	15, // 53: scm.v1.ChangesetService.CreateChangeset:output_type -> scm.v1.CreateChangesetResponse
-	17, // 54: scm.v1.ChangesetService.GetChangeset:output_type -> scm.v1.GetChangesetResponse
-	19, // 55: scm.v1.ChangesetService.ListHistory:output_type -> scm.v1.ListHistoryResponse
-	23, // 56: scm.v1.FileService.GetTrees:output_type -> scm.v1.GetTreesResponse
-	25, // 57: scm.v1.FileService.ListDirectory:output_type -> scm.v1.ListDirectoryResponse
-	27, // 58: scm.v1.FileService.ReadFile:output_type -> scm.v1.ReadFileResponse
-	30, // 59: scm.v1.RefService.GetRef:output_type -> scm.v1.GetRefResponse
-	32, // 60: scm.v1.RefService.ListRefs:output_type -> scm.v1.ListRefsResponse
-	34, // 61: scm.v1.RefService.CreateRef:output_type -> scm.v1.CreateRefResponse
-	36, // 62: scm.v1.RefService.Land:output_type -> scm.v1.LandResponse
-	42, // 63: scm.v1.ImportService.FindImportedCommits:output_type -> scm.v1.FindImportedCommitsResponse
-	45, // 64: scm.v1.ImportService.ImportCommits:output_type -> scm.v1.ImportCommitsResponse
-	47, // 65: scm.v1.ImportService.FinishImport:output_type -> scm.v1.FinishImportResponse
-	48, // [48:66] is the sub-list for method output_type
-	30, // [30:48] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	13, // 10: scm.v1.ListFileHistoryResponse.changesets:type_name -> scm.v1.Changeset
+	0,  // 11: scm.v1.TreeEntry.mode:type_name -> scm.v1.Mode
+	22, // 12: scm.v1.Tree.entries:type_name -> scm.v1.TreeEntry
+	23, // 13: scm.v1.GetTreesResponse.trees:type_name -> scm.v1.Tree
+	23, // 14: scm.v1.ListDirectoryResponse.tree:type_name -> scm.v1.Tree
+	0,  // 15: scm.v1.ReadFileResponse.mode:type_name -> scm.v1.Mode
+	30, // 16: scm.v1.GetRefResponse.ref:type_name -> scm.v1.Ref
+	30, // 17: scm.v1.ListRefsResponse.refs:type_name -> scm.v1.Ref
+	30, // 18: scm.v1.CreateRefResponse.ref:type_name -> scm.v1.Ref
+	39, // 19: scm.v1.LandResponse.landed:type_name -> scm.v1.Landed
+	40, // 20: scm.v1.LandResponse.conflict:type_name -> scm.v1.LandConflict
+	41, // 21: scm.v1.LandResponse.head_moved:type_name -> scm.v1.HeadMoved
+	30, // 22: scm.v1.Landed.ref:type_name -> scm.v1.Ref
+	42, // 23: scm.v1.FindImportedCommitsResponse.commits:type_name -> scm.v1.ImportedCommit
+	12, // 24: scm.v1.GitCommit.changes:type_name -> scm.v1.Change
+	11, // 25: scm.v1.GitCommit.author:type_name -> scm.v1.Signature
+	11, // 26: scm.v1.GitCommit.committer:type_name -> scm.v1.Signature
+	45, // 27: scm.v1.ImportCommitsRequest.commits:type_name -> scm.v1.GitCommit
+	42, // 28: scm.v1.ImportCommitsResponse.commits:type_name -> scm.v1.ImportedCommit
+	30, // 29: scm.v1.FinishImportResponse.git_ref:type_name -> scm.v1.Ref
+	30, // 30: scm.v1.FinishImportResponse.main:type_name -> scm.v1.Ref
+	1,  // 31: scm.v1.ServerService.GetInfo:input_type -> scm.v1.GetInfoRequest
+	3,  // 32: scm.v1.BlobService.FindMissingBlobs:input_type -> scm.v1.FindMissingBlobsRequest
+	5,  // 33: scm.v1.BlobService.UploadBlobs:input_type -> scm.v1.UploadBlobsRequest
+	7,  // 34: scm.v1.BlobService.UploadBlob:input_type -> scm.v1.UploadBlobRequest
+	9,  // 35: scm.v1.BlobService.DownloadBlobs:input_type -> scm.v1.DownloadBlobsRequest
+	14, // 36: scm.v1.ChangesetService.CreateChangeset:input_type -> scm.v1.CreateChangesetRequest
+	16, // 37: scm.v1.ChangesetService.GetChangeset:input_type -> scm.v1.GetChangesetRequest
+	18, // 38: scm.v1.ChangesetService.ListHistory:input_type -> scm.v1.ListHistoryRequest
+	20, // 39: scm.v1.ChangesetService.ListFileHistory:input_type -> scm.v1.ListFileHistoryRequest
+	24, // 40: scm.v1.FileService.GetTrees:input_type -> scm.v1.GetTreesRequest
+	26, // 41: scm.v1.FileService.ListDirectory:input_type -> scm.v1.ListDirectoryRequest
+	28, // 42: scm.v1.FileService.ReadFile:input_type -> scm.v1.ReadFileRequest
+	31, // 43: scm.v1.RefService.GetRef:input_type -> scm.v1.GetRefRequest
+	33, // 44: scm.v1.RefService.ListRefs:input_type -> scm.v1.ListRefsRequest
+	35, // 45: scm.v1.RefService.CreateRef:input_type -> scm.v1.CreateRefRequest
+	37, // 46: scm.v1.RefService.Land:input_type -> scm.v1.LandRequest
+	43, // 47: scm.v1.ImportService.FindImportedCommits:input_type -> scm.v1.FindImportedCommitsRequest
+	46, // 48: scm.v1.ImportService.ImportCommits:input_type -> scm.v1.ImportCommitsRequest
+	48, // 49: scm.v1.ImportService.FinishImport:input_type -> scm.v1.FinishImportRequest
+	2,  // 50: scm.v1.ServerService.GetInfo:output_type -> scm.v1.GetInfoResponse
+	4,  // 51: scm.v1.BlobService.FindMissingBlobs:output_type -> scm.v1.FindMissingBlobsResponse
+	6,  // 52: scm.v1.BlobService.UploadBlobs:output_type -> scm.v1.UploadBlobsResponse
+	8,  // 53: scm.v1.BlobService.UploadBlob:output_type -> scm.v1.UploadBlobResponse
+	10, // 54: scm.v1.BlobService.DownloadBlobs:output_type -> scm.v1.DownloadBlobsResponse
+	15, // 55: scm.v1.ChangesetService.CreateChangeset:output_type -> scm.v1.CreateChangesetResponse
+	17, // 56: scm.v1.ChangesetService.GetChangeset:output_type -> scm.v1.GetChangesetResponse
+	19, // 57: scm.v1.ChangesetService.ListHistory:output_type -> scm.v1.ListHistoryResponse
+	21, // 58: scm.v1.ChangesetService.ListFileHistory:output_type -> scm.v1.ListFileHistoryResponse
+	25, // 59: scm.v1.FileService.GetTrees:output_type -> scm.v1.GetTreesResponse
+	27, // 60: scm.v1.FileService.ListDirectory:output_type -> scm.v1.ListDirectoryResponse
+	29, // 61: scm.v1.FileService.ReadFile:output_type -> scm.v1.ReadFileResponse
+	32, // 62: scm.v1.RefService.GetRef:output_type -> scm.v1.GetRefResponse
+	34, // 63: scm.v1.RefService.ListRefs:output_type -> scm.v1.ListRefsResponse
+	36, // 64: scm.v1.RefService.CreateRef:output_type -> scm.v1.CreateRefResponse
+	38, // 65: scm.v1.RefService.Land:output_type -> scm.v1.LandResponse
+	44, // 66: scm.v1.ImportService.FindImportedCommits:output_type -> scm.v1.FindImportedCommitsResponse
+	47, // 67: scm.v1.ImportService.ImportCommits:output_type -> scm.v1.ImportCommitsResponse
+	49, // 68: scm.v1.ImportService.FinishImport:output_type -> scm.v1.FinishImportResponse
+	50, // [50:69] is the sub-list for method output_type
+	31, // [31:50] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_scm_v1_scm_proto_init() }
@@ -3260,7 +3414,7 @@ func file_scm_v1_scm_proto_init() {
 	if File_scm_v1_scm_proto != nil {
 		return
 	}
-	file_scm_v1_scm_proto_msgTypes[35].OneofWrappers = []any{
+	file_scm_v1_scm_proto_msgTypes[37].OneofWrappers = []any{
 		(*LandResponse_Landed)(nil),
 		(*LandResponse_Conflict)(nil),
 		(*LandResponse_HeadMoved)(nil),
@@ -3271,7 +3425,7 @@ func file_scm_v1_scm_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scm_v1_scm_proto_rawDesc), len(file_scm_v1_scm_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   49,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   6,
 		},

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 
 	"connectrpc.com/connect"
@@ -10,15 +12,20 @@ import (
 )
 
 func newLogCommand(app *App) *cobra.Command {
-	var repo string
+	var repo, file string
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "log [revision]",
 		Short: "List changesets, newest first",
 		Long: `List a revision and the changesets before it, newest first. A revision is a
-changeset ID or a branch name. It defaults to what you have checked out.`,
+changeset ID or a branch name. It defaults to what you have checked out.
+
+With --file, list only the changesets that added, changed or deleted that file.
+In a checkout, its name is relative to the current folder. With --repo, it is
+relative to the top of the repository. The file need not exist any more.`,
 		Example: `  scm log
   scm log main -n 5
+  scm log --file README.md
   scm log --repo project`,
 		Args: args(cobra.MaximumNArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -29,30 +36,70 @@ changeset ID or a branch name. It defaults to what you have checked out.`,
 			if err != nil {
 				return err
 			}
-			req := &scmv1.ListHistoryRequest{Repo: src.repo, Revision: src.revision}
-			for shown := 0; shown < limit; {
-				req.PageSize = int32(min(limit-shown, 1000))
-				resp, err := src.client.Changesets.ListHistory(cmd.Context(), connect.NewRequest(req))
+			list := src.listHistory
+			byFile := cmd.Flags().Changed("file")
+			if byFile {
+				if file, err = app.pathIn(src, file); err != nil {
+					return err
+				}
+				list = func(ctx context.Context, size int32, token string) ([]*scmv1.Changeset, string, error) {
+					return src.listFileHistory(ctx, file, size, token)
+				}
+			}
+			shown := 0
+			for token := ""; shown < limit; {
+				page, next, err := list(cmd.Context(), int32(min(limit-shown, 1000)), token)
 				if err != nil {
 					return err
 				}
-				for _, c := range resp.Msg.Changesets {
+				for _, c := range page {
 					if shown > 0 {
 						fmt.Fprintln(app.Out)
 					}
 					printChangeset(app.Out, c)
 					shown++
 				}
-				if req.PageToken = resp.Msg.NextPageToken; req.PageToken == "" {
+				if token = next; token == "" {
 					break
 				}
+			}
+			if byFile && shown == 0 {
+				return fmt.Errorf("no changeset in this history changed a file named %s", printablePath(file))
 			}
 			return nil
 		},
 	}
 	addRepoFlag(cmd, &repo)
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "how many to list")
+	cmd.Flags().StringVar(&file, "file", "", "list only the changesets that changed this file")
 	return cmd
+}
+
+// listHistory returns one page of the history of the source's revision, and the
+// token of the next page.
+func (s source) listHistory(ctx context.Context, size int32, token string) ([]*scmv1.Changeset, string, error) {
+	resp, err := s.client.Changesets.ListHistory(ctx, connect.NewRequest(&scmv1.ListHistoryRequest{
+		Repo: s.repo, Revision: s.revision, PageSize: size, PageToken: token,
+	}))
+	if err != nil {
+		return nil, "", err
+	}
+	return resp.Msg.Changesets, resp.Msg.NextPageToken, nil
+}
+
+// listFileHistory is listHistory for only what changed one file. A page can be
+// empty without being the last.
+func (s source) listFileHistory(ctx context.Context, path string, size int32, token string) ([]*scmv1.Changeset, string, error) {
+	resp, err := s.client.Changesets.ListFileHistory(ctx, connect.NewRequest(&scmv1.ListFileHistoryRequest{
+		Repo: s.repo, Revision: s.revision, Path: path, PageSize: size, PageToken: token,
+	}))
+	if connect.CodeOf(err) == connect.CodeUnimplemented {
+		return nil, "", errors.New("the server is too old to list the history of one file")
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return resp.Msg.Changesets, resp.Msg.NextPageToken, nil
 }
 
 func newShowCommand(app *App) *cobra.Command {
@@ -107,11 +154,9 @@ relative to the top of the repository.`,
 			if err != nil {
 				return err
 			}
-			path := args[0]
-			if src.checkout != nil {
-				if path, err = src.checkout.Rel(app.path(path)); err != nil {
-					return usageError{err}
-				}
+			path, err := app.pathIn(src, args[0])
+			if err != nil {
+				return err
 			}
 			return src.client.CopyFile(cmd.Context(), src.repo, src.revision, path, app.Out)
 		},
