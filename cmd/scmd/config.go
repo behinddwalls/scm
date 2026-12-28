@@ -26,6 +26,8 @@ type config struct {
 	s3Bucket    string
 	s3Region    string
 	s3PathStyle bool
+
+	telemetry bool // the rest of its settings are read by OpenTelemetry
 }
 
 const usage = `scmd is the scm server.
@@ -50,6 +52,10 @@ Settings, from the environment:
   SCM_S3_REGION      region of the bucket (default "us-east-1")
   SCM_S3_ENDPOINT    address of an S3-compatible server, if it is not AWS
   SCM_S3_PATH_STYLE  "true" if that server needs the bucket in the path
+
+To send traces and metrics to an OpenTelemetry collector, set the standard
+OTEL_EXPORTER_OTLP_ENDPOINT, such as http://collector:4318. The other OTEL_
+variables work too, except that the protocol is always http/protobuf.
 
 S3 credentials come from the usual places, such as AWS_ACCESS_KEY_ID and
 AWS_SECRET_ACCESS_KEY.
@@ -91,6 +97,15 @@ func readConfig(getenv func(string) string) (config, error) {
 		if !slices.Contains(choice.allowed, choice.value) {
 			return config{}, fmt.Errorf("%s is %q, not %s", choice.name, choice.value, strings.Join(choice.allowed, " or "))
 		}
+	}
+	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
+		c.telemetry = c.telemetry || getenv(name) != ""
+	}
+	if strings.EqualFold(getenv("OTEL_SDK_DISABLED"), "true") {
+		c.telemetry = false
+	}
+	if p := getenv("OTEL_EXPORTER_OTLP_PROTOCOL"); c.telemetry && p != "" && p != "http/protobuf" {
+		return config{}, fmt.Errorf("OTEL_EXPORTER_OTLP_PROTOCOL is %q, but only http/protobuf is supported", p)
 	}
 	if c.refStore == "postgres" && c.postgresURL == "" {
 		return config{}, fmt.Errorf("SCM_REFSTORE is postgres, but SCM_POSTGRES_URL is empty")

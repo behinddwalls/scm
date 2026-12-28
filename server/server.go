@@ -16,6 +16,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/extension/auth"
@@ -43,11 +47,16 @@ type Options struct {
 	MaxBlobSize int64
 	// Version is shown to clients.
 	Version string
+	// Tracers and Meters receive spans and metrics. Without them, there are
+	// none.
+	Tracers trace.TracerProvider
+	Meters  metric.MeterProvider
 }
 
 // Server is the API's HTTP handler.
 type Server struct {
 	options  Options
+	measure  *telemetry
 	repos    *repo.Service
 	mux      *http.ServeMux
 	stopping atomic.Bool
@@ -64,15 +73,28 @@ func New(o Options) (*Server, error) {
 	if o.MaxBlobSize == 0 {
 		o.MaxBlobSize = defaultMaxBlobSize
 	}
-	s := &Server{
-		options: o,
-		repos:   repo.NewService(repo.Options{Blobs: o.Blobs, Refs: o.Refs, Logger: o.Logger, MaxBlobSize: o.MaxBlobSize}),
-		mux:     http.NewServeMux(),
+	if o.Tracers == nil {
+		o.Tracers = tracenoop.NewTracerProvider()
 	}
+	if o.Meters == nil {
+		o.Meters = metricnoop.NewMeterProvider()
+	}
+	measure, err := newTelemetry(o.Tracers, o.Meters)
+	if err != nil {
+		return nil, fmt.Errorf("server: %w", err)
+	}
+	repos, err := repo.NewService(repo.Options{
+		Blobs: measuredBlobs{o.Blobs, measure}, Refs: measuredRefs{o.Refs, measure},
+		Logger: o.Logger, Meters: o.Meters, MaxBlobSize: o.MaxBlobSize,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("server: %w", err)
+	}
+	s := &Server{options: o, measure: measure, repos: repos, mux: http.NewServeMux()}
 	handlerOptions := []connect.HandlerOption{
 		connect.WithReadMaxBytes(maxMessageSize),
 		connect.WithSendMaxBytes(maxMessageSize),
-		connect.WithInterceptors(&interceptor{logger: o.Logger}),
+		connect.WithInterceptors(&interceptor{logger: o.Logger, measure: measure}),
 	}
 	mount := func(path string, h http.Handler) { s.mux.Handle(path, s.authenticate(h)) }
 	mount(scmv1connect.NewServerServiceHandler(s, handlerOptions...))
@@ -177,6 +199,7 @@ func callOf(ctx context.Context) *call {
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	errorWriter := connect.NewErrorWriter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		if !strings.EqualFold(scheme, "Bearer") {
 			token = ""
@@ -186,8 +209,10 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			caller, err = s.options.Auth.Authenticate(r.Context(), token)
 		}
 		if err != nil {
-			told := toConnectError(r.Context(), err)
-			s.options.Logger.WarnContext(r.Context(), "refused", "procedure", r.URL.Path, "address", r.RemoteAddr, "code", told.Code().String(), "error", err)
+			ctx, _ := s.measure.startCall(r.Context(), r.Header, r.URL.Path)
+			told := toConnectError(ctx, err)
+			s.measure.endCall(ctx, r.URL.Path, "", time.Since(start), told)
+			s.options.Logger.WarnContext(ctx, "refused", "procedure", r.URL.Path, "address", r.RemoteAddr, "code", told.Code().String(), "error", err)
 			errorWriter.Write(w, r, told)
 			return
 		}

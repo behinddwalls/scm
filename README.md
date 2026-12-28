@@ -56,6 +56,10 @@ changes:
 `printf %s "$TOKEN" | sha256sum` prints the hash. `access` is `read`, `write` or
 `import`, and each includes the ones before it.
 
+To send traces and metrics to an OpenTelemetry collector, set
+`OTEL_EXPORTER_OTLP_ENDPOINT`. Every API call and every storage call is timed,
+and `scm.land.attempts` counts lands by their result.
+
 ## Development
 
 ```sh

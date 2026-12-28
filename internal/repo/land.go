@@ -9,6 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
 )
@@ -53,11 +56,31 @@ func (r *Repo) Land(ctx context.Context, by Person, req LandRequest) (LandResult
 		return LandResult{}, err
 	}
 	var result LandResult
+	attempts := 0
 	err := r.retry(ctx, req.Ref, func() (done bool, err error) {
+		attempts++
 		done, result, err = r.tryLand(ctx, by, req)
 		return done, err
 	})
+	r.service.lands.Record(ctx, int64(attempts), metric.WithAttributes(attribute.String("scm.land.result", landOutcome(result, err))))
 	return result, err
+}
+
+// landOutcome names the outcome of a land for metrics.
+func landOutcome(result LandResult, err error) string {
+	switch {
+	case errors.Is(err, ErrInvalid), errors.Is(err, ErrNotFound):
+		return "refused"
+	case errors.Is(err, ErrContention):
+		return "contention"
+	case err != nil:
+		return "failed"
+	case result.HeadMoved:
+		return "head_moved"
+	case len(result.Conflicts) > 0:
+		return "conflict"
+	}
+	return "landed"
 }
 
 func validRequestID(id string) bool {
