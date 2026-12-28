@@ -8,23 +8,24 @@ explains how it works and why. Read the part about landing before you change
 ## Check your work
 
 ```sh
-gofmt -l .                       # must print nothing
-go vet ./...
-go vet -tags e2e ./test/e2e
-GOOS=darwin GOARCH=arm64 go vet ./...
-go mod tidy -diff
-go test -race ./...
+make tidy            # formats, and updates BUILD.bazel files and generated code
+bazel test //...     # builds, vets and tests everything, with the race detector
 ```
 
-Tests that need Postgres or S3 are skipped until you start both and set two
-variables, as the README says under "Development". Do that when you change a
-store or `internal/repo`. The end-to-end test needs Docker and is described
-there too. Run it when you change the image, `compose.yaml`, or a command's name
-or output. CI runs everything.
+Use Bazel and not the `go` command, so that everyone builds with the same
+versions of everything. Tests start their own Postgres and S3 server, so nothing
+is skipped.
 
-After a change to `api/scm/v1/scm.proto`, run `go generate ./...` and commit the
-result. Never edit the generated files. CI also refuses a change that breaks
-existing clients, unless the pull request has the `breaking-api` label.
+The end-to-end test needs Docker and is described in the README. Run it when you
+change the image, `compose.yaml`, or a command's name or output. CI runs
+everything.
+
+`make tidy` also regenerates the Go code after a change to
+`api/scm/v1/scm.proto`. Never edit the generated files. CI refuses a change that
+breaks existing clients, unless the pull request has the `breaking-api` label.
+
+A program or library from outside is pinned in `MODULE.bazel`,
+`tools/prebuilt.bzl` or `go.mod`. Never rely on one that happens to be installed.
 
 ## What depends on what
 

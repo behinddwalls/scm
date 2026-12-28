@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/behinddwalls/scm/client/gitimport"
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 // git runs git in the user's folder.
@@ -36,6 +37,7 @@ func (u *user) gitCommit(name, content string) {
 // TestImport follows a git repository through an import, work on the result,
 // and an import of what changed in git meanwhile.
 func TestImport(t *testing.T) {
+	testgit.Use(t)
 	server, url := startServer(t)
 	u := newUser(t, url)
 	repo := u.in("Project")
@@ -71,6 +73,7 @@ func TestImport(t *testing.T) {
 }
 
 func TestImportFailures(t *testing.T) {
+	testgit.Use(t)
 	server, url := startServer(t)
 	u := newUser(t, url)
 	repo := u.in("project")

@@ -381,7 +381,7 @@ The server ships as one container image that runs in two ways.
 | Setup            | What runs                                                    | Use                                               |
 | ---------------- | ------------------------------------------------------------ | ------------------------------------------------- |
 | Single container | The server, with SQLite and local disk on one mounted volume | Trying it out, small personal use                 |
-| Docker Compose   | The server, Postgres and SeaweedFS as the S3 store           | Development, integration tests, a realistic trial |
+| Docker Compose   | The server, Postgres and SeaweedFS as the S3 store           | Development, the end-to-end test, a realistic trial |
 
 - **S3 stand-in.** MinIO's open source repository was
   [archived in February 2026](https://lwn.net/Articles/1077739/).
@@ -474,6 +474,12 @@ Three kinds of tests matter most:
 
 Every store also has to pass the contract tests, and an end-to-end test uses the
 client against the container image.
+
+Bazel builds and tests everything. It pins the Go toolchain, the C compiler that
+the race detector needs, and the git, Postgres and SeaweedFS that tests run. So
+every machine uses the same tools, and a test whose inputs didn't change isn't
+run again. The test of many clients landing at once is different each time, so
+it also runs every night, many times over, beside the fuzzing.
 
 ## Not built yet
 

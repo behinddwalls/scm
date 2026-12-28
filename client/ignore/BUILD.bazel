@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ignore",
+    srcs = ["ignore.go"],
+    importpath = "github.com/behinddwalls/scm/client/ignore",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "ignore_test",
+    srcs = ["ignore_test.go"],
+    embed = [":ignore"],
+    deps = ["//internal/testtools/testgit"],
+)

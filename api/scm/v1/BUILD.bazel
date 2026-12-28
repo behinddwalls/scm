@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+exports_files([
+    "scm.pb.go",
+    "scm.proto",
+])
+
+go_library(
+    name = "scm",
+    srcs = ["scm.pb.go"],
+    importpath = "github.com/behinddwalls/scm/api/scm/v1",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@org_golang_google_protobuf//reflect/protoreflect",
+        "@org_golang_google_protobuf//runtime/protoimpl",
+    ],
+)

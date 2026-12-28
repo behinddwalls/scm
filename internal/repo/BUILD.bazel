@@ -1,0 +1,52 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repo",
+    srcs = [
+        "ancestry.go",
+        "cache.go",
+        "changeset.go",
+        "import.go",
+        "land.go",
+        "objects.go",
+        "recover.go",
+        "ref.go",
+        "repo.go",
+        "tree.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/internal/repo",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//extension/blobstore",
+        "//extension/refstore",
+        "//object",
+        "@com_github_klauspost_compress//zstd",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@org_golang_x_sync//errgroup",
+    ],
+)
+
+go_test(
+    name = "repo_test",
+    srcs = [
+        "helpers_test.go",
+        "import_test.go",
+        "land_test.go",
+        "recover_test.go",
+        "repo_test.go",
+    ],
+    embed = [":repo"],
+    deps = [
+        "//extension/blobstore",
+        "//extension/blobstore/disk",
+        "//extension/blobstore/s3",
+        "//extension/refstore",
+        "//extension/refstore/postgres",
+        "//extension/refstore/sqlite",
+        "//internal/testtools/testservers",
+        "//object",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)

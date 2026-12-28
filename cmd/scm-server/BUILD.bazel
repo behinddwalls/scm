@@ -1,0 +1,67 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "scm-server_lib",
+    srcs = [
+        "config.go",
+        "main.go",
+        "stores.go",
+        "telemetry.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/cmd/scm-server",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//extension/auth",
+        "//extension/auth/static",
+        "//extension/blobstore",
+        "//extension/blobstore/disk",
+        "//extension/blobstore/s3",
+        "//extension/refstore",
+        "//extension/refstore/postgres",
+        "//extension/refstore/sqlite",
+        "//internal/repo",
+        "//server",
+        "@com_github_aws_aws_sdk_go_v2//aws",
+        "@com_github_aws_aws_sdk_go_v2_config//:config",
+        "@com_github_aws_aws_sdk_go_v2_service_s3//:s3",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@io_opentelemetry_go_contrib_instrumentation_runtime//:runtime",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//semconv/v1.45.0:v1_45_0",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlpmetric_otlpmetrichttp//:otlpmetrichttp",
+        "@io_opentelemetry_go_otel_exporters_otlp_otlptrace_otlptracehttp//:otlptracehttp",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_opentelemetry_go_otel_sdk//resource",
+        "@io_opentelemetry_go_otel_sdk//trace",
+        "@io_opentelemetry_go_otel_sdk_metric//:metric",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@io_opentelemetry_go_otel_trace//noop",
+    ],
+)
+
+go_binary(
+    name = "scm-server",
+    embed = [":scm-server_lib"],
+    pure = "on",
+    race = "off",
+    static = "on",
+    visibility = ["//visibility:public"],
+    x_defs = select({
+        "//tools:stamped": {"main.version": "{STABLE_SCM_VERSION}"},
+        "//conditions:default": {},
+    }),
+)
+
+go_test(
+    name = "scm-server_test",
+    srcs = ["main_test.go"],
+    embed = [":scm-server_lib"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//extension/auth/static",
+        "//internal/testtools/testservers",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

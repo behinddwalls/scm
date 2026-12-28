@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 func (u *user) path(name string) string { return filepath.Join(u.dir, name) }
@@ -64,10 +66,7 @@ func tree(t *testing.T, dir string) map[string]string {
 
 // TestDiffIsAPatch has git apply the output of diff to a second checkout.
 func TestDiffIsAPatch(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git is not installed")
-	}
+	testgit.Use(t)
 	_, url := startServer(t)
 	u := newProject(t, url)
 	long := strings.Repeat("line\n", 50)
@@ -93,7 +92,7 @@ func TestDiffIsAPatch(t *testing.T) {
 	must(t, os.Remove(u.path("link")))
 	must(t, os.Symlink("long", u.path("link")))
 
-	cmd := exec.Command(git, "apply", "-")
+	cmd := exec.Command("git", "apply", "-")
 	cmd.Dir = other.dir
 	patch := u.scm("diff")
 	cmd.Stdin = strings.NewReader(patch)

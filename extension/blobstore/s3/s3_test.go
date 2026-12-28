@@ -6,47 +6,39 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
-	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/blobstore/blobstoretest"
 	"github.com/behinddwalls/scm/extension/blobstore/s3"
+	"github.com/behinddwalls/scm/internal/testtools/testservers"
 )
 
-// urlVar names the server to test against, with the credentials in the URL,
-// such as http://key:secret@localhost:8333. If it is unset, tests that need it
-// fail in CI and are skipped elsewhere.
-const urlVar = "SCM_TEST_S3_URL"
-
-const bucket = "scm-test"
+func TestMain(m *testing.M) { testservers.Main(m) }
 
 // partSize matches the constant of the same name in the package. A blob of at
 // least this size is sent in parts.
 const partSize = 8 << 20
 
 func TestContract(t *testing.T) {
-	client := connect(t)
+	client, bucket := connect(t)
 	blobstoretest.Run(t, func(t *testing.T) blobstore.Store {
-		return open(t, client, newPrefix())
+		return open(t, client, bucket, newPrefix())
 	})
 }
 
 func TestLargeBlobs(t *testing.T) {
-	client := connect(t)
+	client, bucket := connect(t)
 	content := make([]byte, 2*partSize+1)
 	rand.Read(content)
 	for _, size := range []int{partSize - 1, partSize, partSize + 1, 2 * partSize, 2*partSize + 1} {
 		t.Run(strconv.Itoa(size), func(t *testing.T) {
-			s := open(t, client, newPrefix())
+			s := open(t, client, bucket, newPrefix())
 			want := content[:size]
 			if err := s.Put(t.Context(), "blob/a", bytes.NewReader(want)); err != nil {
 				t.Fatal(err)
@@ -62,7 +54,7 @@ func TestLargeBlobs(t *testing.T) {
 }
 
 func TestFailedLargePutLeavesNothing(t *testing.T) {
-	client := connect(t)
+	client, bucket := connect(t)
 	broken := errors.New("connection lost")
 	tests := []struct {
 		name string
@@ -82,7 +74,7 @@ func TestFailedLargePutLeavesNothing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			prefix := newPrefix()
-			s := open(t, client, prefix)
+			s := open(t, client, bucket, prefix)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			if err := s.Put(ctx, "blob/a", tt.body(cancel)); !errors.Is(err, tt.want) {
@@ -106,23 +98,24 @@ func TestFailedLargePutLeavesNothing(t *testing.T) {
 }
 
 func TestPrefixesAreSeparate(t *testing.T) {
-	client := connect(t)
+	client, bucket := connect(t)
 	prefix := newPrefix()
-	a, b := open(t, client, prefix+"/a"), open(t, client, prefix+"/b")
+	a, b := open(t, client, bucket, prefix+"/a"), open(t, client, bucket, prefix+"/b")
 	if err := a.Put(t.Context(), "blob", strings.NewReader("x")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Stat(t.Context(), "blob"); !errors.Is(err, blobstore.ErrNotFound) {
 		t.Errorf("Stat through another prefix returned %v, want ErrNotFound", err)
 	}
-	if got := get(t, open(t, client, prefix), "a/blob"); string(got) != "x" {
+	if got := get(t, open(t, client, bucket, prefix), "a/blob"); string(got) != "x" {
 		t.Errorf("the object holds %q", got)
 	}
 }
 
 // A wrong bucket is a mistake in the settings, not a missing blob.
 func TestMissingBucket(t *testing.T) {
-	s, err := s3.New(connect(t), bucket+"-missing", "")
+	client, bucket := connect(t)
+	s, err := s3.New(client, bucket+"-missing", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,9 +128,9 @@ func TestNewRejects(t *testing.T) {
 	client := awss3.New(awss3.Options{})
 	for _, tt := range []struct{ bucket, prefix string }{
 		{"", "v1/repo"},
-		{bucket, "/v1"},
-		{bucket, "v1/"},
-		{bucket, "v1/../v2"},
+		{"bucket", "/v1"},
+		{"bucket", "v1/"},
+		{"bucket", "v1/../v2"},
 	} {
 		if _, err := s3.New(client, tt.bucket, tt.prefix); err == nil {
 			t.Errorf("New accepted bucket %q with prefix %q", tt.bucket, tt.prefix)
@@ -150,44 +143,20 @@ func TestKeyTooLongWithPrefix(t *testing.T) {
 	if err := blobstore.ValidateKey(key); err != nil {
 		t.Fatal(err)
 	}
-	s := open(t, awss3.New(awss3.Options{}), strings.Repeat("p/", 120)+"p")
+	s := open(t, awss3.New(awss3.Options{}), "bucket", strings.Repeat("p/", 120)+"p")
 	if _, err := s.Stat(t.Context(), key); !errors.Is(err, blobstore.ErrInvalidKey) {
 		t.Errorf("Stat returned %v, want ErrInvalidKey", err)
 	}
 }
 
-// connect returns a client for the server under test, after making sure that
-// the bucket exists.
-func connect(t *testing.T) *awss3.Client {
+// connect returns a client for the server under test, and a bucket on it.
+func connect(t *testing.T) (*awss3.Client, string) {
 	t.Helper()
-	raw := os.Getenv(urlVar)
-	if raw == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatalf("%s must be set in CI", urlVar)
-		}
-		t.Skipf("%s is not set", urlVar)
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatalf("%s: %v", urlVar, err)
-	}
-	secret, _ := u.User.Password()
-	client := awss3.New(awss3.Options{
-		BaseEndpoint: aws.String(u.Scheme + "://" + u.Host),
-		Region:       "us-east-1",
-		Credentials:  credentials.NewStaticCredentialsProvider(u.User.Username(), secret, ""),
-		UsePathStyle: true,
-	})
-	_, err = client.CreateBucket(t.Context(), &awss3.CreateBucketInput{Bucket: aws.String(bucket)})
-	_, owned := errors.AsType[*types.BucketAlreadyOwnedByYou](err)
-	_, exists := errors.AsType[*types.BucketAlreadyExists](err)
-	if err != nil && !owned && !exists {
-		t.Fatal(err)
-	}
-	return client
+	server := testservers.StartS3(t)
+	return server.Client(), server.Bucket
 }
 
-func open(t *testing.T, client *awss3.Client, prefix string) blobstore.Store {
+func open(t *testing.T, client *awss3.Client, bucket, prefix string) blobstore.Store {
 	t.Helper()
 	s, err := s3.New(client, bucket, prefix)
 	if err != nil {

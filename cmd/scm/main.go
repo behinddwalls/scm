@@ -13,6 +13,9 @@ import (
 	"github.com/behinddwalls/scm/client/config"
 )
 
+// version is set when a release is built.
+var version = ""
+
 func main() { os.Exit(run()) }
 
 func run() int {
@@ -33,11 +36,14 @@ func run() int {
 		Dir:       ".",
 		ConfigDir: configDir,
 		Getenv:    os.Getenv,
-		Version:   version(),
+		Version:   buildVersion(),
 	}, os.Args[1:])
 }
 
-func version() string {
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		return info.Main.Version
 	}

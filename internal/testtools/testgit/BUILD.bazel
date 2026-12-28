@@ -1,0 +1,16 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "testgit",
+    srcs = ["testgit.go"],
+    data = [
+        "//tools:git",
+        "//tools:git_files",
+    ],
+    importpath = "github.com/behinddwalls/scm/internal/testtools/testgit",
+    visibility = ["//:__subpackages__"],
+    x_defs = {
+        "path": "$(rlocationpath //tools:git)",
+    },
+    deps = ["//internal/testtools"],
+)

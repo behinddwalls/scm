@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 func TestMatch(t *testing.T) {
@@ -99,13 +101,10 @@ func TestHostilePatternIsFast(t *testing.T) {
 
 // TestAgainstGit compares random patterns with what git itself does.
 func TestAgainstGit(t *testing.T) {
-	git, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("git is not installed")
-	}
+	testgit.Use(t)
 	dir := t.TempDir()
 	run := func(stdin string, args ...string) string {
-		cmd := exec.Command(git, args...)
+		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "XDG_CONFIG_HOME="+dir)
 		cmd.Stdin = strings.NewReader(stdin)
