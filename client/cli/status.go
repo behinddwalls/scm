@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -24,6 +25,9 @@ landing it. This does not contact the server.`,
 			defer w.Close()
 			at := w.Checkout()
 			fmt.Fprintf(app.Out, "%s, branch %s\n", at.Repo, at.Ref)
+			if len(at.Scope) > 0 {
+				fmt.Fprintf(app.Out, "Partial checkout of: %s\n", printablePath(strings.Join(at.Scope, ", ")))
+			}
 			if at.Unlanded != nil {
 				fmt.Fprintf(app.Out, "Committed but not landed: %d\n", len(at.Unlanded.Changesets))
 			}

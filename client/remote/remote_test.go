@@ -355,7 +355,7 @@ func TestListFiles(t *testing.T) {
 	leaf := tree("leaf", file("x", scmv1.Mode_MODE_EXECUTABLE))
 	mid := tree("mid", dir("l1", leaf), dir("l2", leaf))
 	root := tree("root", file("a", scmv1.Mode_MODE_FILE), dir("m", mid), dir("n", leaf), dir("o", tree("empty")))
-	got, err := c.ListFiles(t.Context(), "r", parse(root))
+	got, err := c.ListFiles(t.Context(), "r", parse(root), nil)
 	want := map[string]File{
 		"a":      {object.ModeFile, id},
 		"m/l1/x": {object.ModeExecutable, id},
@@ -364,6 +364,12 @@ func TestListFiles(t *testing.T) {
 	}
 	if err != nil || !maps.Equal(got, want) {
 		t.Errorf("ListFiles = %v, %v; want %v", got, err, want)
+	}
+
+	got, err = c.ListFiles(t.Context(), "r", parse(root), func(p string) bool { return p == "m" || p == "m/l2" })
+	want = map[string]File{"a": {object.ModeFile, id}, "m/l2/x": {object.ModeExecutable, id}}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("ListFiles of some folders = %v, %v; want %v", got, err, want)
 	}
 
 	// A server could send a tree that contains itself, or names that climb.
@@ -376,12 +382,12 @@ func TestListFiles(t *testing.T) {
 		"no mode":      file("a", scmv1.Mode_MODE_UNSPECIFIED),
 		"unknown mode": file("a", 9),
 	} {
-		if files, err := c.ListFiles(t.Context(), "r", parse(tree(name, entry))); err == nil {
+		if files, err := c.ListFiles(t.Context(), "r", parse(tree(name, entry)), nil); err == nil {
 			t.Errorf("a hostile tree (%s) was accepted: %v", name, files)
 		}
 	}
 	wide := object.Sum(object.KindTree, []byte("wide")).String()
-	if files, err := c.ListFiles(t.Context(), "r", parse(tree("wide", dir("a", wide), dir("b", wide)))); err == nil {
+	if files, err := c.ListFiles(t.Context(), "r", parse(tree("wide", dir("a", wide), dir("b", wide))), nil); err == nil {
 		t.Errorf("a tree that contains itself twice was accepted: %v", files)
 	}
 }

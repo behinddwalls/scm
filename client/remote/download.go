@@ -25,7 +25,10 @@ var maxEntries = 2_000_000
 
 // ListFiles returns every file below a tree, by path. Its paths are valid as
 // far as object.ValidatePath can tell.
-func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (map[string]File, error) {
+//
+// If hasFolder is not nil, only folders for which it returns true are read, so
+// it must also accept the parents of any folder that it accepts.
+func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID, hasFolder func(path string) bool) (map[string]File, error) {
 	type dir struct {
 		path string
 		id   string
@@ -62,7 +65,9 @@ func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (ma
 				}
 				switch e.Mode {
 				case scmv1.Mode_MODE_DIRECTORY:
-					next = append(next, dir{path: path, id: e.Id})
+					if hasFolder == nil || hasFolder(path) {
+						next = append(next, dir{path: path, id: e.Id})
+					}
 					continue
 				case scmv1.Mode_MODE_FILE, scmv1.Mode_MODE_EXECUTABLE, scmv1.Mode_MODE_SYMLINK:
 				default:

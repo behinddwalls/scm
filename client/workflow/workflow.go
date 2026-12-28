@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -75,9 +76,14 @@ func resolve(ctx context.Context, c *remote.Client, o CheckoutOptions) (object.I
 	if err != nil {
 		return none, nil, err
 	}
-	files, err := filesAt(ctx, c, o.Repo, base)
+	files, err := filesAt(ctx, c, o.Source, base)
 	if err != nil {
 		return none, nil, err
+	}
+	for _, folder := range o.Scope {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(p string) bool { return strings.HasPrefix(p, folder+"/") }) {
+			return none, nil, fmt.Errorf("there is no folder %q in %s", folder, o.Repo)
+		}
 	}
 	return base, files, nil
 }
@@ -168,6 +174,9 @@ func Commit(ctx context.Context, c *remote.Client, w *worktree.Worktree, message
 	}
 
 	at := w.Checkout()
+	if err := checkHidden(ctx, c, at, found.Changes); err != nil {
+		return CommitResult{}, err
+	}
 	req := &scmv1.CreateChangesetRequest{Repo: at.Repo, BaseId: at.Base.String(), Message: message}
 	var blobs []remote.Blob
 	for _, ch := range found.Changes {
@@ -197,6 +206,41 @@ func Commit(ctx context.Context, c *remote.Client, w *worktree.Worktree, message
 		return CommitResult{}, err
 	}
 	return CommitResult{Changeset: id, Found: found}, nil
+}
+
+// checkHidden makes sure that no new file takes the place of a folder that was
+// left out of a partial checkout. The server would take it as a wish to delete
+// everything in that folder.
+func checkHidden(ctx context.Context, c *remote.Client, at worktree.Checkout, changes []worktree.Change) error {
+	if at.Base.IsZero() {
+		return nil
+	}
+	folders := make(map[string]map[string]scmv1.Mode) // names and modes by folder
+	for _, ch := range changes {
+		dir, name := path.Split(ch.Path)
+		dir = strings.TrimSuffix(dir, "/")
+		if ch.Kind != worktree.Added || at.Scope.HasAllOf(dir) {
+			continue
+		}
+		if folders[dir] == nil {
+			folders[dir] = make(map[string]scmv1.Mode)
+			resp, err := c.Files.ListDirectory(ctx, connect.NewRequest(&scmv1.ListDirectoryRequest{
+				Repo: at.Repo, Revision: at.Base.String(), Path: dir,
+			}))
+			if err != nil && connect.CodeOf(err) != connect.CodeNotFound {
+				return err
+			}
+			if err == nil {
+				for _, e := range resp.Msg.Tree.GetEntries() {
+					folders[dir][e.Name] = e.Mode
+				}
+			}
+		}
+		if folders[dir][name] == scmv1.Mode_MODE_DIRECTORY {
+			return fmt.Errorf("the repository has a folder %s, which you did not check out: give your new file another name", ch.Path)
+		}
+	}
+	return nil
 }
 
 // ErrNothingToLand means that every changeset made here has landed.
