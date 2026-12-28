@@ -6,6 +6,7 @@ package gitimport
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -75,8 +76,14 @@ const (
 	maxPending = 16 << 20
 )
 
+// ErrNameTaken means that the repository on the server holds something that has
+// nothing in common with what was to be imported.
+var ErrNameTaken = errors.New("the repository already holds another history")
+
 // Import copies to repo every commit on the branch that the server does not
 // have yet. After an interruption, running it again continues where it stopped.
+// If it would replace an unrelated history, it uploads nothing and returns
+// ErrNameTaken.
 //
 // Progress may be nil. Otherwise it is called as commits are recorded.
 func Import(ctx context.Context, src *Source, dst *remote.Client, repo string, progress func(done, total int)) (Report, error) {
@@ -100,12 +107,16 @@ func Import(ctx context.Context, src *Source, dst *remote.Client, repo string, p
 	if err != nil {
 		return Report{}, fmt.Errorf("looking up imported commits: %w", err)
 	}
+	updateMain, err := im.planRefs(ctx, src)
+	if err != nil {
+		return Report{}, err
+	}
 	if len(todo) > 0 {
 		if err := im.copy(ctx, todo); err != nil {
 			return im.report, err
 		}
 	}
-	if err := im.finish(ctx, src); err != nil {
+	if err := im.finish(ctx, src, updateMain); err != nil {
 		return im.report, fmt.Errorf("moving git/%s: %w", src.Branch, err)
 	}
 	return im.report, nil
@@ -164,19 +175,37 @@ func (im *importer) notImported(ctx context.Context, refs []commitRef) ([]commit
 	return todo, nil
 }
 
-// finish moves the refs. It runs even when there was nothing new to import,
-// because an earlier import may have stopped just before this.
-func (im *importer) finish(ctx context.Context, src *Source) error {
+// planRefs decides whether main should move along with git/<branch>, and makes
+// sure that neither belongs to an unrelated history.
+func (im *importer) planRefs(ctx context.Context, src *Source) (updateMain bool, err error) {
+	hasMain, err := im.hasRef(ctx, "main")
+	if err != nil {
+		return false, err
+	}
+	hasBranch, err := im.hasRef(ctx, "git/"+src.Branch)
+	if err != nil {
+		return false, err
+	}
 	// A branch that was asked for by name should not take main over, but a new
 	// repository needs a main.
-	updateMain := src.IsDefault
-	if !updateMain {
-		_, err := im.dst.Refs.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: im.repo, Name: "main"}))
-		if err != nil && connect.CodeOf(err) != connect.CodeNotFound {
-			return err
-		}
-		updateMain = err != nil
+	updateMain = src.IsDefault || !hasMain
+	if im.report.Existing == 0 && (hasBranch || hasMain && updateMain) {
+		return false, ErrNameTaken
 	}
+	return updateMain, nil
+}
+
+func (im *importer) hasRef(ctx context.Context, name string) (bool, error) {
+	_, err := im.dst.Refs.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: im.repo, Name: name}))
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// finish moves the refs. It runs even when there was nothing new to import,
+// because an earlier import may have stopped just before this.
+func (im *importer) finish(ctx context.Context, src *Source, updateMain bool) error {
 	resp, err := im.dst.Import.FinishImport(ctx, connect.NewRequest(&scmv1.FinishImportRequest{
 		Repo: im.repo, Branch: src.Branch, HeadGitCommit: src.tip, UpdateMain: updateMain,
 	}))
