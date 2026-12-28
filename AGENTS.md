@@ -43,6 +43,8 @@ A program or library from outside is pinned in `MODULE.bazel`,
 
 ## Rules that protect people's data
 
+A review of a change checks these before anything else.
+
 - **IDs are permanent.** An ID is the hash of an object's encoding, so a changed
   encoding breaks every repository. If `TestFixedIDs` fails, don't change its
   values. A new encoding needs a new encoding version.
@@ -60,6 +62,21 @@ A program or library from outside is pinned in `MODULE.bazel`,
 - **Databases outlive versions.** A new version must open a database that an
   older one made. For Postgres, the change goes in `Migrate`, which must be safe
   to run twice.
+
+## What needs a person
+
+Do these only when a person asks for that very thing. An issue labelled `ready`
+is not such an ask.
+
+- Merge a pull request.
+- Push a tag. One such as `v1.2.3` publishes a release.
+- Add the `breaking-api` label.
+
+Nobody changes the values in `TestFixedIDs`.
+
+`/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
+builds `ready` issues one at a time. An issue labelled `needs-design` first needs
+its open questions answered in `docs/design.md`.
 
 ## Changing a storage contract
 
