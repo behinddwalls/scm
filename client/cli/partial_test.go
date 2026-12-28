@@ -65,6 +65,15 @@ func TestPartialCheckout(t *testing.T) {
 	if got := bob.try("commit", "-m", "Oops"); got.code != ExitError || !strings.Contains(got.err, "a folder media") {
 		t.Errorf("a file in place of a hidden folder: %+v", got)
 	}
+	must(t, os.Remove(bob.path("media")))
+
+	// A folder that is here can make way for a file, as in a full checkout.
+	must(t, os.RemoveAll(bob.path("docs")))
+	bob.write("docs", "bob's")
+	bob.land("Replace a folder")
+	if got := ada.scm("cat", "--revision", "main", "docs"); got != "bob's" {
+		t.Errorf("docs is %q", got)
+	}
 }
 
 func TestPartialCheckoutRefusals(t *testing.T) {

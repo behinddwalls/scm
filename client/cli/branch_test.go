@@ -27,6 +27,8 @@ func TestBranch(t *testing.T) {
 		t.Error("landing on the branch moved main")
 	}
 	wantAll(t, u.scm("log", "release"), "Only on release", "Start")
+	u.scm("branch", "hotfix", "release")
+	wantAll(t, u.scm("log", "hotfix"), "Only on release")
 	if got := u.try("branch", "release"); got.code != ExitError {
 		t.Errorf("creating a branch twice: %+v", got)
 	}

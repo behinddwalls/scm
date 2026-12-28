@@ -219,7 +219,7 @@ func checkHidden(ctx context.Context, c *remote.Client, at worktree.Checkout, ch
 	for _, ch := range changes {
 		dir, name := path.Split(ch.Path)
 		dir = strings.TrimSuffix(dir, "/")
-		if ch.Kind != worktree.Added || at.Scope.HasAllOf(dir) {
+		if ch.Kind != worktree.Added || at.Scope.HasAllOf(ch.Path) {
 			continue
 		}
 		if folders[dir] == nil {
