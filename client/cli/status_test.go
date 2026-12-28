@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -110,14 +111,36 @@ func TestDiffIsAPatch(t *testing.T) {
 	}
 }
 
+// Old versions are fetched in groups, and none may be missed in between.
+func TestDiffOfManyFiles(t *testing.T) {
+	_, url := startServer(t)
+	u := newProject(t, url)
+	const files = 120
+	for i := range files {
+		u.write(fmt.Sprintf("many/%d", i), fmt.Sprintf("old %d\n", i))
+	}
+	u.scm("commit", "-m", "Many")
+	for i := range files {
+		u.write(fmt.Sprintf("many/%d", i), fmt.Sprintf("new %d\n", i))
+	}
+	got := u.scm("diff")
+	for i := range files {
+		if n := strings.Count(got, fmt.Sprintf("-old %d\n+new %d\n", i, i)); n != 1 {
+			t.Errorf("file %d is in the diff %d times", i, n)
+		}
+	}
+}
+
 func TestDiffOfSomeFiles(t *testing.T) {
 	_, url := startServer(t)
 	u := newProject(t, url)
 	u.write("README", "bye\n")
 	u.write("src/a", "bin\x00ary")
-	if got := u.scm("diff", "src"); !strings.Contains(got, "Binary files a/src/a and b/src/a differ") || strings.Contains(got, "README") {
-		t.Errorf("diff src = %q", got)
+	got := u.try("diff", "src")
+	if got.code != ExitOK || !strings.Contains(got.out, "Binary files a/src/a and b/src/a differ") || strings.Contains(got.out, "README") {
+		t.Errorf("diff src = %+v", got)
 	}
+	wantAll(t, got.err, "Warning: the diff lacks the content of src/a")
 	if got := u.in("src").scm("diff", "../README"); !strings.Contains(got, "-hello\n+bye\n") || strings.Contains(got, "src/a") {
 		t.Errorf("diff ../README = %q", got)
 	}

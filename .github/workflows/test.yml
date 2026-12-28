@@ -72,3 +72,29 @@ jobs:
           mkdir "$RUNNER_TEMP/main"
           git archive FETCH_HEAD api | tar -x -C "$RUNNER_TEMP/main"
           go run github.com/bufbuild/buf/cmd/buf@v1.76.0 breaking api --against "$RUNNER_TEMP/main/api"
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SCM_ADMIN_TOKEN: not-a-secret
+    steps:
+      - uses: actions/checkout@v7
+      # Both waits end when the image's own health check passes, which means
+      # that the server can use its stores.
+      - name: Run the server alone, with SQLite and local disk
+        run: |
+          docker build -t scmd .
+          docker run -d --name scmd -v scm-data:/data -e SCM_ADMIN_TOKEN scmd
+          timeout 60 sh -c 'until docker inspect -f "{{.State.Health.Status}}" scmd | grep -qx healthy; do sleep 1; done'
+          docker stop scmd
+          test "$(docker inspect -f '{{.State.ExitCode}}' scmd)" = 0
+      - name: Run the server with Postgres and SeaweedFS
+        run: docker compose --profile server up -d --wait --wait-timeout 120
+      - name: Show logs
+        if: failure()
+        run: |
+          docker logs scmd
+          docker compose --profile server logs --no-color --tail 200
+      - name: Check that it builds for ARM, as in Apple silicon Macs
+        run: docker build --platform linux/arm64 .

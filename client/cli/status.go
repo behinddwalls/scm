@@ -62,7 +62,8 @@ func newDiffCommand(app *App) *cobra.Command {
 		Use:   "diff [file or folder...]",
 		Short: "Show your edits line by line",
 		Long: `Show how your files differ from what you last committed or checked out. The
-output is a patch that git and other tools can read.`,
+output is a patch that git and other tools can read, except that it
+lacks the content of binary files.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			w, found, err := app.openAndScan(cmd)
 			if err != nil {
@@ -81,7 +82,15 @@ output is a patch that git and other tools can read.`,
 			if err != nil {
 				return err
 			}
-			return workflow.Diff(cmd.Context(), client, w, workflow.Within(found.Changes, only), app.Out)
+			leftOut, err := workflow.Diff(cmd.Context(), client, w, workflow.Within(found.Changes, only), app.Out)
+			if err != nil {
+				return err
+			}
+			// Git skips such files without a word when it applies the patch.
+			for _, p := range leftOut {
+				fmt.Fprintf(app.Err, "Warning: the diff lacks the content of %s, which is binary or very large\n", printablePath(p))
+			}
+			return nil
 		},
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -36,8 +37,25 @@ func Within(changes []worktree.Change, paths []string) []worktree.Change {
 // maxDiffSize is the largest file whose lines are compared.
 const maxDiffSize = 10 << 20
 
-// Diff writes local changes as a patch in git's format.
-func Diff(ctx context.Context, c *remote.Client, w *worktree.Worktree, changes []worktree.Change, out io.Writer) error {
+// diffGroup is how many files are compared at a time. Their old versions are in
+// memory together.
+const diffGroup = 50
+
+// Diff writes local changes as a patch in git's format. It returns the files
+// for which the patch only says that they differ, because they are binary or
+// too large.
+func Diff(ctx context.Context, c *remote.Client, w *worktree.Worktree, changes []worktree.Change, out io.Writer) (leftOut []string, err error) {
+	for group := range slices.Chunk(changes, diffGroup) {
+		some, err := diffFiles(ctx, c, w, group, out)
+		if err != nil {
+			return nil, err
+		}
+		leftOut = append(leftOut, some...)
+	}
+	return leftOut, nil
+}
+
+func diffFiles(ctx context.Context, c *remote.Client, w *worktree.Worktree, changes []worktree.Change, out io.Writer) (leftOut []string, err error) {
 	var ids []object.ID
 	seen := make(map[object.ID]bool)
 	for _, ch := range changes {
@@ -49,28 +67,25 @@ func Diff(ctx context.Context, c *remote.Client, w *worktree.Worktree, changes [
 	}
 	base, err := readBlobs(ctx, c, w.Checkout().Repo, ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, ch := range changes {
 		var now content
 		if ch.Kind != worktree.Deleted {
-			r, err := w.OpenFile(ch.Path)
-			if err != nil {
-				return err
+			if now, err = readLocal(w, ch.Path); err != nil {
+				return nil, err
 			}
-			now, err = readContent(r)
-			r.Close()
-			if err != nil {
-				return err
-			}
+		}
+		if ch.ID != ch.BaseID && (now.opaque || base[ch.BaseID].opaque) {
+			leftOut = append(leftOut, ch.Path)
 		}
 		for _, part := range splitLinkChange(ch) {
 			if err := writePatch(out, part, base[part.BaseID], now); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	return leftOut, nil
 }
 
 // content is a file's text, or the fact that its lines can't be compared.
@@ -89,6 +104,15 @@ func readContent(r io.Reader) (content, error) {
 		return content{opaque: true}, err
 	}
 	return content{text: string(b)}, nil
+}
+
+func readLocal(w *worktree.Worktree, name string) (content, error) {
+	r, err := w.OpenFile(name)
+	if err != nil {
+		return content{}, err
+	}
+	defer r.Close()
+	return readContent(r)
 }
 
 // readBlobs fetches files to compare with.

@@ -18,7 +18,8 @@ This is early work. What exists so far:
   fixed list.
 - `internal/repo`: the version control itself: changesets, landing, history and
   git import.
-- `server`: serves the API on top of any stores.
+- `server`: serves the API on top of any stores. `server/servertest` runs it in
+  tests.
 - `cmd/scmd`: the server program, and the only place that picks the stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists its commands.
@@ -28,14 +29,32 @@ This is early work. What exists so far:
 ## Running a server
 
 ```sh
+docker build -t scmd .
+
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
-SCM_ADMIN_NAME='Your Name' SCM_ADMIN_EMAIL=you@example.com \
-	SCM_LISTEN=127.0.0.1:8080 SCM_DATA_DIR=./data go run ./cmd/scmd
+docker run -d --name scmd -p 127.0.0.1:8080:8080 -v scm-data:/data \
+	-e SCM_ADMIN_TOKEN -e SCM_ADMIN_NAME='Your Name' -e SCM_ADMIN_EMAIL=you@example.com \
+	scmd
 ```
 
-This keeps everything in `./data`. `go run ./cmd/scmd help` lists all settings,
-including those for Postgres and S3. The server speaks plain HTTP, so put a
-proxy with TLS in front of it before you let it listen on a network.
+Keep the token, because clients log in with it. This server stores everything
+in the `scm-data` volume, using SQLite and plain files. It runs as user 65532,
+so if you mount a folder in place of the volume, that user must be able to write
+to it.
+
+To store refs in Postgres and everything else in S3, as a larger server would,
+use Docker Compose. It starts Postgres, SeaweedFS as the S3 server, and scmd:
+
+```sh
+docker compose --profile server up -d --build --wait
+docker compose --profile server down      # add -v to delete the data too
+```
+
+`docker run --rm scmd help` lists all settings. To run without Docker, use
+`go run ./cmd/scmd` and set `SCM_DATA_DIR` to a folder of yours.
+
+The server speaks plain HTTP, so put a proxy with TLS in front of it before you
+let it listen on a network.
 
 The admin token may do everything. To give others their own, point
 `SCM_TOKENS_FILE` at a file like this one, and restart the server when it
@@ -86,7 +105,7 @@ S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
 
 ```sh
 go install ./cmd/scm
-scm login http://localhost:8080
+scm login http://localhost:8080   # asks for your access token
 scm checkout --create project     # or, if it exists: scm checkout project
 cd project
 echo hello > README
@@ -94,7 +113,7 @@ scm commit -m "Start"             # sends your edits to the server
 scm land                          # adds them to main
 ```
 
-There is no server to log in to yet.
+The token to log in with is the server's `SCM_ADMIN_TOKEN`.
 
 ## Adding a command
 
