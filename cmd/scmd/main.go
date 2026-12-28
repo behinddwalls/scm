@@ -1,0 +1,161 @@
+// Command scmd is the scm server. This package is the only place that knows
+// which stores there are. To use one of your own, copy it and change stores.go.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"strings"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/behinddwalls/scm/extension/auth"
+	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/server"
+)
+
+// version is set when a release is built.
+var version = ""
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Getenv); err != nil {
+		fmt.Fprintln(os.Stderr, "scmd:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, getenv func(string) string) error {
+	command := "serve"
+	if len(args) > 0 {
+		command = args[0]
+	}
+	if len(args) > 1 {
+		return fmt.Errorf("%s takes no arguments, and settings come from the environment (see scmd help)", command)
+	}
+	switch command {
+	case "version":
+		fmt.Println(buildVersion())
+		return nil
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+		return nil
+	}
+	c, err := readConfig(getenv)
+	if err != nil {
+		return err
+	}
+	switch command {
+	case "serve":
+		return serve(ctx, c, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	case "migrate":
+		return migrate(ctx, c)
+	case "healthcheck":
+		return healthcheck(ctx, c)
+	}
+	return fmt.Errorf("unknown command %q (see scmd help)", command)
+}
+
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		return info.Main.Version
+	}
+	return "unknown"
+}
+
+func serve(ctx context.Context, c config, logger *slog.Logger) error {
+	tokens, err := newAuth(c)
+	if err != nil {
+		return err
+	}
+	blobs, err := newBlobs(ctx, c)
+	if err != nil {
+		return err
+	}
+	refs, closeRefs, err := newRefs(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer closeRefs()
+
+	s, err := server.New(server.Options{Blobs: blobs, Refs: refs, Auth: tokens, Logger: logger, Version: buildVersion()})
+	if err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp", c.listen)
+	if err != nil {
+		return err
+	}
+	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore)
+	err = s.Run(ctx, l)
+	logger.Info("stopped", "error", err)
+	return err
+}
+
+func newAuth(c config) (auth.Provider, error) {
+	if c.adminToken == "" {
+		return nil, errors.New("SCM_ADMIN_TOKEN is empty; set it to a long random value, which clients log in with")
+	}
+	if strings.ContainsFunc(c.adminToken, unicode.IsSpace) {
+		return nil, errors.New("SCM_ADMIN_TOKEN contains white space, perhaps a line break at its end, so clients could not log in with it")
+	}
+	tokens := []static.Token{{
+		SHA256: static.Hash(c.adminToken),
+		Name:   c.adminName,
+		Email:  c.adminEmail,
+		Access: auth.Import,
+		Repos:  []string{static.AllRepos},
+	}}
+	if c.tokensFile != "" {
+		f, err := os.Open(c.tokensFile)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		more, err := static.ReadTokens(f)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", c.tokensFile, err)
+		}
+		tokens = append(tokens, more...)
+	}
+	return static.New(tokens)
+}
+
+// healthcheck lets a container that has no shell or curl check itself.
+func healthcheck(ctx context.Context, c config) error {
+	host, port, err := net.SplitHostPort(c.listen)
+	if err != nil {
+		return fmt.Errorf("SCM_LISTEN: %w", err)
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "localhost" // it listens on every address
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/readyz", nil)
+	if err != nil {
+		return err
+	}
+	// A proxy set for the server's own calls must not be used here.
+	resp, err := (&http.Client{Transport: &http.Transport{}}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server is not ready: %s", resp.Status)
+	}
+	return nil
+}

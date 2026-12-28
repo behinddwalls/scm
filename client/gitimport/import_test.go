@@ -316,6 +316,32 @@ func TestImportAgain(t *testing.T) {
 	}
 }
 
+func TestImportUnrelatedHistory(t *testing.T) {
+	s := newServer(t)
+	first := newRepo(t)
+	first.write("a", "a")
+	first.commit("x")
+	first.mustImport(s, "")
+
+	second := newRepo(t)
+	second.write("b", "b")
+	head := second.commit("y")
+	before, blobs := maps.Clone(s.refs), len(s.blobs)
+	if _, err := second.importTo(s, ""); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("importing another repository returned %v, want ErrNameTaken", err)
+	}
+	if !maps.Equal(s.refs, before) || len(s.blobs) != blobs {
+		t.Error("the refused import changed something")
+	}
+
+	// A branch without shared history is fine as long as it replaces nothing.
+	second.git("branch", "pages")
+	report := second.mustImport(s, "pages")
+	if report.MainUpdated || s.refs["main"] != before["main"] || s.refs["git/pages"] != head {
+		t.Errorf("importing a new branch gave %+v and refs %v", report, s.refs)
+	}
+}
+
 func TestImportManyCommitsAndFiles(t *testing.T) {
 	r := newRepo(t)
 	s := newServer(t)

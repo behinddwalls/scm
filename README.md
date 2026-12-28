@@ -14,10 +14,47 @@ This is early work. What exists so far:
   for local disk and S3, and the tests every implementation must pass.
 - `extension/refstore`: the same for refs, with SQLite and Postgres
   implementations.
+- `extension/auth`: the contract for who may do what, with access tokens from a
+  fixed list.
+- `internal/repo`: the version control itself: changesets, landing, history and
+  git import.
+- `server`: serves the API on top of any stores.
+- `cmd/scmd`: the server program, and the only place that picks the stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists its commands.
 - `client/gitimport`: copies a git repository's history to a server, one
-  changeset for each commit. No command uses it yet.
+  changeset for each commit.
+
+## Running a server
+
+```sh
+export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
+SCM_ADMIN_NAME='Your Name' SCM_ADMIN_EMAIL=you@example.com \
+	SCM_LISTEN=127.0.0.1:8080 SCM_DATA_DIR=./data go run ./cmd/scmd
+```
+
+This keeps everything in `./data`. `go run ./cmd/scmd help` lists all settings,
+including those for Postgres and S3. The server speaks plain HTTP, so put a
+proxy with TLS in front of it before you let it listen on a network.
+
+The admin token may do everything. To give others their own, point
+`SCM_TOKENS_FILE` at a file like this one, and restart the server when it
+changes:
+
+```json
+[
+  {
+    "sha256": "<hash of the token>",
+    "name": "Ada",
+    "email": "ada@example.com",
+    "access": "write",
+    "repos": ["*"]
+  }
+]
+```
+
+`printf %s "$TOKEN" | sha256sum` prints the hash. `access` is `read`, `write` or
+`import`, and each includes the ones before it.
 
 ## Development
 
@@ -73,3 +110,6 @@ func TestStore(t *testing.T) {
 	})
 }
 ```
+
+To run a server with it, copy `cmd/scmd` and return your store from the factory
+in `stores.go`.

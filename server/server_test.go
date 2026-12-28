@@ -1,0 +1,620 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
+	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
+	"github.com/behinddwalls/scm/extension/auth"
+	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/extension/blobstore"
+	"github.com/behinddwalls/scm/extension/blobstore/disk"
+	"github.com/behinddwalls/scm/extension/refstore"
+	"github.com/behinddwalls/scm/extension/refstore/sqlite"
+	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/server"
+)
+
+type blobFactory func(blobstore.Config) (blobstore.Store, error)
+
+func (f blobFactory) For(c blobstore.Config) (blobstore.Store, error) { return f(c) }
+
+type refFactory func(refstore.Config) (refstore.Store, error)
+
+func (f refFactory) For(c refstore.Config) (refstore.Store, error) { return f(c) }
+
+// options returns a server's options with stores on the local disk and one
+// token for each level of access.
+func options(t *testing.T) server.Options {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := sqlite.Open(t.Context(), filepath.Join(dir, "refs.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	tokens, err := static.New([]static.Token{
+		{SHA256: static.Hash("reader"), Name: "Rea", Access: auth.Read, Repos: []string{"demo"}},
+		{SHA256: static.Hash("writer"), Name: "Wri", Email: "wri@example.com", Access: auth.Write, Repos: []string{"demo"}},
+		{SHA256: static.Hash("importer"), Name: "Imp", Access: auth.Import, Repos: []string{static.AllRepos}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server.Options{
+		Blobs: blobFactory(func(c blobstore.Config) (blobstore.Store, error) { return disk.New(filepath.Join(dir, c.Repo)) }),
+		Refs:  refFactory(func(c refstore.Config) (refstore.Store, error) { return sqlite.New(db, c.Repo), nil }),
+		Auth:  tokens, Logger: slog.New(slog.DiscardHandler), Version: "test", MaxBlobSize: 16 << 20,
+	}
+}
+
+// client calls a server with one token.
+type client struct {
+	scmv1connect.ServerServiceClient
+	scmv1connect.BlobServiceClient
+	scmv1connect.ChangesetServiceClient
+	scmv1connect.FileServiceClient
+	scmv1connect.RefServiceClient
+	scmv1connect.ImportServiceClient
+}
+
+type bearer string
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	if b != "" {
+		r.Header.Set("Authorization", "Bearer "+string(b))
+	}
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func connectTo(url, token string) client {
+	h := &http.Client{Transport: bearer(token)}
+	return client{
+		scmv1connect.NewServerServiceClient(h, url),
+		scmv1connect.NewBlobServiceClient(h, url),
+		scmv1connect.NewChangesetServiceClient(h, url),
+		scmv1connect.NewFileServiceClient(h, url),
+		scmv1connect.NewRefServiceClient(h, url),
+		scmv1connect.NewImportServiceClient(h, url),
+	}
+}
+
+func start(t *testing.T, o server.Options) string {
+	t.Helper()
+	s, err := server.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := httptest.NewServer(s)
+	t.Cleanup(h.Close)
+	return h.URL
+}
+
+func blobID(content []byte) string { return object.Sum(object.KindBlob, content).String() }
+
+func file(path string, content []byte) *scmv1.Change {
+	return &scmv1.Change{Path: path, Mode: scmv1.Mode_MODE_FILE, BlobId: blobID(content)}
+}
+
+// TestWorkflow does what a client does: upload, commit, land and read back.
+func TestWorkflow(t *testing.T) {
+	ctx := t.Context()
+	url := start(t, options(t))
+	c, reader := connectTo(url, "writer"), connectTo(url, "reader")
+
+	info, err := reader.GetInfo(ctx, connect.NewRequest(&scmv1.GetInfoRequest{}))
+	if err != nil || info.Msg.UserName != "Rea" || info.Msg.Version != "test" || info.Msg.MaxBlobSize != 16<<20 {
+		t.Fatalf("GetInfo returned %v, %v", info, err)
+	}
+
+	small, large := []byte("hello\n"), make([]byte, 3<<20+1)
+	for i := range large {
+		large[i] = byte(rand.Int())
+	}
+	ids := []string{blobID(small), blobID(large), blobID(nil)}
+	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{small, {}}})); err != nil {
+		t.Fatal(err)
+	}
+	missing, err := c.FindMissingBlobs(ctx, connect.NewRequest(&scmv1.FindMissingBlobsRequest{Repo: "demo", Ids: ids}))
+	if err != nil || !slices.Equal(missing.Msg.MissingIds, ids[1:2]) {
+		t.Fatalf("FindMissingBlobs returned %v, %v", missing, err)
+	}
+	if err := upload(ctx, c, ids[1], int64(len(large)), large[:len(large)-1]); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("uploading too little gave %v", err)
+	}
+	if err := upload(ctx, c, ids[1], int64(len(large)), large); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{
+		Repo: "demo", Message: "first", Labels: map[string]string{"k": "v"},
+		Changes: []*scmv1.Change{file("small", small), file("dir/large", large), file("dir/empty", nil)},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := created.Msg.Changeset
+	if a := first.Author; a.Name != "Wri" || a.Email != "wri@example.com" || a.UnixSeconds == 0 || len(first.Changes) != 3 || first.Labels["k"] != "v" {
+		t.Errorf("created %v", first)
+	}
+	if _, err := c.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: "demo", Name: "main", ChangesetId: first.Id})); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two changes on the same base. The second is rebased, and the third is in
+	// conflict with it.
+	land := func(path, requestID string) *scmv1.LandResponse {
+		t.Helper()
+		created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{Repo: "demo", BaseId: first.Id, Message: requestID, Changes: []*scmv1.Change{file(path, small)}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		landed, err := c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: created.Msg.Changeset.Id, RequestId: requestID}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return landed.Msg
+	}
+	land("two", "r2")
+	third := land("dir/empty", "r3").GetLanded()
+	if third == nil || third.Ref.Version != 3 || third.Ref.ChangesetId != third.ChangesetId {
+		t.Fatalf("Land returned %v", third)
+	}
+	if conflict := land("dir/large", "r4"); conflict.GetLanded() == nil {
+		t.Errorf("a change to another file gave %v", conflict)
+	}
+	created, err = c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{Repo: "demo", BaseId: first.Id, Changes: []*scmv1.Change{{Path: "dir/empty", Deleted: true}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := &scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: created.Msg.Changeset.Id, RequestId: "r5"}
+	conflicted, err := c.Land(ctx, connect.NewRequest(late))
+	if err != nil || !slices.Equal(conflicted.Msg.GetConflict().GetPaths(), []string{"dir/empty"}) {
+		t.Errorf("Land returned %v, %v, want a conflict", conflicted, err)
+	}
+	late.ExpectedHeadId = first.Id
+	moved, err := c.Land(ctx, connect.NewRequest(late))
+	if err != nil || moved.Msg.GetHeadMoved().GetHeadId() == "" {
+		t.Errorf("Land returned %v, %v, want head_moved", moved, err)
+	}
+
+	// Read everything back with the token that can only read.
+	ref, err := reader.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: "demo", Name: "main"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := ref.Msg.Ref.ChangesetId
+	refs, err := reader.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: "demo"}))
+	if err != nil || len(refs.Msg.Refs) != 1 || refs.Msg.Refs[0].ChangesetId != head {
+		t.Errorf("ListRefs returned %v, %v", refs, err)
+	}
+	got, err := reader.GetChangeset(ctx, connect.NewRequest(&scmv1.GetChangesetRequest{Repo: "demo", Revision: "main"}))
+	if err != nil || got.Msg.Changeset.Id != head {
+		t.Fatalf("GetChangeset returned %v, %v", got, err)
+	}
+	var messages []string
+	for token := ""; ; {
+		page, err := reader.ListHistory(ctx, connect.NewRequest(&scmv1.ListHistoryRequest{Repo: "demo", Revision: "main", PageSize: 3, PageToken: token}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range page.Msg.Changesets {
+			messages = append(messages, c.Message)
+		}
+		if token = page.Msg.NextPageToken; token == "" {
+			break
+		}
+	}
+	if want := []string{"r4", "r3", "r2", "first"}; !slices.Equal(messages, want) {
+		t.Errorf("history is %q, want %q", messages, want)
+	}
+
+	root, err := reader.GetTrees(ctx, connect.NewRequest(&scmv1.GetTreesRequest{Repo: "demo", Ids: []string{first.TreeId, got.Msg.Changeset.TreeId}}))
+	if err != nil || len(root.Msg.Trees) != 2 || len(root.Msg.Trees[0].Entries) != 2 || len(root.Msg.Trees[1].Entries) != 3 {
+		t.Errorf("GetTrees returned %v, %v", root, err)
+	}
+	dir, err := reader.ListDirectory(ctx, connect.NewRequest(&scmv1.ListDirectoryRequest{Repo: "demo", Revision: first.Id, Path: "dir"}))
+	if err != nil || len(dir.Msg.Tree.Entries) != 2 || dir.Msg.ChangesetId != first.Id {
+		t.Errorf("ListDirectory returned %v, %v", dir, err)
+	}
+	for path, want := range map[string][]byte{"small": small, "dir/large": large, "dir/empty": {}} {
+		if got, err := readFile(ctx, reader, first.Id, path); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("ReadFile(%s) returned %d bytes, %v, want %d", path, len(got), err, len(want))
+		}
+	}
+	contents, err := download(ctx, reader, append(ids, ids[0]))
+	if err != nil || len(contents) != 4 || !bytes.Equal(contents[0], small) || !bytes.Equal(contents[1], large) || len(contents[2]) != 0 || !bytes.Equal(contents[3], small) {
+		t.Errorf("DownloadBlobs returned %d blobs, %v", len(contents), err)
+	}
+	if contents, err := download(ctx, reader, []string{ids[0], blobID([]byte("nothing")), ids[1]}); connect.CodeOf(err) != connect.CodeNotFound || len(contents) != 1 {
+		t.Errorf("DownloadBlobs with a missing blob returned %d blobs, %v", len(contents), err)
+	}
+}
+
+func upload(ctx context.Context, c client, id string, size int64, content []byte) error {
+	stream := c.UploadBlob(ctx)
+	msg := &scmv1.UploadBlobRequest{Repo: "demo", Id: id, Size: size}
+	for {
+		n := min(len(content), 1<<20)
+		msg.Data, content = content[:n], content[n:]
+		if err := stream.Send(msg); err != nil {
+			break // the answer has the reason
+		}
+		if len(content) == 0 {
+			break
+		}
+		msg = &scmv1.UploadBlobRequest{}
+	}
+	_, err := stream.CloseAndReceive()
+	return err
+}
+
+func readFile(ctx context.Context, c client, revision, path string) ([]byte, error) {
+	stream, err := c.ReadFile(ctx, connect.NewRequest(&scmv1.ReadFileRequest{Repo: "demo", Revision: revision, Path: path}))
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	var out []byte
+	size := int64(-1)
+	for stream.Receive() {
+		if size < 0 {
+			size = stream.Msg().Size
+		}
+		out = append(out, stream.Msg().Data...)
+	}
+	if err := stream.Err(); err != nil {
+		return nil, err
+	}
+	if size != int64(len(out)) {
+		return nil, fmt.Errorf("the size was given as %d, but %d bytes came", size, len(out))
+	}
+	return out, nil
+}
+
+// download returns the blobs that arrived whole.
+func download(ctx context.Context, c client, ids []string) (contents [][]byte, err error) {
+	stream, err := c.DownloadBlobs(ctx, connect.NewRequest(&scmv1.DownloadBlobsRequest{Repo: "demo", Ids: ids}))
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	var current []byte
+	for stream.Receive() {
+		msg := stream.Msg()
+		if int(msg.Index) != len(contents) {
+			return contents, fmt.Errorf("a piece of blob %d came while expecting blob %d", msg.Index, len(contents))
+		}
+		current = append(current, msg.Data...)
+		if msg.Last {
+			contents, current = append(contents, current), nil
+		}
+	}
+	return contents, stream.Err()
+}
+
+func TestImport(t *testing.T) {
+	ctx := t.Context()
+	c := connectTo(start(t, options(t)), "importer")
+	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{[]byte("x")}})); err != nil {
+		t.Fatal(err)
+	}
+	when := &scmv1.Signature{Name: "Grace", Email: "grace@example.com", UnixSeconds: 1e9, OffsetMinutes: -300}
+	one, two := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	commits := []*scmv1.GitCommit{
+		{GitCommit: one, Author: when, Committer: when, Message: "one", Changes: []*scmv1.Change{file("a", []byte("x"))}},
+		{GitCommit: two, ParentGitCommits: []string{one}, Author: when, Committer: when, Message: "two", Changes: []*scmv1.Change{{Path: "never-there", Deleted: true}}},
+	}
+	imported, err := c.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{Repo: "demo", Commits: commits}))
+	if err != nil || len(imported.Msg.Commits) != 2 {
+		t.Fatalf("ImportCommits returned %v, %v", imported, err)
+	}
+	found, err := c.FindImportedCommits(ctx, connect.NewRequest(&scmv1.FindImportedCommitsRequest{Repo: "demo", GitCommits: []string{strings.Repeat("3", 40), two}}))
+	if err != nil || len(found.Msg.Commits) != 1 || found.Msg.Commits[0].ChangesetId != imported.Msg.Commits[1].ChangesetId {
+		t.Errorf("FindImportedCommits returned %v, %v", found, err)
+	}
+	finish := &scmv1.FinishImportRequest{Repo: "demo", Branch: "trunk", HeadGitCommit: two}
+	done, err := c.FinishImport(ctx, connect.NewRequest(finish))
+	if err != nil || done.Msg.GitRef.Name != "git/trunk" || done.Msg.Main != nil || done.Msg.MainUpdated {
+		t.Errorf("FinishImport returned %v, %v", done, err)
+	}
+	finish.UpdateMain = true
+	done, err = c.FinishImport(ctx, connect.NewRequest(finish))
+	if err != nil || done.Msg.Main.GetChangesetId() != imported.Msg.Commits[1].ChangesetId || !done.Msg.MainUpdated {
+		t.Errorf("FinishImport returned %v, %v", done, err)
+	}
+	got, err := c.GetChangeset(ctx, connect.NewRequest(&scmv1.GetChangesetRequest{Repo: "demo", Revision: "main"}))
+	if err != nil || got.Msg.Changeset.Author.OffsetMinutes != -300 || got.Msg.Changeset.Labels["git-commit"] != two || len(got.Msg.Changeset.Changes) != 0 {
+		t.Errorf("GetChangeset returned %v, %v", got, err)
+	}
+}
+
+func TestAccess(t *testing.T) {
+	ctx := t.Context()
+	url := start(t, options(t))
+	read := func(c client, repo string) error {
+		_, err := c.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: repo}))
+		return err
+	}
+	write := func(c client, repo string) error {
+		_, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: repo}))
+		return err
+	}
+	importing := func(c client, repo string) error {
+		_, err := c.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{Repo: repo}))
+		return err
+	}
+	for _, tt := range []struct {
+		name  string
+		token string
+		repo  string
+		call  func(client, string) error
+		want  connect.Code // zero means it works
+	}{
+		{"no token", "", "demo", read, connect.CodeUnauthenticated},
+		{"unknown token", "guess", "demo", read, connect.CodeUnauthenticated},
+		{"reader reads", "reader", "demo", read, 0},
+		{"reader writes", "reader", "demo", write, connect.CodePermissionDenied},
+		{"reader reads elsewhere", "reader", "other", read, connect.CodePermissionDenied},
+		{"writer writes", "writer", "demo", write, 0},
+		{"writer writes elsewhere", "writer", "other", write, connect.CodePermissionDenied},
+		{"writer imports", "writer", "demo", importing, connect.CodePermissionDenied},
+		{"importer imports anywhere", "importer", "other", importing, 0},
+		{"bad repository name", "importer", "../x", read, connect.CodeInvalidArgument},
+	} {
+		err := tt.call(connectTo(url, tt.token), tt.repo)
+		if (err != nil || tt.want != 0) && connect.CodeOf(err) != tt.want {
+			t.Errorf("%s: got %v, want %v", tt.name, err, tt.want)
+		}
+	}
+	// A streaming call without a token is refused too.
+	if err := upload(ctx, connectTo(url, ""), blobID(nil), 0, nil); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("an upload without a token gave %v", err)
+	}
+}
+
+func TestBadRequests(t *testing.T) {
+	ctx := t.Context()
+	c := connectTo(start(t, options(t)), "importer")
+	for name, call := range map[string]func() error{
+		"malformed ID": func() error {
+			_, err := c.GetTrees(ctx, connect.NewRequest(&scmv1.GetTreesRequest{Repo: "demo", Ids: []string{"sha256-1"}}))
+			return err
+		},
+		"empty ID": func() error {
+			_, err := c.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: "demo", Name: "main"}))
+			return err
+		},
+		"too many IDs": func() error {
+			_, err := c.FindMissingBlobs(ctx, connect.NewRequest(&scmv1.FindMissingBlobsRequest{Repo: "demo", Ids: make([]string, 1001)}))
+			return err
+		},
+		"negative page size": func() error {
+			_, err := c.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: "demo", PageSize: -1}))
+			return err
+		},
+		"unknown mode": func() error {
+			change := &scmv1.Change{Path: "a", Mode: 257, BlobId: blobID(nil)} // 1 if cut to a byte
+			_, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{Repo: "demo", Changes: []*scmv1.Change{change}}))
+			return err
+		},
+		"bad list prefix": func() error {
+			_, err := c.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: "demo", Prefix: "\x00"}))
+			return err
+		},
+		"empty upload": func() error {
+			_, err := c.UploadBlob(ctx).CloseAndReceive()
+			return err
+		},
+	} {
+		if err := call(); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: got %v, want INVALID_ARGUMENT", name, err)
+		}
+	}
+	if _, err := c.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: "demo", Name: "main"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("a missing ref gave %v, want NOT_FOUND", err)
+	}
+}
+
+// failingRefs is a ref store with some calls replaced by a failure.
+type failingRefs struct {
+	refstore.Store
+	get, update error
+}
+
+func (f failingRefs) Get(ctx context.Context, name string) (refstore.Ref, error) {
+	if f.get != nil {
+		return refstore.Ref{}, f.get
+	}
+	return f.Store.Get(ctx, name)
+}
+
+func (f failingRefs) Update(ctx context.Context, ref refstore.Ref, old int64) error {
+	if f.update != nil {
+		return f.update
+	}
+	return f.Store.Update(ctx, ref, old)
+}
+
+// TestStorageFailure checks that a client is told whether to try again, and
+// that only the log has the details.
+func TestStorageFailure(t *testing.T) {
+	down := errors.New("dial postgres://secret@db: refused")
+	for name, tt := range map[string]struct {
+		open    error
+		refs    failingRefs
+		want    connect.Code
+		details string // in the log
+	}{
+		"opening fails": {open: down, want: connect.CodeUnavailable, details: "secret"},
+		"reading fails": {refs: failingRefs{get: down}, want: connect.CodeUnavailable, details: "secret"},
+		"the store times out": {
+			refs: failingRefs{get: fmt.Errorf("dial postgres://secret@db: %w", context.DeadlineExceeded)},
+			want: connect.CodeUnavailable, details: "secret",
+		},
+		"writing fails":         {refs: failingRefs{update: down}, want: connect.CodeUnavailable, details: "secret"},
+		"others keep moving it": {refs: failingRefs{update: refstore.ErrVersionMismatch}, want: connect.CodeAborted, details: "too many changes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			var log bytes.Buffer
+			o := options(t)
+			o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+			var broken atomic.Bool
+			refs := o.Refs
+			o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
+				store, err := refs.For(c)
+				if !broken.Load() {
+					return store, err
+				}
+				failing := tt.refs
+				failing.Store = store
+				return failing, tt.open
+			})
+			s, err := server.New(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := httptest.NewServer(s)
+			c := connectTo(h.URL, "writer")
+			create := func(base string) string {
+				t.Helper()
+				created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{
+					Repo: "demo", BaseId: base, Changes: []*scmv1.Change{file("f"+base, nil)},
+				}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return created.Msg.Changeset.Id
+			}
+			if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{nil}})); err != nil {
+				t.Fatal(err)
+			}
+			first := create("")
+			if _, err := c.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: "demo", Name: "main", ChangesetId: first})); err != nil {
+				t.Fatal(err)
+			}
+			second := create(first)
+
+			broken.Store(true)
+			_, err = c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: second, RequestId: "r"}))
+			if connect.CodeOf(err) != tt.want || strings.Contains(err.Error(), "secret") {
+				t.Errorf("got %v, want %v without details", err, tt.want)
+			}
+			h.Close() // so that nothing writes to the log any more
+			if text := log.String(); !strings.Contains(text, tt.details) || !strings.Contains(text, "repo=demo") {
+				t.Errorf("the log lacks %q or the repository:\n%s", tt.details, text)
+			}
+		})
+	}
+}
+
+// TestHealth checks that readiness depends on the stores and health does not.
+func TestHealth(t *testing.T) {
+	o := options(t)
+	var broken atomic.Bool
+	refs := o.Refs
+	o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
+		if broken.Load() {
+			return nil, errors.New("down")
+		}
+		return refs.For(c)
+	})
+	url := start(t, o)
+	get := func(path string, want int) {
+		t.Helper()
+		resp, err := http.Get(url + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s returned %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+	get("/readyz", http.StatusOK)
+	broken.Store(true)
+	get("/readyz", http.StatusServiceUnavailable)
+	get("/healthz", http.StatusOK)
+}
+
+// TestRefusedTokenIsLogged checks that the operator can see it, without the
+// token itself.
+func TestRefusedTokenIsLogged(t *testing.T) {
+	var log bytes.Buffer
+	o := options(t)
+	o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	s, err := server.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := httptest.NewServer(s)
+	_, err = connectTo(h.URL, "mistyped").GetInfo(t.Context(), connect.NewRequest(&scmv1.GetInfoRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("got %v, want UNAUTHENTICATED", err)
+	}
+	h.Close()
+	if text := log.String(); !strings.Contains(text, "msg=refused") || !strings.Contains(text, "address=127.0.0.1") || strings.Contains(text, "mistyped") {
+		t.Errorf("the log is:\n%s", text)
+	}
+}
+
+// TestRunStops checks that stopping lets a request in progress finish.
+func TestRunStops(t *testing.T) {
+	o := options(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	refs := o.Refs
+	o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
+		close(entered)
+		<-release
+		return refs.For(c)
+	})
+	s, err := server.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stopped, answered := make(chan error, 1), make(chan error, 1)
+	go func() { stopped <- s.Run(ctx, l) }()
+	go func() {
+		c := connectTo("http://"+l.Addr().String(), "reader")
+		_, err := c.ListRefs(context.Background(), connect.NewRequest(&scmv1.ListRefsRequest{Repo: "demo"}))
+		answered <- err
+	}()
+	<-entered
+	stop()
+	select {
+	case err := <-stopped:
+		t.Fatalf("Run returned %v with a request in progress", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := <-answered; err != nil {
+		t.Errorf("the request in progress failed: %v", err)
+	}
+	if err := <-stopped; err != nil {
+		t.Errorf("Run returned %v", err)
+	}
+}
