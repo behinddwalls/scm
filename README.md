@@ -16,6 +16,8 @@ This is early work. What exists so far:
   implementations.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists what it can do: log in, check out a repository, commit and land.
+- `client/gitimport`: copies a git repository's history to a server, one
+  changeset for each commit. No command uses it yet.
 
 ## Development
 
