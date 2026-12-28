@@ -48,10 +48,3 @@ func (s Scope) HasFolder(dir string) bool {
 	}
 	return false
 }
-
-// HasAllOf reports whether a folder is in the checkout with all that is in it.
-func (s Scope) HasAllOf(dir string) bool {
-	return len(s) == 0 || slices.ContainsFunc(s, func(f string) bool {
-		return dir == f || strings.HasPrefix(dir, f+"/")
-	})
-}
