@@ -41,4 +41,5 @@ This shell is in its checkout. Edit a file, and try "scm diff",
 Type "exit" to leave. The server keeps running until "make stop".
 
 END
-exec "${SHELL:-bash}"
+# A shell ends with the result of its last command, which may well have failed.
+"${SHELL:-bash}" || true

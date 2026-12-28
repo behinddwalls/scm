@@ -14,7 +14,7 @@ try: start ## Start the server, make a first change on it, and open a shell to g
 
 # Compose reads this file by itself.
 .env:
-	(umask 077; echo "SCM_ADMIN_TOKEN=$$(openssl rand -hex 32)" > .env)
+	umask 077; token=$$(openssl rand -hex 32) && echo "SCM_ADMIN_TOKEN=$$token" > .env
 
 # This stops the old server first, because an update of the database needs that.
 .PHONY: start
@@ -22,7 +22,7 @@ start: .env ## Build the server, and start it with Postgres and an S3 server
 	bazel run --stamp //cmd/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
-	@echo "The server is at http://localhost:$${SCM_PORT:-8080}. The token to log in with is in .env."
+	@echo "The server is at http://localhost:$${SCM_PORT:-8080}. The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
 
 .PHONY: stop
 stop: ## Stop the server, and keep its data

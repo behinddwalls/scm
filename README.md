@@ -149,7 +149,8 @@ shortcuts.
 
 The end-to-end test starts the server's container, alone and with Compose, and
 uses `scm` against it. It needs Docker, so it only runs when you name it. It
-cleans up after itself and leaves your own containers alone:
+leaves your own containers alone and cleans up after itself, except that Docker's
+`scm-server` image is then the one it tested:
 
 ```sh
 bazel test //test/e2e:e2e_test
