@@ -54,6 +54,7 @@ install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
 	$(GO) fmt ./...
+	./tools/licences.sh $(GO) > cmd/scm/release/THIRD_PARTY_LICENSES
 	./bazel mod tidy
 	./bazel run //:gazelle
 	./bazel run //api:generate

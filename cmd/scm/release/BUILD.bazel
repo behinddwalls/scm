@@ -32,6 +32,7 @@ filegroup(
         name = "archive_" + platform,
         srcs = [
             ":scm_" + platform,
+            "THIRD_PARTY_LICENSES",
             "//:LICENSE",
         ],
         out = "scm_{}.tar.gz".format(platform),
@@ -41,6 +42,7 @@ filegroup(
         mtree = [
             "scm uid=0 gid=0 mode=0755 time=1672560000 type=file content=$(location :scm_{})".format(platform),
             "LICENSE uid=0 gid=0 mode=0644 time=1672560000 type=file content=$(location //:LICENSE)",
+            "THIRD_PARTY_LICENSES uid=0 gid=0 mode=0644 time=1672560000 type=file content=$(location THIRD_PARTY_LICENSES)",
         ],
     )
     for platform in PLATFORMS

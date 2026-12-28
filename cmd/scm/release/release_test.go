@@ -53,6 +53,9 @@ func TestArchives(t *testing.T) {
 			if len(files["LICENSE"].data) == 0 {
 				t.Error("the licence is missing")
 			}
+			if !bytes.Contains(files["THIRD_PARTY_LICENSES"].data, []byte("github.com/spf13/cobra")) {
+				t.Error("the licences of the libraries inside scm are missing")
+			}
 			scm := files["scm"]
 			if scm.mode != 0o755 {
 				t.Errorf("scm has mode %o, want 755", scm.mode)
