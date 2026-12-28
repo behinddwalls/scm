@@ -100,7 +100,7 @@ S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
 
 ```sh
 go install ./cmd/scm
-scm login http://localhost:8080
+scm login http://localhost:8080   # asks for your access token
 scm checkout --create project     # or, if it exists: scm checkout project
 cd project
 echo hello > README
@@ -108,7 +108,7 @@ scm commit -m "Start"             # sends your edits to the server
 scm land                          # adds them to main
 ```
 
-There is no server to log in to yet.
+The token to log in with is the server's `SCM_ADMIN_TOKEN`.
 
 ## Adding a command
 
