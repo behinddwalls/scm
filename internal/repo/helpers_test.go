@@ -2,16 +2,27 @@ package repo
 
 import (
 	"context"
+	crand "crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/blobstore/disk"
+	"github.com/behinddwalls/scm/extension/blobstore/s3"
 	"github.com/behinddwalls/scm/extension/refstore"
+	"github.com/behinddwalls/scm/extension/refstore/postgres"
 	"github.com/behinddwalls/scm/extension/refstore/sqlite"
 	"github.com/behinddwalls/scm/object"
 )
@@ -37,6 +48,42 @@ func newStores(t *testing.T) (blobFactory, refFactory) {
 	t.Cleanup(func() { db.Close() })
 	return func(repo string) (blobstore.Store, error) { return disk.New(filepath.Join(dir, "blobs", repo)) },
 		func(repo string) (refstore.Store, error) { return sqlite.New(db, repo), nil }
+}
+
+// newServiceStores returns factories for empty stores on the services in
+// compose.yaml. If their addresses are not set, it fails the test in CI and
+// skips it elsewhere.
+func newServiceStores(t *testing.T) (blobFactory, refFactory) {
+	t.Helper()
+	postgresURL, s3URL := os.Getenv("SCM_TEST_POSTGRES_URL"), os.Getenv("SCM_TEST_S3_URL")
+	if postgresURL == "" || s3URL == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("SCM_TEST_POSTGRES_URL or SCM_TEST_S3_URL is not set")
+		}
+		t.Skip("SCM_TEST_POSTGRES_URL or SCM_TEST_S3_URL is not set")
+	}
+	db, err := pgxpool.New(t.Context(), postgresURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := postgres.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(s3URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, _ := u.User.Password()
+	client := awss3.New(awss3.Options{
+		Region:       "us-east-1",
+		BaseEndpoint: aws.String(u.Scheme + "://" + u.Host),
+		UsePathStyle: true,
+		Credentials:  credentials.NewStaticCredentialsProvider(u.User.Username(), secret, ""),
+	})
+	run := "test-" + strings.ToLower(crand.Text()) + "-" // the services keep earlier runs
+	return func(repo string) (blobstore.Store, error) { return s3.New(client, "scm", run+repo) },
+		func(repo string) (refstore.Store, error) { return postgres.New(db, run+repo), nil }
 }
 
 func openRepo(t *testing.T, blobs blobFactory, refs refFactory) *Repo {

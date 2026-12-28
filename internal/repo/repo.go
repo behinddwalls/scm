@@ -56,7 +56,7 @@ type Options struct {
 
 // Service gives access to repositories. It is safe for concurrent use.
 type Service struct {
-	Options
+	options Options
 	cache   *cache
 	landing keyedLock
 }
@@ -69,15 +69,15 @@ func NewService(o Options) *Service {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{Options: o, cache: newCache(cacheBytes)}
+	return &Service{options: o, cache: newCache(cacheBytes)}
 }
 
 // Repo is one repository.
 type Repo struct {
-	*Service
-	name  string
-	blobs blobstore.Store
-	refs  refstore.Store
+	service *Service
+	name    string
+	blobs   blobstore.Store
+	refs    refstore.Store
 }
 
 // Repo opens a repository. It need not hold anything yet.
@@ -85,15 +85,15 @@ func (s *Service) Repo(name string) (*Repo, error) {
 	if err := ValidateRepoName(name); err != nil {
 		return nil, err
 	}
-	blobs, err := s.Blobs.For(blobstore.Config{Repo: name})
+	blobs, err := s.options.Blobs.For(blobstore.Config{Repo: name})
 	if err != nil {
 		return nil, fmt.Errorf("open blob store of %s: %w", name, err)
 	}
-	refs, err := s.Refs.For(refstore.Config{Repo: name})
+	refs, err := s.options.Refs.For(refstore.Config{Repo: name})
 	if err != nil {
 		return nil, fmt.Errorf("open ref store of %s: %w", name, err)
 	}
-	return &Repo{Service: s, name: name, blobs: blobs, refs: refs}, nil
+	return &Repo{service: s, name: name, blobs: blobs, refs: refs}, nil
 }
 
 // ValidateRepoName checks a repository name.
@@ -116,7 +116,7 @@ type Person struct {
 }
 
 func (r *Repo) signature(p Person) object.Signature {
-	return object.Signature{Name: p.Name, Email: p.Email, Unix: r.Now().Unix()}
+	return object.Signature{Name: p.Name, Email: p.Email, Unix: r.service.options.Now().Unix()}
 }
 
 // Resolve returns the changeset that a revision stands for. A revision is a

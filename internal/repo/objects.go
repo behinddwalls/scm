@@ -85,23 +85,30 @@ func readHeader(r io.ByteReader) (size int64, err error) {
 // request can read them back at once, but nothing may point at them until
 // flush has returned without an error.
 type session struct {
-	*Repo
-	mu      sync.Mutex
+	repo *Repo
+
+	mu sync.Mutex
+	// trees holds decoded trees, because changes to many files of a directory
+	// look at the same few trees over and over.
+	trees map[object.ID]object.Tree
+	// The rest is for writing, and pending is nil in a session that only reads.
 	pending map[string][]byte
 	group   *errgroup.Group
 	ctx     context.Context
 }
 
 // reader returns a session that is only read from.
-func (r *Repo) reader() *session { return &session{Repo: r} }
+func (r *Repo) reader() *session { return &session{repo: r, trees: map[object.ID]object.Tree{}} }
 
 func (r *Repo) writer(ctx context.Context) *session {
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(parallel)
-	return &session{Repo: r, pending: map[string][]byte{}, group: group, ctx: ctx}
+	s := r.reader()
+	s.pending, s.group, s.ctx = map[string][]byte{}, group, ctx
+	return s
 }
 
-func (s *session) cacheKey(key string) string { return s.name + "/" + key }
+func (s *session) cacheKey(key string) string { return s.repo.name + "/" + key }
 
 // load reads a record. Its content must not be changed.
 func (s *session) load(ctx context.Context, key string) ([]byte, error) {
@@ -111,10 +118,10 @@ func (s *session) load(ctx context.Context, key string) ([]byte, error) {
 	if ok {
 		return content, nil
 	}
-	if content, ok := s.cache.get(s.cacheKey(key)); ok {
+	if content, ok := s.repo.service.cache.get(s.cacheKey(key)); ok {
 		return content, nil
 	}
-	rc, err := s.blobs.Get(ctx, key)
+	rc, err := s.repo.blobs.Get(ctx, key)
 	if errors.Is(err, blobstore.ErrNotFound) {
 		return nil, fmt.Errorf("%s: %w", key, ErrNotFound)
 	}
@@ -129,13 +136,13 @@ func (s *session) load(ctx context.Context, key string) ([]byte, error) {
 	if content, err = unpack(stored); err != nil {
 		return nil, fmt.Errorf("read %s: %w", key, err)
 	}
-	s.cache.add(s.cacheKey(key), content)
+	s.repo.service.cache.add(s.cacheKey(key), content)
 	return content, nil
 }
 
 // save starts writing a record. Any error comes from flush.
 func (s *session) save(key string, content []byte) {
-	if _, ok := s.cache.get(s.cacheKey(key)); ok {
+	if _, ok := s.repo.service.cache.get(s.cacheKey(key)); ok {
 		return // the cache only holds what is stored
 	}
 	s.mu.Lock()
@@ -147,7 +154,7 @@ func (s *session) save(key string, content []byte) {
 	}
 	s.group.Go(func() error {
 		stored := pack(content)
-		return s.blobs.Put(s.ctx, key, bytes.NewReader(stored))
+		return s.repo.blobs.Put(s.ctx, key, bytes.NewReader(stored))
 	})
 }
 
@@ -157,7 +164,7 @@ func (s *session) flush() error {
 		return err
 	}
 	for key, content := range maps.All(s.pending) {
-		s.cache.add(s.cacheKey(key), content)
+		s.repo.service.cache.add(s.cacheKey(key), content)
 	}
 	return nil
 }
@@ -176,12 +183,25 @@ func (s *session) loadObject(ctx context.Context, kind object.Kind, id object.ID
 	return content, nil
 }
 
+// tree reads a directory. Its entries must not be changed.
 func (s *session) tree(ctx context.Context, id object.ID) (object.Tree, error) {
+	s.mu.Lock()
+	t, ok := s.trees[id]
+	s.mu.Unlock()
+	if ok {
+		return t, nil
+	}
 	content, err := s.loadObject(ctx, object.KindTree, id)
 	if err != nil {
 		return object.Tree{}, err
 	}
-	return object.DecodeTree(content)
+	if t, err = object.DecodeTree(content); err != nil {
+		return object.Tree{}, err
+	}
+	s.mu.Lock()
+	s.trees[id] = t
+	s.mu.Unlock()
+	return t, nil
 }
 
 func (s *session) changeset(ctx context.Context, id object.ID) (object.Changeset, error) {
@@ -243,13 +263,15 @@ func (r *Repo) MissingBlobs(ctx context.Context, ids []object.ID) ([]object.ID, 
 
 // PutBlobs stores small blobs held in memory.
 func (r *Repo) PutBlobs(ctx context.Context, contents [][]byte) ([]object.ID, error) {
+	for _, content := range contents {
+		if max := r.service.options.MaxBlobSize; int64(len(content)) > max {
+			return nil, invalidf("file of %d bytes is over the limit of %d", len(content), max)
+		}
+	}
 	ids := make([]object.ID, len(contents))
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(parallel)
 	for i, content := range contents {
-		if int64(len(content)) > r.MaxBlobSize {
-			return nil, invalidf("file of %d bytes is over the limit of %d", len(content), r.MaxBlobSize)
-		}
 		g.Go(func() error {
 			ids[i] = object.Sum(object.KindBlob, content)
 			stored := pack(content)
@@ -262,8 +284,8 @@ func (r *Repo) PutBlobs(ctx context.Context, contents [][]byte) ([]object.ID, er
 // PutBlob stores one blob of any size. Nothing becomes visible unless the
 // content has the ID and size that the caller gave.
 func (r *Repo) PutBlob(ctx context.Context, id object.ID, size int64, content io.Reader) error {
-	if size < 0 || size > r.MaxBlobSize {
-		return invalidf("file of %d bytes is over the limit of %d", size, r.MaxBlobSize)
+	if size < 0 || size > r.service.options.MaxBlobSize {
+		return invalidf("file of %d bytes is over the limit of %d", size, r.service.options.MaxBlobSize)
 	}
 	stored, w := io.Pipe()
 	done := make(chan struct{})

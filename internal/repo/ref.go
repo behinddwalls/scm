@@ -37,6 +37,14 @@ type logEntry struct {
 	// that the client asked for, before any rebase.
 	RequestID string    `json:"request_id,omitempty"`
 	Requested object.ID `json:"requested"`
+	// Copies lists the changesets that landing rebased.
+	Copies []copied `json:"copies,omitempty"`
+}
+
+// copied says that a changeset landed as a rebased copy.
+type copied struct {
+	Original object.ID `json:"original"`
+	Copy     object.ID `json:"copy"`
 }
 
 // A ref's name becomes part of a key as its hash, because a name can be longer
@@ -50,6 +58,10 @@ func logKey(ref string, version int64) string {
 
 func landKey(ref, requestID string) string {
 	return "land/" + refKey(ref) + "/" + requestID
+}
+
+func copyKey(ref string, original object.ID) string {
+	return "copy/" + refKey(ref) + "/" + original.String()
 }
 
 // Ref reads a ref.
@@ -113,12 +125,19 @@ func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.
 // if needed. choose is given the current ref, whose Changeset is zero if there
 // is none. It may be called again if the ref moves in the meantime. If it
 // returns the current changeset, nothing changes.
+//
+// If a write takes effect but its reply is lost, the next attempt recognizes
+// its own log entry. Only if others have moved the ref on by then is choose
+// asked again.
 func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choose func(current refstore.Ref) (object.ID, error)) (refstore.Ref, error) {
-	var result refstore.Ref
+	var result refstore.Ref // of the last attempt
 	err := r.retry(ctx, name, func() (done bool, err error) {
 		current, err := r.settled(ctx, name)
 		if err != nil {
 			return false, err
+		}
+		if current.Version > 0 && current.Version == result.Version && bytes.Equal(current.Entry, result.Entry) {
+			return true, nil
 		}
 		id, err := choose(current)
 		if err != nil {
@@ -161,36 +180,41 @@ func (r *Repo) settled(ctx context.Context, name string) (refstore.Ref, error) {
 }
 
 // settle copies a ref's newest log entry to the blob store. Doing it twice is
-// harmless. It writes the land record too, which is how a repeated request
-// finds the result of the first.
+// harmless. It also writes the records that later lands look for: one under the
+// request ID, so that a repeated request finds the result of the first, and one
+// for each changeset that landed as a copy.
 func (r *Repo) settle(ctx context.Context, ref refstore.Ref) error {
-	key := r.name + "/" + logKey(ref.Name, ref.Version)
-	if _, ok := r.cache.get(key); ok {
+	// Not the key that load uses, which says only that the log entry is stored.
+	key := r.name + "/settled/" + logKey(ref.Name, ref.Version)
+	if _, ok := r.service.cache.get(key); ok {
 		return nil
 	}
 	var entry logEntry
 	if err := json.Unmarshal(ref.Entry, &entry); err != nil {
 		return fmt.Errorf("newest log entry of ref %s: %w", ref.Name, err)
 	}
-	stored := pack(ref.Entry)
-	keys := []string{logKey(ref.Name, ref.Version)}
+	records := map[string][]byte{logKey(ref.Name, ref.Version): ref.Entry}
 	if entry.RequestID != "" {
-		keys = append(keys, landKey(ref.Name, entry.RequestID))
+		records[landKey(ref.Name, entry.RequestID)] = ref.Entry
+	}
+	for _, c := range entry.Copies {
+		records[copyKey(ref.Name, c.Original)] = []byte(c.Copy.String())
 	}
 	g, ctx := errgroup.WithContext(ctx)
-	for _, k := range keys {
-		g.Go(func() error { return r.blobs.Put(ctx, k, bytes.NewReader(stored)) })
+	g.SetLimit(parallel)
+	for k, content := range records {
+		g.Go(func() error { return r.blobs.Put(ctx, k, bytes.NewReader(pack(content))) })
 	}
 	if err := g.Wait(); err != nil {
 		return err
 	}
-	r.cache.add(key, ref.Entry)
+	r.service.cache.add(key, nil)
 	return nil
 }
 
 // next returns the row that follows current.
 func (r *Repo) next(current refstore.Ref, name string, entry logEntry) (refstore.Ref, error) {
-	entry.Ref, entry.Version, entry.Old, entry.Unix = name, current.Version+1, current.Changeset, r.Now().Unix()
+	entry.Ref, entry.Version, entry.Old, entry.Unix = name, current.Version+1, current.Changeset, r.service.options.Now().Unix()
 	content, err := json.Marshal(entry)
 	if err != nil {
 		return refstore.Ref{}, err
@@ -217,7 +241,7 @@ func (r *Repo) swap(ctx context.Context, current, next refstore.Ref) (done bool,
 	// The ref has moved, so the request has succeeded whatever happens now. If
 	// this fails, whoever moves the ref next does it instead.
 	if err := r.settle(ctx, next); err != nil {
-		r.Logger.WarnContext(ctx, "could not copy a ref's log entry yet", "repo", r.name, "ref", next.Name, "version", next.Version, "error", err)
+		r.service.options.Logger.WarnContext(ctx, "could not copy a ref's log entry yet", "repo", r.name, "ref", next.Name, "version", next.Version, "error", err)
 	}
 	return true, nil
 }
@@ -234,7 +258,7 @@ const maxAttempts = 20
 // over when the ref moved first, or when a write failed in a way that leaves
 // its outcome unknown. The next attempt then reads what happened.
 func (r *Repo) retry(ctx context.Context, ref string, attempt func() (done bool, err error)) error {
-	unlock, err := r.landing.lock(ctx, r.name+"/"+ref)
+	unlock, err := r.service.landing.lock(ctx, r.name+"/"+ref)
 	if err != nil {
 		return err
 	}

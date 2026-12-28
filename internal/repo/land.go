@@ -91,28 +91,28 @@ func (r *Repo) tryLand(ctx context.Context, by Person, req LandRequest) (done bo
 		return true, LandResult{HeadMoved: true, Head: head}, nil
 	}
 	w := r.writer(ctx)
-	landed, already, conflicts, err := w.stackOnto(ctx, by, head, req.Changeset)
+	found, err := w.stackOnto(ctx, by, req.Ref, head, req.Changeset)
 	if err != nil {
 		return false, LandResult{}, err
 	}
-	if len(conflicts) > 0 {
-		return true, LandResult{Conflicts: conflicts, Head: head}, nil
+	if len(found.conflicts) > 0 {
+		return true, LandResult{Conflicts: found.conflicts, Head: head}, nil
 	}
-	if already {
-		return true, LandResult{Changeset: landed, Version: current.Version}, nil
+	if found.already {
+		return true, LandResult{Changeset: found.tip, Version: current.Version}, nil
 	}
 	if err := w.flush(); err != nil {
 		return false, LandResult{}, err
 	}
 	next, err := r.next(current, req.Ref, logEntry{
-		New: landed, Action: "land", By: by.Name, ByEmail: by.Email,
-		RequestID: req.RequestID, Requested: req.Changeset,
+		New: found.tip, Action: "land", By: by.Name, ByEmail: by.Email,
+		RequestID: req.RequestID, Requested: req.Changeset, Copies: found.copies,
 	})
 	if err != nil {
 		return false, LandResult{}, err
 	}
 	done, err = r.swap(ctx, current, next)
-	return done, LandResult{Changeset: landed, Version: next.Version}, err
+	return done, LandResult{Changeset: found.tip, Version: next.Version}, err
 }
 
 // landRecord returns the log entry of an earlier success of the same request,
@@ -141,67 +141,81 @@ type unlanded struct {
 	object.Changeset
 }
 
-// stackOnto returns the changeset that a ref at head must move to so that it
-// includes tip and tip's ancestors. That is tip itself if nothing else has
-// landed in between, and otherwise a rebased copy. If the ref already includes
-// tip, or a copy of it, it returns that one and already is true.
-func (s *session) stackOnto(ctx context.Context, by Person, head, tip object.ID) (landed object.ID, already bool, conflicts []string, err error) {
-	fail := func(err error) (object.ID, bool, []string, error) { return object.ID{}, false, nil, err }
+// stacked is what stackOnto found.
+type stacked struct {
+	// tip is the changeset that the ref must move to.
+	tip object.ID
+	// already is true if the ref includes tip, so that it need not move.
+	already   bool
+	copies    []copied
+	conflicts []string // if there are any, the rest is not set
+}
 
+// stackOnto works out how a ref at head can include tip and tip's ancestors. If
+// nothing else has landed in between, it moves to tip itself, and otherwise to a
+// rebased copy. Changesets that already landed as copies do not land again,
+// even if they have been undone since. To redo a change, commit it again.
+//
+// A change that has no effect any more, because someone else landed the same,
+// still lands as a changeset without changes. History then shows that it did.
+func (s *session) stackOnto(ctx context.Context, by Person, ref string, head, tip object.ID) (stacked, error) {
 	stack, fork, err := s.unlandedStack(ctx, head, tip)
 	if err != nil {
-		return fail(err)
+		return stacked{}, err
 	}
 	if len(stack) == 0 || fork == head {
-		return tip, len(stack) == 0, nil, nil
+		return stacked{tip: tip, already: len(stack) == 0}, nil
 	}
 	base, err := s.changeset(ctx, fork)
 	if err != nil {
-		return fail(err)
+		return stacked{}, err
 	}
 	onto, err := s.changeset(ctx, head)
 	if err != nil {
-		return fail(err)
+		return stacked{}, err
 	}
-	baseTree := base.Tree
 
-	if len(stack) > 1 {
-		// Someone who lands a stack one by one still has the originals of the
-		// ones that landed as copies. Those must not land again.
-		copies, err := s.copiesSince(ctx, head, fork)
+	// Someone who lands a stack one by one still has the originals of those
+	// that landed as copies.
+	for len(stack) > 0 {
+		landed, err := s.copyOf(ctx, ref, head, stack[0].id)
 		if err != nil {
-			return fail(err)
+			return stacked{}, err
 		}
-		for len(stack) > 0 && !copies[stack[0].id].IsZero() {
-			landed, baseTree = copies[stack[0].id], stack[0].Tree
-			stack = stack[1:]
+		if landed.IsZero() {
+			break
 		}
-		if len(stack) == 0 {
-			return landed, true, nil, nil
+		if len(stack) == 1 {
+			return stacked{tip: landed, already: true}, nil
 		}
+		base, stack = stack[0].Changeset, stack[1:]
 	}
 
-	landed, tree := head, onto.Tree
+	result := stacked{tip: head}
 	for _, u := range stack {
 		c := u.Changeset
-		c.Tree, c.Changes, conflicts, err = s.rebase(ctx, baseTree, tree, c.Changes)
-		if err != nil || len(conflicts) > 0 {
-			return object.ID{}, false, conflicts, err
+		c.Tree, c.Changes, result.conflicts, err = s.rebase(ctx, base.Tree, onto.Tree, c.Changes)
+		if err != nil {
+			return stacked{}, err
 		}
-		c.Parents = append([]object.ID{landed}, c.Parents[1:]...)
-		c.Committer = s.signature(by)
+		if len(result.conflicts) > 0 {
+			return stacked{conflicts: result.conflicts}, nil
+		}
+		c.Parents = append([]object.ID{result.tip}, c.Parents[1:]...)
+		c.Committer = s.repo.signature(by)
 		c.Labels = maps.Clone(c.Labels)
 		if c.Labels == nil {
 			c.Labels = map[string]string{}
 		}
 		delete(c.Labels, GitCommitLabel) // the copy is not what git has
 		c.Labels[RebasedFromLabel] = u.id.String()
-		if landed, err = s.saveChangeset(ctx, c); err != nil {
-			return fail(err)
+		if result.tip, err = s.saveChangeset(ctx, c); err != nil {
+			return stacked{}, err
 		}
-		baseTree, tree = u.Tree, c.Tree
+		result.copies = append(result.copies, copied{Original: u.id, Copy: result.tip})
+		base, onto = u.Changeset, c
 	}
-	return landed, false, nil, nil
+	return result, nil
 }
 
 // unlandedStack returns tip and those of its ancestors that head does not
@@ -231,28 +245,23 @@ func (s *session) unlandedStack(ctx context.Context, head, tip object.ID) (stack
 	}
 }
 
-// copiesSince finds the rebased changesets from head back to fork. It returns
-// each under the ID of its original.
-func (s *session) copiesSince(ctx context.Context, head, fork object.ID) (map[object.ID]object.ID, error) {
-	copies := map[object.ID]object.ID{}
-	for next := head; !next.IsZero(); {
-		ids, changesets, after, err := s.History(ctx, next, 100)
-		if err != nil {
-			return nil, err
-		}
-		for i, id := range ids {
-			if id == fork {
-				return copies, nil
-			}
-			var original object.ID
-			if err := original.UnmarshalText([]byte(changesets[i].Labels[RebasedFromLabel])); err != nil {
-				return nil, err
-			}
-			if !original.IsZero() {
-				copies[original] = id
-			}
-		}
-		next = after
+// copyOf returns the rebased copy that a changeset landed as on a ref, or the
+// zero ID. The ref is at head, and settled.
+func (s *session) copyOf(ctx context.Context, ref string, head, original object.ID) (object.ID, error) {
+	content, err := s.load(ctx, copyKey(ref, original))
+	if errors.Is(err, ErrNotFound) {
+		return object.ID{}, nil
 	}
-	return copies, nil
+	if err != nil {
+		return object.ID{}, err
+	}
+	id, err := object.ParseID(string(content))
+	if err != nil {
+		return object.ID{}, fmt.Errorf("copy of %s: %w", original, err)
+	}
+	// The ref may have been deleted and made again since.
+	if has, err := s.contains(ctx, head, id); err != nil || !has {
+		return object.ID{}, err
+	}
+	return id, nil
 }

@@ -237,6 +237,9 @@ func TestHistoryAndAncestry(t *testing.T) {
 			t.Errorf("contains returned %v, %v, want %v", got, err, want)
 		}
 	}
+	if _, _, _, err := r.History(t.Context(), line[0], 0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("History with a limit of 0 returned %v, want ErrInvalid", err)
+	}
 	for _, limit := range []int{1, 32, 33, 40, n - 1, n, n + 1} {
 		var got []object.ID
 		for next := line[n-1]; !next.IsZero(); {
@@ -296,7 +299,7 @@ func TestBlobs(t *testing.T) {
 			t.Errorf("read back %d bytes of %d: %v", len(got), size, err)
 		}
 	}
-	if err := r.PutBlob(t.Context(), object.ID{}, r.MaxBlobSize+1, nil); !errors.Is(err, ErrInvalid) {
+	if err := r.PutBlob(t.Context(), object.ID{}, r.service.options.MaxBlobSize+1, nil); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a file over the limit gave %v, want ErrInvalid", err)
 	}
 }

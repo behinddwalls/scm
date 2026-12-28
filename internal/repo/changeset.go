@@ -81,6 +81,9 @@ func (r *Repo) requireBlobs(ctx context.Context, changes []object.Change) error 
 // History lists changesets from id back along first parents, newest first. It
 // also returns where to continue, which is zero at the end.
 func (r *Repo) History(ctx context.Context, id object.ID, limit int) (ids []object.ID, changesets []object.Changeset, next object.ID, err error) {
+	if limit < 1 {
+		return nil, nil, object.ID{}, invalidf("limit must be at least 1, not %d", limit)
+	}
 	s := r.reader()
 	ids = append(ids, id)
 	for len(ids) <= limit { // one more than asked for, to know where to continue

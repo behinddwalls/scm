@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +11,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -225,6 +229,117 @@ func TestLandRepeats(t *testing.T) {
 	}
 }
 
+// TestLandAgain lands a changeset under a new request ID, after it landed as a
+// copy and that copy was undone. Landing it again must not undo the undoing.
+func TestLandAgain(t *testing.T) {
+	r := newRepo(t)
+	first := startMain(t, r, "a", "b")
+	land(t, r, commit(t, r, first, write(t, r, "b", "other")), "other")
+	mine := commit(t, r, first, write(t, r, "a", "mine"))
+	landed := land(t, r, mine, "mine").Changeset
+	if landed == mine {
+		t.Fatal("the changeset was not rebased, so this tests nothing")
+	}
+	head := land(t, r, commit(t, r, landed, write(t, r, "a", "original a")), "undo").Changeset
+
+	if got := land(t, r, mine, "again"); got.Changeset != landed || mainHead(t, r) != head {
+		t.Errorf("landing again gave %+v and moved main to %s", got, mainHead(t, r))
+	}
+	// On another ref it has not landed.
+	if _, err := r.CreateRef(t.Context(), ada, "release", head); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Land(t.Context(), ada, LandRequest{Ref: "release", Changeset: mine, RequestID: "r"})
+	if err != nil || files(t, r, got.Changeset)["a"] != "mine" {
+		t.Errorf("landing on another ref gave %+v, %v", got, err)
+	}
+}
+
+// TestSettleAfterReading checks that settle writes all of its records, even if
+// the log entry is already stored and has been read.
+func TestSettleAfterReading(t *testing.T) {
+	blobs, refs := newStores(t)
+	r := openRepo(t, blobs, refs)
+	first := startMain(t, r, "a")
+	mine := commit(t, r, first, write(t, r, "a", "x"))
+	current, err := r.settled(t.Context(), MainRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := r.next(current, MainRef, logEntry{New: mine, RequestID: "mine", Requested: mine})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A server that stops after moving the ref and storing only the log entry.
+	key := logKey(MainRef, next.Version)
+	if err := errors.Join(r.refs.Update(t.Context(), next, current.Version), r.blobs.Put(t.Context(), key, bytes.NewReader(pack(next.Entry)))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.reader().load(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if got := land(t, r, mine, "mine"); got.Version != next.Version {
+		t.Errorf("repeating the request gave %+v, want version %d", got, next.Version)
+	}
+	if entry, err := r.landRecord(t.Context(), LandRequest{Ref: MainRef, Changeset: mine, RequestID: "mine"}); err != nil || entry == nil {
+		t.Errorf("the land record is %v, %v", entry, err)
+	}
+}
+
+// lostReply makes the first Create take effect and then report a failure.
+type lostReply struct {
+	refstore.Store
+	once *sync.Once
+}
+
+func (l lostReply) Create(ctx context.Context, ref refstore.Ref) (err error) {
+	err = l.Store.Create(ctx, ref)
+	l.once.Do(func() { err = errors.Join(err, errInjected) })
+	return err
+}
+
+func TestCreateRefLosesReply(t *testing.T) {
+	blobs, refs := newStores(t)
+	r := openRepo(t, blobs, refs)
+	id := commit(t, r, object.ID{}, write(t, r, "a", "x"))
+	r.refs = lostReply{r.refs, new(sync.Once)}
+	ref, err := r.CreateRef(t.Context(), ada, MainRef, id)
+	if err != nil || ref.Version != 1 || ref.Changeset != id {
+		t.Errorf("CreateRef returned %+v, %v", ref, err)
+	}
+	if _, err := r.CreateRef(t.Context(), ada, MainRef, id); !errors.Is(err, ErrAlreadyExists) {
+		t.Errorf("a second CreateRef returned %v, want ErrAlreadyExists", err)
+	}
+}
+
+// TestLandLargeDirectory guards against work that grows with the number of
+// changed files times the size of their directory.
+func TestLandLargeDirectory(t *testing.T) {
+	const n = 4000
+	r := newRepo(t)
+	old, changed := write(t, r, "", "old"), write(t, r, "", "new")
+	var before, after []object.Change
+	for i := range n {
+		path := fmt.Sprintf("dir/%04d", i)
+		before = append(before, object.Change{Path: path, Mode: old.Mode, ID: old.ID})
+		after = append(after, object.Change{Path: path, Mode: changed.Mode, ID: changed.ID})
+	}
+	first := commit(t, r, object.ID{}, before...)
+	if _, err := r.CreateRef(t.Context(), ada, MainRef, first); err != nil {
+		t.Fatal(err)
+	}
+	mine := commit(t, r, first, after...)
+	land(t, r, commit(t, r, first, write(t, r, "dir/other", "x")), "other")
+	start := time.Now()
+	if got := land(t, r, mine, "mine"); len(got.Conflicts) > 0 {
+		t.Errorf("landing gave %+v", got)
+	}
+	// It takes well under 100 ms, and took over 5 s when it was wrong.
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("landing %d files took %v", n, d)
+	}
+}
+
 func TestLandRefuses(t *testing.T) {
 	r := newRepo(t)
 	first := startMain(t, r, "a")
@@ -288,8 +403,18 @@ func TestCreateRef(t *testing.T) {
 // change that was accepted must be in main exactly once, and nothing else may
 // be.
 func TestConcurrentLands(t *testing.T) {
+	t.Run("sqlite and disk", func(t *testing.T) {
+		blobs, refs := newStores(t)
+		testConcurrentLands(t, blobs, refs)
+	})
+	t.Run("postgres and s3", func(t *testing.T) {
+		blobs, refs := newServiceStores(t)
+		testConcurrentLands(t, blobs, refs)
+	})
+}
+
+func testConcurrentLands(t *testing.T, blobs blobFactory, refs refFactory) {
 	const servers, clients, each = 3, 4, 8
-	blobs, refs := newStores(t)
 	calm := openRepo(t, blobs, refs)
 	first := startMain(t, calm, "shared")
 
