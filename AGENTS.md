@@ -29,6 +29,8 @@ A program or library from outside is pinned in `MODULE.bazel`,
 
 ## What depends on what
 
+`//test/dependencies` checks the first three.
+
 - `object` imports nothing else from this module.
 - `internal/repo` and `server` know the storage contracts, never an
   implementation. Only `cmd/scm-server` picks implementations. Tests may use
