@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 
+	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
 	"github.com/behinddwalls/scm/client/config"
@@ -27,6 +29,8 @@ type App struct {
 	// ConfigDir holds the saved logins.
 	ConfigDir string
 	Getenv    func(string) string
+	// HTTP makes the requests to servers. If nil, it is http.DefaultClient.
+	HTTP *http.Client
 	// Version is what --version prints.
 	Version string
 }
@@ -52,6 +56,9 @@ func New(app *App) *cobra.Command {
 
 	root.AddCommand(
 		newLoginCommand(app),
+		newCheckoutCommand(app),
+		newCommitCommand(app),
+		newLandCommand(app),
 	)
 	return root
 }
@@ -92,19 +99,32 @@ func Run(ctx context.Context, app *App, args []string) int {
 	if err == nil {
 		return ExitOK
 	}
-	fmt.Fprintf(app.Err, "scm: %v\n", err)
-	if errors.Is(err, config.ErrNoServer) {
-		fmt.Fprintln(app.Err, "Run \"scm login <server>\" first.")
-	}
+	fmt.Fprintf(app.Err, "scm: %s\n", describe(err))
 	if _, ok := errors.AsType[usageError](err); ok {
 		return ExitUsage
 	}
 	return ExitError
 }
 
-// config loads the saved logins.
-func (a *App) config() (*config.Config, error) {
-	return config.Load(a.ConfigDir, a.Getenv)
+// describe puts an error in words for the user, with what to do about it.
+func describe(err error) string {
+	if errors.Is(err, config.ErrNoServer) {
+		return err.Error() + "\nRun \"scm login <server>\" first."
+	}
+	if errors.Is(err, context.Canceled) {
+		return "stopped"
+	}
+	call, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		return printable(err.Error())
+	}
+	switch call.Code() {
+	case connect.CodeUnauthenticated:
+		return "the server did not accept your token\nRun \"scm login <server>\" with a new one."
+	case connect.CodeUnavailable:
+		return "can't reach the server: " + printable(call.Message())
+	}
+	return printable(call.Message())
 }
 
 // args turns a complaint about the number of arguments into a usage error.
