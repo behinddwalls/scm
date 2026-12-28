@@ -33,7 +33,8 @@ type fakeServer struct {
 	blobs    map[string][]byte
 	trees    map[string]*scmv1.Tree
 	calls    map[string]int
-	truncate bool // end downloads early
+	truncate bool                                 // end downloads early
+	files    map[string][]*scmv1.ReadFileResponse // what ReadFile sends, by path
 }
 
 func (f *fakeServer) count(call string) func() {
@@ -121,6 +122,16 @@ func (f *fakeServer) GetTrees(_ context.Context, req *connect.Request[scmv1.GetT
 		resp.Trees = append(resp.Trees, f.trees[id])
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func (f *fakeServer) ReadFile(_ context.Context, req *connect.Request[scmv1.ReadFileRequest], stream *connect.ServerStream[scmv1.ReadFileResponse]) error {
+	defer f.count("file")()
+	for _, m := range f.files[req.Msg.Path] {
+		if err := stream.Send(m); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func start(t *testing.T) (*fakeServer, *Client) {
@@ -292,6 +303,29 @@ func TestDownloadChecksContent(t *testing.T) {
 		})
 		if err == nil {
 			t.Errorf("a function that read %d of 100 bytes and no EOF was accepted", n)
+		}
+	}
+}
+
+func TestCopyFile(t *testing.T) {
+	f, c := start(t)
+	id := object.Sum(object.KindBlob, []byte("content")).String()
+	f.files = map[string][]*scmv1.ReadFileResponse{
+		"good":      {{BlobId: id, Data: []byte("con")}, {Data: []byte("tent")}},
+		"empty":     {{BlobId: object.Sum(object.KindBlob, nil).String()}},
+		"truncated": {{BlobId: id, Data: []byte("con")}},
+		"wrong":     {{BlobId: id, Data: []byte("CONTENT")}},
+		"nothing":   nil,
+	}
+	for path, want := range map[string]string{"good": "content", "empty": ""} {
+		var out bytes.Buffer
+		if err := c.CopyFile(t.Context(), "r", "main", path, &out); err != nil || out.String() != want {
+			t.Errorf("CopyFile(%s) wrote %q, %v; want %q", path, out.String(), err, want)
+		}
+	}
+	for _, path := range []string{"truncated", "wrong", "nothing"} {
+		if err := c.CopyFile(t.Context(), "r", "main", path, io.Discard); err == nil {
+			t.Errorf("CopyFile(%s) reports no error", path)
 		}
 	}
 }
