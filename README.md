@@ -4,7 +4,8 @@ An experimental, server-first version control system. File contents and the
 log live in a blob store such as S3, and a small database decides which
 changeset each ref points to.
 
-This is early work. What exists so far:
+This is early work. [docs/design.md](docs/design.md) explains how it works and
+why. What exists so far:
 
 - `api/scm/v1/scm.proto`: the server's API, and the best place to start
   reading.
