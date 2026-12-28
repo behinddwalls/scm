@@ -56,7 +56,7 @@ func (r *Repo) Land(ctx context.Context, by Person, req LandRequest) (LandResult
 	}
 	var result LandResult
 	attempts := 0
-	err := r.retry(ctx, req.Ref, func() (done bool, err error) {
+	err := r.retry(ctx, req.Ref, func(ctx context.Context) (done bool, err error) {
 		attempts++
 		done, result, err = r.tryLand(ctx, by, req)
 		return done, err
