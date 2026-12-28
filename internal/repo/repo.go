@@ -34,6 +34,9 @@ var (
 	// ErrUnknownFormat means that a newer server has written to the repository
 	// in a way that this one does not know. Only upgrading this one helps.
 	ErrUnknownFormat = errors.New("written by a newer server")
+	// ErrBehind means that a ref's log has moves that the database lacks. The
+	// ref can't move until someone calls Recover.
+	ErrBehind = errors.New("the database is older than the log, and scmd recover can repair it")
 )
 
 func invalidf(format string, args ...any) error {

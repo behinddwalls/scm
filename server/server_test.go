@@ -445,6 +445,7 @@ func TestStorageFailure(t *testing.T) {
 		},
 		"writing fails":         {refs: failingRefs{update: down}, want: connect.CodeUnavailable, details: "secret"},
 		"others keep moving it": {refs: failingRefs{update: refstore.ErrVersionMismatch}, want: connect.CodeAborted, details: "too many changes"},
+		"the log is ahead":      {refs: failingRefs{get: fmt.Errorf("version 2: %w", repo.ErrBehind)}, want: connect.CodeInternal, details: "level=ERROR"},
 		"a newer server wrote":  {refs: failingRefs{get: fmt.Errorf("format 2: %w", repo.ErrUnknownFormat)}, want: connect.CodeUnimplemented, details: "level=ERROR"},
 	} {
 		t.Run(name, func(t *testing.T) {

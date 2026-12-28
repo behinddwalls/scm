@@ -38,6 +38,9 @@ Usage:
   scmd [serve]       run the server
   scmd migrate       prepare the Postgres database, before serving
   scmd healthcheck   ask a server on this machine whether it is ready
+  scmd recover <repo> <ref>
+                     bring back what a ref lost when its database was restored
+                     from a backup
   scmd version       print the version
 
 Settings, from the environment:

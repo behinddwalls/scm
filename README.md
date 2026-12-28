@@ -79,6 +79,26 @@ To send traces and metrics to an OpenTelemetry collector, set
 `OTEL_EXPORTER_OTLP_ENDPOINT`. Every API call and every storage call is timed,
 and `scm.land.attempts` counts lands by their result.
 
+### Backups
+
+Back up the blob store and the database. The blob store must never be older than
+the database, so copy the database first.
+
+If you restore the database alone, it lacks the newest moves of each ref, and
+the server refuses to land until they are back. The log in the blob store still
+has them:
+
+1. Stop every server that uses the database.
+2. Restore the database.
+3. For every ref you know of, run `scmd recover <repo> <ref>` with the server's
+   settings. That includes refs made after the backup, and the `git/` ones that
+   importing makes. With Compose, that is `docker compose run --rm scmd recover
+   <repo> <ref>`.
+4. Start the servers again.
+
+If a standby can take over from the database, replicate to it synchronously.
+Otherwise a move that it lacks may not be in the log yet, and goes unnoticed.
+
 ## Development
 
 ```sh
