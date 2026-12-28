@@ -19,6 +19,10 @@ type File struct {
 	ID   object.ID
 }
 
+// maxEntries is how many files and folders a tree may have in all. It is far
+// above any real repository, and stops a hostile tree that contains itself.
+var maxEntries = 2_000_000
+
 // ListFiles returns every file below a tree, by path. Its paths are valid as
 // far as object.ValidatePath can tell.
 func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (map[string]File, error) {
@@ -28,6 +32,7 @@ func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (ma
 	}
 	files := make(map[string]File)
 	level := []dir{{id: tree.String()}}
+	entries := 0
 	for len(level) > 0 {
 		// Many folders can be the same tree, which is fetched once.
 		var ids []string
@@ -41,6 +46,9 @@ func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (ma
 		}
 		var next []dir
 		for _, d := range level {
+			if entries += len(trees[d.id].Entries); entries > maxEntries {
+				return nil, fmt.Errorf("the repository has more than %d files and folders", maxEntries)
+			}
 			for _, e := range trees[d.id].Entries {
 				if err := object.ValidateName(e.Name); err != nil {
 					return nil, err
@@ -49,13 +57,16 @@ func (c *Client) ListFiles(ctx context.Context, repo string, tree object.ID) (ma
 				if d.path != "" {
 					path = d.path + "/" + e.Name
 				}
-				// This also limits how deep a hostile server can lead us.
 				if err := object.ValidatePath(path); err != nil {
 					return nil, err
 				}
-				if e.Mode == scmv1.Mode_MODE_DIRECTORY {
+				switch e.Mode {
+				case scmv1.Mode_MODE_DIRECTORY:
 					next = append(next, dir{path: path, id: e.Id})
 					continue
+				case scmv1.Mode_MODE_FILE, scmv1.Mode_MODE_EXECUTABLE, scmv1.Mode_MODE_SYMLINK:
+				default:
+					return nil, fmt.Errorf("%s has mode %d, which this version of scm does not know", path, e.Mode)
 				}
 				id, err := object.ParseID(e.Id)
 				if err != nil {
@@ -97,8 +108,11 @@ const (
 	downloadBatch = 200 // blobs in one request
 )
 
-// Download fetches blobs and passes each to write, which must read it to the
-// end. Several calls to write run at once, in no particular order.
+// Download fetches blobs and passes each to write. Several calls to write run
+// at once, in no particular order.
+//
+// A write function must read until io.EOF. Content that does not match its ID
+// gives an error in place of io.EOF, so until then it can't be trusted.
 func (c *Client) Download(ctx context.Context, repo string, ids []object.ID, write func(id object.ID, content io.Reader) error) error {
 	batches := slices.Collect(slices.Chunk(ids, downloadBatch))
 	return inParallel(ctx, maxDownloads, batches, func(ctx context.Context, batch []object.ID) error {
@@ -117,11 +131,11 @@ func (c *Client) downloadBatch(ctx context.Context, repo string, ids []object.ID
 	}
 	defer stream.Close()
 	for i, id := range ids {
-		r := &blobReader{stream: stream, index: int32(i)}
+		r := &blobReader{stream: stream, index: int32(i), id: id, hasher: object.NewHasher(object.KindBlob)}
 		if err := write(id, r); err != nil {
 			return err
 		}
-		if !r.done {
+		if !r.verified {
 			return errors.New("a blob was not read to its end")
 		}
 	}
@@ -132,13 +146,21 @@ func (c *Client) downloadBatch(ctx context.Context, repo string, ids []object.ID
 type blobReader struct {
 	stream *connect.ServerStreamForClient[scmv1.DownloadBlobsResponse]
 	index  int32
-	data   []byte
-	done   bool
+	id     object.ID
+	hasher *object.Hasher
+
+	data     []byte // received but not read yet
+	last     bool   // there is nothing more to receive
+	verified bool   // everything was read, and it matches the ID
 }
 
 func (r *blobReader) Read(p []byte) (int, error) {
 	for len(r.data) == 0 {
-		if r.done {
+		if r.last {
+			if r.hasher.ID() != r.id {
+				return 0, fmt.Errorf("the server sent the wrong content for %s", r.id)
+			}
+			r.verified = true
 			return 0, io.EOF
 		}
 		if !r.stream.Receive() {
@@ -151,7 +173,8 @@ func (r *blobReader) Read(p []byte) (int, error) {
 		if msg.Index != r.index {
 			return 0, fmt.Errorf("the server sent blob %d in place of %d", msg.Index, r.index)
 		}
-		r.data, r.done = msg.Data, msg.Last
+		r.data, r.last = msg.Data, msg.Last
+		r.hasher.Write(r.data)
 	}
 	n := copy(p, r.data)
 	r.data = r.data[n:]

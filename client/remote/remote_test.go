@@ -270,6 +270,32 @@ func TestDownload(t *testing.T) {
 	}
 }
 
+func TestDownloadChecksContent(t *testing.T) {
+	f, c := start(t)
+	right := object.Sum(object.KindBlob, []byte("right"))
+	f.blobs[right.String()] = []byte("wrong")
+	readAll := func(_ object.ID, r io.Reader) error {
+		_, err := io.ReadAll(r)
+		return err
+	}
+	if err := c.Download(t.Context(), "r", []object.ID{right}, readAll); err == nil {
+		t.Error("the wrong content was accepted")
+	}
+
+	content := []byte(strings.Repeat("x", 100))
+	id := object.Sum(object.KindBlob, content)
+	f.blobs[id.String()] = content
+	for _, n := range []int64{0, 20, 60, 100} { // the server sends 50 bytes at a time
+		err := c.Download(t.Context(), "r", []object.ID{id}, func(_ object.ID, r io.Reader) error {
+			_, err := io.CopyN(io.Discard, r, n)
+			return err
+		})
+		if err == nil {
+			t.Errorf("a function that read %d of 100 bytes and no EOF was accepted", n)
+		}
+	}
+}
+
 func TestListFiles(t *testing.T) {
 	f, c := start(t)
 	id := object.Sum(object.KindBlob, nil)
@@ -307,11 +333,21 @@ func TestListFiles(t *testing.T) {
 	}
 
 	// A server could send a tree that contains itself, or names that climb.
-	loop := object.Sum(object.KindTree, []byte("loop")).String()
-	tree("loop", dir(strings.Repeat("d", 250), loop))
-	for _, bad := range []string{loop, tree("climb", file("..", scmv1.Mode_MODE_FILE)), tree("slash", file("a/b", scmv1.Mode_MODE_FILE))} {
-		if files, err := c.ListFiles(t.Context(), "r", parse(bad)); err == nil {
-			t.Errorf("a hostile tree was accepted: %v", files)
+	defer func(n int) { maxEntries = n }(maxEntries)
+	maxEntries = 1000
+	for name, entry := range map[string]*scmv1.TreeEntry{
+		"deep":         dir(strings.Repeat("d", 250), object.Sum(object.KindTree, []byte("deep")).String()),
+		"climb":        file("..", scmv1.Mode_MODE_FILE),
+		"slash":        file("a/b", scmv1.Mode_MODE_FILE),
+		"no mode":      file("a", scmv1.Mode_MODE_UNSPECIFIED),
+		"unknown mode": file("a", 9),
+	} {
+		if files, err := c.ListFiles(t.Context(), "r", parse(tree(name, entry))); err == nil {
+			t.Errorf("a hostile tree (%s) was accepted: %v", name, files)
 		}
+	}
+	wide := object.Sum(object.KindTree, []byte("wide")).String()
+	if files, err := c.ListFiles(t.Context(), "r", parse(tree("wide", dir("a", wide), dir("b", wide)))); err == nil {
+		t.Errorf("a tree that contains itself twice was accepted: %v", files)
 	}
 }
