@@ -298,12 +298,13 @@ func moveRef(ctx context.Context, c *remote.Client, at worktree.Checkout) (objec
 // retryDelays are the pauses between tries.
 var retryDelays = []time.Duration{100 * time.Millisecond, 400 * time.Millisecond, time.Second, 2 * time.Second}
 
-// retry repeats a call that the server says may work later. The call must be
-// safe to repeat.
+// retry repeats a call if the server can't be reached, or says that it can't do
+// this now. The call must be safe to repeat. If others keep landing first, the
+// server has tried often enough itself, and this does not ask it again.
 func retry(ctx context.Context, call func() error) error {
 	for _, delay := range retryDelays {
 		err := call()
-		if code := connect.CodeOf(err); err == nil || code != connect.CodeAborted && code != connect.CodeUnavailable {
+		if code := connect.CodeOf(err); err == nil || code != connect.CodeUnavailable {
 			return err
 		}
 		select {

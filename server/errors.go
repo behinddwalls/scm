@@ -45,7 +45,7 @@ func toConnectError(ctx context.Context, err error) *connect.Error {
 	case errors.Is(err, auth.ErrUnauthenticated):
 		code, text = connect.CodeUnauthenticated, "the access token is missing or not valid"
 	case errors.Is(err, repo.ErrContention):
-		code, text = connect.CodeAborted, "others kept moving the ref first, so try again"
+		code, text = connect.CodeAborted, "others kept landing on this branch first, so try again"
 	case errors.Is(err, repo.ErrUnknownFormat):
 		code, text = connect.CodeUnimplemented, "this server is too old for this repository"
 	case errors.Is(err, repo.ErrBehind):

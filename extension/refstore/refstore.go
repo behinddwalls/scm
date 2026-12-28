@@ -21,7 +21,7 @@ import (
 var (
 	// ErrNotFound means that there is no ref with that name.
 	ErrNotFound = errors.New("ref not found")
-	// ErrAlreadyExists means that a ref with that name exists, perhaps deleted.
+	// ErrAlreadyExists means that a ref with that name exists.
 	ErrAlreadyExists = errors.New("ref already exists")
 	// ErrVersionMismatch means that the ref is not at the expected version.
 	ErrVersionMismatch = errors.New("ref version mismatch")
@@ -59,8 +59,6 @@ type Ref struct {
 	// Version goes up each time the ref changes and is never reused.
 	Version   int64
 	Changeset object.ID
-	// Deleted refs keep their row, so that their versions are not reused.
-	Deleted bool
 	// Entry is the newest entry of the ref's log. Keeping it in the same row
 	// is what lets a ref move without a transaction. Stores treat it as opaque
 	// bytes, of which there are at most MaxEntryLen.
@@ -83,7 +81,7 @@ type Ref struct {
 // for example, the error must wrap object.ErrInvalid. The server then reports
 // damaged data instead of asking its client to try again.
 type Store interface {
-	// Get returns a ref, including a deleted one, or ErrNotFound.
+	// Get returns a ref, or ErrNotFound.
 	Get(ctx context.Context, name string) (Ref, error)
 	// Create stores a new ref exactly as given, or returns ErrAlreadyExists.
 	Create(ctx context.Context, ref Ref) error
@@ -93,9 +91,9 @@ type Store interface {
 	// new version. The store does no arithmetic of its own.
 	Update(ctx context.Context, ref Ref, oldVersion int64) error
 	// List returns up to limit refs whose names start with prefix and sort
-	// after the name after, including deleted ones. Names sort by their bytes,
-	// whatever the database's own collation is. It returns the error of
-	// ValidateList if its arguments fail that check.
+	// after the name after. Names sort by their bytes, whatever the database's
+	// own collation is. It returns the error of ValidateList if its arguments
+	// fail that check.
 	List(ctx context.Context, prefix, after string, limit int) ([]Ref, error)
 }
 

@@ -45,6 +45,13 @@ func TestMigrateConcurrently(t *testing.T) {
 
 func TestMigrateKeepsRefs(t *testing.T) {
 	db := connect(t)
+	// An old table, with a column that has since gone.
+	if _, err := db.Exec(t.Context(), `
+		CREATE TABLE refs (repo TEXT COLLATE "C" NOT NULL, name TEXT COLLATE "C" NOT NULL, version BIGINT NOT NULL, changeset TEXT NOT NULL,
+			deleted BOOLEAN NOT NULL, entry BYTEA NOT NULL, PRIMARY KEY (repo, name));
+		INSERT INTO refs VALUES ('repo', 'old', 7, '', FALSE, 'entry')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := postgres.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +62,10 @@ func TestMigrateKeepsRefs(t *testing.T) {
 	if err := postgres.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Get(t.Context(), "main"); err != nil || got.Version != 1 {
-		t.Errorf("got %+v, %v", got, err)
+	for name, version := range map[string]int64{"old": 7, "main": 1} {
+		if got, err := s.Get(t.Context(), name); err != nil || got.Version != version {
+			t.Errorf("got %+v, %v, want version %d", got, err, version)
+		}
 	}
 }
 

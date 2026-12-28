@@ -54,14 +54,12 @@ func testCreateAndGet(t *testing.T, s refstore.Store) {
 	if _, err := s.Get(t.Context(), "main"); !errors.Is(err, refstore.ErrNotFound) {
 		t.Errorf("Get of a missing ref returned %v, want ErrNotFound", err)
 	}
-	deleted := ref("gone", 1<<40)
-	deleted.Deleted = true
 	names := []refstore.Ref{
 		ref("main", 1),
 		ref("Main", 2), // names that differ only by case are different refs
 		ref("git/é#1", 3),
 		ref(strings.Repeat("n", 255), 4),
-		deleted,
+		ref("much-changed", 1<<40),
 		{Name: "bare", Version: 1},
 		{Name: "long", Version: 1, Entry: bytes.Repeat([]byte{0xff}, refstore.MaxEntryLen)},
 	}
@@ -74,11 +72,7 @@ func testCreateAndGet(t *testing.T, s refstore.Store) {
 	if err := s.Create(t.Context(), ref("main", 9)); !errors.Is(err, refstore.ErrAlreadyExists) {
 		t.Errorf("second Create returned %v, want ErrAlreadyExists", err)
 	}
-	if err := s.Create(t.Context(), ref("gone", 9)); !errors.Is(err, refstore.ErrAlreadyExists) {
-		t.Errorf("Create of a deleted ref returned %v, want ErrAlreadyExists", err)
-	}
 	expect(t, s, names[0])
-	expect(t, s, deleted)
 }
 
 func testUpdate(t *testing.T, s refstore.Store) {
@@ -90,7 +84,7 @@ func testUpdate(t *testing.T, s refstore.Store) {
 	mustUpdate(t, s, next, 1)
 	expect(t, s, next)
 
-	next = refstore.Ref{Name: "main", Version: 6, Deleted: true}
+	next = refstore.Ref{Name: "main", Version: 6} // an Update leaves nothing of the old ref
 	mustUpdate(t, s, next, 5)
 	expect(t, s, next)
 
@@ -123,9 +117,8 @@ func testList(t *testing.T, s refstore.Store) {
 	for i := range names {
 		mustCreate(t, s, ref(names[len(names)-1-i], 1))
 	}
-	deleted := ref("a/b", 2)
-	deleted.Deleted = true
-	mustUpdate(t, s, deleted, 1)
+	updated := ref("a/b", 2)
+	mustUpdate(t, s, updated, 1)
 
 	for _, tt := range []struct {
 		prefix, after string
@@ -153,8 +146,8 @@ func testList(t *testing.T, s refstore.Store) {
 		var got []string
 		for _, r := range refs {
 			got = append(got, r.Name)
-			if r.Name == "a/b" && !same(r, deleted) {
-				t.Errorf("List returned %+v, want %+v", r, deleted)
+			if r.Name == "a/b" && !same(r, updated) {
+				t.Errorf("List returned %+v, want %+v", r, updated)
 			}
 		}
 		if !reflect.DeepEqual(got, tt.want) {
@@ -290,7 +283,7 @@ func testSeparate(t *testing.T, store func(repo string) refstore.Store) {
 // the difference.
 func same(a, b refstore.Ref) bool {
 	return a.Name == b.Name && a.Version == b.Version && a.Changeset == b.Changeset &&
-		a.Deleted == b.Deleted && string(a.Entry) == string(b.Entry)
+		string(a.Entry) == string(b.Entry)
 }
 
 func mustCreate(t *testing.T, s refstore.Store, r refstore.Ref) {
