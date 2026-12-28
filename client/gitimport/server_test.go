@@ -114,7 +114,7 @@ func (s *server) files(c *scmv1.Changeset) map[string]remote.File {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	files, err := s.client.ListFiles(s.t.Context(), testRepo, tree)
+	files, err := s.client.ListFiles(s.t.Context(), testRepo, tree, nil)
 	if err != nil {
 		s.t.Fatal(err)
 	}

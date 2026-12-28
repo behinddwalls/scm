@@ -190,6 +190,10 @@ func (s *scanner) visit(dir string, e fs.DirEntry, rules *ignore.Rules, ignored 
 		s.skip(path, "it is not a file, a folder or a link")
 		return nil
 	}
+	if !tracked && !s.w.checkout.Scope.Has(path) {
+		s.skip(path, "it is outside the folders that you checked out")
+		return nil
+	}
 	s.seen[path] = true
 	if tracked && f.Stat != nil && *f.Stat == statOf(info) && modeOf(info, f.Mode) == f.Mode {
 		return nil

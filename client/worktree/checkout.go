@@ -25,6 +25,8 @@ type Source struct {
 	Repo   string `json:"repo"`
 	// Ref is the line of history that the checkout follows.
 	Ref string `json:"ref"`
+	// Scope says which part of the repository the checkout holds.
+	Scope Scope `json:"scope,omitempty"`
 }
 
 // Checkout is what a checkout knows about itself, apart from its files. It is

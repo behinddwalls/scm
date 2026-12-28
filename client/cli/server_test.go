@@ -2,10 +2,8 @@ package cli
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"testing"
 
@@ -16,20 +14,9 @@ import (
 	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/extension/blobstore"
-	"github.com/behinddwalls/scm/extension/blobstore/disk"
-	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/extension/refstore/sqlite"
 	"github.com/behinddwalls/scm/server"
+	"github.com/behinddwalls/scm/server/servertest"
 )
-
-type blobFactory func(blobstore.Config) (blobstore.Store, error)
-
-func (f blobFactory) For(c blobstore.Config) (blobstore.Store, error) { return f(c) }
-
-type refFactory func(refstore.Config) (refstore.Store, error)
-
-func (f refFactory) For(c refstore.Config) (refstore.Store, error) { return f(c) }
 
 // testServer is a real server that can lose its replies.
 type testServer struct {
@@ -44,12 +31,6 @@ type testServer struct {
 // allows everything, and "writer", which does not allow imports.
 func startServer(t *testing.T) (*testServer, string) {
 	t.Helper()
-	dir := t.TempDir()
-	db, err := sqlite.Open(t.Context(), filepath.Join(dir, "refs.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
 	tokens, err := static.New([]static.Token{
 		{SHA256: static.Hash("secret"), Name: "Ada", Email: "ada@example.com", Access: auth.Import, Repos: []string{static.AllRepos}},
 		{SHA256: static.Hash("writer"), Name: "Will", Access: auth.Write, Repos: []string{static.AllRepos}},
@@ -57,12 +38,9 @@ func startServer(t *testing.T) (*testServer, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := server.New(server.Options{
-		Blobs:  blobFactory(func(c blobstore.Config) (blobstore.Store, error) { return disk.New(filepath.Join(dir, c.Repo)) }),
-		Refs:   refFactory(func(c refstore.Config) (refstore.Store, error) { return sqlite.New(db, c.Repo), nil }),
-		Auth:   tokens,
-		Logger: slog.New(slog.DiscardHandler),
-	})
+	options := servertest.Options(t)
+	options.Auth = tokens
+	handler, err := server.New(options)
 	if err != nil {
 		t.Fatal(err)
 	}

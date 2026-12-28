@@ -101,7 +101,7 @@ func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head ob
 	base := maps.Clone(local)
 	if at.Unlanded != nil {
 		var err error
-		if base, err = filesAt(ctx, c, at.Repo, at.Unlanded.From); err != nil {
+		if base, err = filesAt(ctx, c, at.Source, at.Unlanded.From); err != nil {
 			return SyncResult{}, err
 		}
 	}
@@ -116,7 +116,7 @@ func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head ob
 			local[ch.Path] = worktree.File{Mode: ch.Mode, ID: ch.ID}
 		}
 	}
-	headFiles, err := filesAt(ctx, c, at.Repo, head)
+	headFiles, err := filesAt(ctx, c, at.Source, head)
 	if err != nil {
 		return SyncResult{}, err
 	}
@@ -146,12 +146,13 @@ func syncTo(ctx context.Context, c *remote.Client, w *worktree.Worktree, head ob
 	return p.result, w.Synced()
 }
 
-// filesAt lists the files of a changeset. The zero ID has none.
-func filesAt(ctx context.Context, c *remote.Client, repo string, id object.ID) (map[string]worktree.File, error) {
+// filesAt lists the files of a changeset that are in the checkout's scope. The
+// zero ID has none.
+func filesAt(ctx context.Context, c *remote.Client, src worktree.Source, id object.ID) (map[string]worktree.File, error) {
 	if id.IsZero() {
 		return nil, nil
 	}
-	resp, err := c.Changesets.GetChangeset(ctx, connect.NewRequest(&scmv1.GetChangesetRequest{Repo: repo, Revision: id.String()}))
+	resp, err := c.Changesets.GetChangeset(ctx, connect.NewRequest(&scmv1.GetChangesetRequest{Repo: src.Repo, Revision: id.String()}))
 	if err != nil {
 		return nil, err
 	}
@@ -159,7 +160,7 @@ func filesAt(ctx context.Context, c *remote.Client, repo string, id object.ID) (
 	if err != nil {
 		return nil, err
 	}
-	listed, err := c.ListFiles(ctx, repo, tree)
+	listed, err := c.ListFiles(ctx, src.Repo, tree, src.Scope.HasFolder)
 	if err != nil {
 		return nil, err
 	}
