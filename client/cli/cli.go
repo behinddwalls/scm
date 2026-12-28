@@ -60,6 +60,8 @@ func New(app *App) *cobra.Command {
 		newCheckoutCommand(app),
 		newCommitCommand(app),
 		newLandCommand(app),
+		newStatusCommand(app),
+		newDiffCommand(app),
 		newLogCommand(app),
 		newShowCommand(app),
 		newCatCommand(app),
