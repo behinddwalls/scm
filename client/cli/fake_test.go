@@ -226,6 +226,41 @@ func (f *fakeServer) GetChangeset(_ context.Context, r *connect.Request[scmv1.Ge
 	return connect.NewResponse(&scmv1.GetChangesetResponse{Changeset: f.changeset(id)}), nil
 }
 
+// ListHistory returns two changesets at a time, so that callers meet a second
+// page.
+func (f *fakeServer) ListHistory(_ context.Context, r *connect.Request[scmv1.ListHistoryRequest]) (*connect.Response[scmv1.ListHistoryResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := r.Msg.PageToken
+	if id == "" {
+		var err error
+		if id, err = f.resolve(r.Msg.Revision); err != nil {
+			return nil, err
+		}
+	}
+	resp := &scmv1.ListHistoryResponse{}
+	for ; id != "" && len(resp.Changesets) < min(2, int(r.Msg.PageSize)); id = f.changesets[id].parent {
+		resp.Changesets = append(resp.Changesets, f.changeset(id))
+	}
+	resp.NextPageToken = id
+	return connect.NewResponse(resp), nil
+}
+
+func (f *fakeServer) ReadFile(_ context.Context, r *connect.Request[scmv1.ReadFileRequest], s *connect.ServerStream[scmv1.ReadFileResponse]) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id, err := f.resolve(r.Msg.Revision)
+	if err != nil {
+		return err
+	}
+	file, ok := f.changesets[id].files[r.Msg.Path]
+	if !ok {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("there is no file %q", r.Msg.Path))
+	}
+	b := f.blobs[file.BlobId]
+	return s.Send(&scmv1.ReadFileResponse{Size: int64(len(b)), Data: b})
+}
+
 func (f *fakeServer) GetRef(_ context.Context, r *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

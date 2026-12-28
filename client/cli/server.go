@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/spf13/cobra"
+
 	"github.com/behinddwalls/scm/client/config"
 	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/client/worktree"
@@ -71,3 +73,49 @@ func (a *App) ignorePatterns() ([]byte, error) {
 
 // defaultRef is the line of history that commands use unless told otherwise.
 const defaultRef = "main"
+
+// source is a revision to read from.
+type source struct {
+	client   *remote.Client
+	repo     string
+	revision string
+	checkout *worktree.Checkout // nil if the repository was named by a flag
+}
+
+// addRepoFlag is for commands that work with or without a checkout.
+func addRepoFlag(cmd *cobra.Command, repo *string) {
+	cmd.Flags().StringVarP(repo, "repo", "R", "", "read this repository, so that no checkout is needed")
+}
+
+// source finds what to read. Without a repository it is the checkout's, and
+// without a revision it is the checkout's base, or else the default ref.
+func (a *App) source(repo, revision string) (source, error) {
+	if repo != "" {
+		_, client, err := a.defaultServer()
+		if err != nil {
+			return source{}, err
+		}
+		if revision == "" {
+			revision = defaultRef
+		}
+		return source{client: client, repo: repo, revision: revision}, nil
+	}
+	c, err := worktree.Find(a.Dir)
+	if errors.Is(err, worktree.ErrNotFound) {
+		return source{}, usagef("%w: go to one, or name a repository with --repo", err)
+	}
+	if err != nil {
+		return source{}, err
+	}
+	client, err := a.serverOf(c)
+	if err != nil {
+		return source{}, err
+	}
+	if revision == "" {
+		if c.Base.IsZero() {
+			return source{}, errors.New("this repository has no changesets yet")
+		}
+		revision = c.Base.String()
+	}
+	return source{client: client, repo: c.Repo, revision: revision, checkout: &c}, nil
+}
