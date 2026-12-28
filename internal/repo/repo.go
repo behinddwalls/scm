@@ -35,6 +35,14 @@ func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)
 }
 
+// invalid marks an error from checking a request as ErrInvalid. It keeps the
+// text, because that says what is invalid.
+func invalid(err error) error { return invalidError{err} }
+
+type invalidError struct{ error }
+
+func (e invalidError) Unwrap() []error { return []error{ErrInvalid, e.error} }
+
 // GitCommitLabel holds the git commit that a changeset was imported from. Only
 // importing sets it, so it also shows that a changeset came from git.
 const GitCommitLabel = "git-commit"

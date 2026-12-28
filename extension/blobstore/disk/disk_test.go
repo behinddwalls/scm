@@ -1,6 +1,7 @@
 package disk_test
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,6 +32,18 @@ func TestReopen(t *testing.T) {
 	defer r.Close()
 	if got, err := io.ReadAll(r); err != nil || string(got) != "kept" {
 		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+// TestReadingCreatesNothing checks that asking for a store that nobody has
+// written to leaves no trace.
+func TestReadingCreatesNothing(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "store")
+	if _, err := open(t, root).Stat(t.Context(), "blob/a"); !errors.Is(err, blobstore.ErrNotFound) {
+		t.Errorf("Stat returned %v, want ErrNotFound", err)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the directory exists: %v", err)
 	}
 }
 

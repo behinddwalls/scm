@@ -120,7 +120,7 @@ func (r *Repo) Tree(ctx context.Context, id object.ID) (object.Tree, error) {
 func (r *Repo) Lookup(ctx context.Context, c object.Changeset, path string) (object.Entry, error) {
 	if path != "" {
 		if err := object.ValidatePath(path); err != nil {
-			return object.Entry{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+			return object.Entry{}, invalid(err)
 		}
 	}
 	entry, found, err := r.reader().lookup(ctx, c.Tree, path)

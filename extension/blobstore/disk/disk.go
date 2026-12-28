@@ -22,25 +22,56 @@ const tmpDir = ".tmp"
 
 type store struct {
 	root string
+
+	mu       sync.Mutex
+	prepared bool // whether root exists and survives a crash
+
 	// durable holds the directories known to survive a crash, so that each is
 	// synced with its parents only once.
 	durable sync.Map
 }
 
-// New returns a Store that keeps its files under root, which is created if
-// needed.
+// New returns a Store that keeps its files under root, which the first Put
+// creates if needed.
 func New(root string) (blobstore.Store, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("disk blob store: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Join(root, tmpDir), 0o755); err != nil {
-		return nil, fmt.Errorf("disk blob store: %w", err)
-	}
-	if err := syncDir(filepath.Dir(root)); err != nil {
-		return nil, fmt.Errorf("disk blob store: %w", err)
-	}
 	return &store{root: root}, nil
+}
+
+// prepare creates the root directory before the first write.
+func (s *store) prepare() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.prepared {
+		return nil
+	}
+	if err := makeDir(s.root); err != nil {
+		return err
+	}
+	if err := makeDir(filepath.Join(s.root, tmpDir)); err != nil {
+		return err
+	}
+	s.prepared = true
+	return nil
+}
+
+// makeDir makes sure that a directory exists and survives a crash, and does the
+// same for any missing parents.
+func makeDir(path string) error {
+	err := os.Mkdir(path, 0o755)
+	if parent := filepath.Dir(path); errors.Is(err, fs.ErrNotExist) && parent != path {
+		if err := makeDir(parent); err != nil {
+			return err
+		}
+		err = os.Mkdir(path, 0o755)
+	}
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
 }
 
 func (s *store) path(ctx context.Context, key string) (string, error) {
@@ -57,6 +88,9 @@ func (s *store) Put(ctx context.Context, key string, r io.Reader) error {
 	path, err := s.path(ctx, key)
 	if err != nil {
 		return err
+	}
+	if err := s.prepare(); err != nil {
+		return fmt.Errorf("put %s: %w", key, err)
 	}
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		// The writer may have stopped before syncing the directory, so sync it
