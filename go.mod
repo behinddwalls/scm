@@ -2,7 +2,11 @@ module github.com/behinddwalls/scm
 
 go 1.26.0
 
-require modernc.org/sqlite v1.64.0
+require (
+	connectrpc.com/connect v1.21.1
+	google.golang.org/protobuf v1.36.12
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect

@@ -1,0 +1,445 @@
+// The API of an scm server.
+//
+// Every call needs the header "Authorization: Bearer <token>".
+//
+// Terms used throughout:
+//
+//   - repo is a repository's name: lower-case letters, digits, "-", "_" and
+//     ".", starting with a letter or digit, at most 100 bytes. A repository
+//     exists once it has a ref. Until then, blobs and changesets can already be
+//     uploaded to it.
+//   - An ID is text such as "sha256-9f86d0...". Go programs compute the ID of
+//     a blob with the object package.
+//   - A revision is either a changeset ID or the name of a ref.
+//   - A path is relative to the repository's root, with "/" between names. The
+//     root itself is the empty path.
+//
+// Errors use these codes. INVALID_ARGUMENT: the request is malformed, and
+// repeating it won't help. NOT_FOUND: something the request names does not
+// exist. UNAUTHENTICATED: the token is missing or unknown. PERMISSION_DENIED:
+// the token may not do this. ABORTED: too many others moved the same ref at
+// once, so send the same request again. UNAVAILABLE: try again later.
+//
+// A request or response message may be at most 64 MiB.
+syntax = "proto3";
+
+package scm.v1;
+
+option go_package = "github.com/behinddwalls/scm/api/scm/v1;scmv1";
+
+// ServerService describes the server and the caller.
+service ServerService {
+  // GetInfo is what a client calls to check an address and token.
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse);
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  // version is the server's build, for people to read.
+  string version = 1;
+  // max_blob_size is the largest file the server accepts, in bytes.
+  int64 max_blob_size = 2;
+  // user_name and user_email are who the token belongs to.
+  string user_name = 3;
+  string user_email = 4;
+}
+
+// BlobService moves file contents. Blobs are always sent uncompressed.
+service BlobService {
+  // FindMissingBlobs says which blobs the server does not have. It accepts up
+  // to 1,000 IDs.
+  rpc FindMissingBlobs(FindMissingBlobsRequest) returns (FindMissingBlobsResponse);
+  // UploadBlobs stores several small blobs at once. For anything over 1 MiB,
+  // use UploadBlob.
+  rpc UploadBlobs(UploadBlobsRequest) returns (UploadBlobsResponse);
+  // UploadBlob stores one blob of any size up to the server's limit.
+  rpc UploadBlob(stream UploadBlobRequest) returns (UploadBlobResponse);
+  // DownloadBlobs streams up to 1,000 blobs, in the order asked for.
+  rpc DownloadBlobs(DownloadBlobsRequest) returns (stream DownloadBlobsResponse);
+}
+
+message FindMissingBlobsRequest {
+  string repo = 1;
+  repeated string ids = 2;
+}
+
+message FindMissingBlobsResponse {
+  repeated string missing_ids = 1;
+}
+
+message UploadBlobsRequest {
+  string repo = 1;
+  repeated bytes contents = 2;
+}
+
+message UploadBlobsResponse {
+  // ids are in the order of the request's contents.
+  repeated string ids = 1;
+}
+
+message UploadBlobRequest {
+  // repo, id and size are set on the first message only. The server rejects
+  // the blob if its content turns out to have another ID or size.
+  string repo = 1;
+  string id = 2;
+  int64 size = 3;
+  // data is the next piece of the content, at most 1 MiB. It may be empty.
+  bytes data = 4;
+}
+
+message UploadBlobResponse {}
+
+message DownloadBlobsRequest {
+  string repo = 1;
+  repeated string ids = 2;
+}
+
+// DownloadBlobsResponse is one piece of one blob. An empty blob still gets one
+// message.
+message DownloadBlobsResponse {
+  // index is the blob's position in the request.
+  int32 index = 1;
+  // size is the whole blob's size in bytes. It is set on the first piece only.
+  int64 size = 2;
+  bytes data = 3;
+  // last marks the final piece of this blob.
+  bool last = 4;
+}
+
+// Mode says what a path is.
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_FILE = 1;
+  MODE_EXECUTABLE = 2;
+  // MODE_SYMLINK is a link. The blob holds its target.
+  MODE_SYMLINK = 3;
+  // MODE_DIRECTORY appears when reading. It is not valid in a Change.
+  MODE_DIRECTORY = 4;
+}
+
+// Signature says who did something, and when.
+message Signature {
+  // name and email may be empty, because git allows it.
+  string name = 1;
+  string email = 2;
+  // unix_seconds is the time in seconds since 1970.
+  int64 unix_seconds = 3;
+  // offset_minutes is the time zone, as minutes east of UTC.
+  int32 offset_minutes = 4;
+}
+
+// Change is one path that differs from a changeset's first parent.
+message Change {
+  string path = 1;
+  // deleted means the path is removed. mode and blob_id are then unset.
+  bool deleted = 2;
+  Mode mode = 3;
+  string blob_id = 4;
+}
+
+message Changeset {
+  string id = 1;
+  // parent_ids is empty for a repository's first changeset. The first parent
+  // is the trunk line, and changes are relative to it.
+  repeated string parent_ids = 2;
+  // tree_id is the root directory after this changeset.
+  string tree_id = 3;
+  // changes is sorted by path. It is left out of history.
+  repeated Change changes = 4;
+  // author wrote the change, and committer recorded it here.
+  Signature author = 5;
+  Signature committer = 6;
+  string message = 7;
+  // labels holds extra facts. "git-commit" is the commit it was imported from.
+  map<string, string> labels = 8;
+}
+
+// ChangesetService creates and reads changesets.
+service ChangesetService {
+  // CreateChangeset records a change on top of a base. Nothing points at the
+  // new changeset until it lands on a ref. All blobs must have been uploaded.
+  //
+  // Changes may be in any order. Making a path a file removes any directory
+  // there, but a changeset can't hold both "a" and "a/b".
+  rpc CreateChangeset(CreateChangesetRequest) returns (CreateChangesetResponse);
+  rpc GetChangeset(GetChangesetRequest) returns (GetChangesetResponse);
+  // ListHistory lists a revision and its ancestors, newest first, following
+  // first parents.
+  rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse);
+}
+
+message CreateChangesetRequest {
+  string repo = 1;
+  // base_id is the changeset that the change was made on. It is empty for a
+  // repository's first changeset.
+  string base_id = 2;
+  repeated Change changes = 3;
+  string message = 4;
+  // author defaults to the caller, now. Naming anyone else needs the import
+  // permission.
+  Signature author = 5;
+  // labels may not include "git-commit", which only importing can set.
+  map<string, string> labels = 6;
+}
+
+message CreateChangesetResponse {
+  Changeset changeset = 1;
+}
+
+message GetChangesetRequest {
+  string repo = 1;
+  string revision = 2;
+}
+
+message GetChangesetResponse {
+  Changeset changeset = 1;
+}
+
+message ListHistoryRequest {
+  string repo = 1;
+  string revision = 2;
+  // page_size is at most 1,000. Zero means 100.
+  int32 page_size = 3;
+  // page_token is next_page_token from the previous response, or empty. The
+  // pages stay consistent if the ref moves in between.
+  string page_token = 4;
+}
+
+message ListHistoryResponse {
+  // changesets have no changes set.
+  repeated Changeset changesets = 1;
+  // next_page_token is empty on the last page.
+  string next_page_token = 2;
+}
+
+// FileService reads directories and files.
+service FileService {
+  // GetTrees reads up to 1,000 directories by ID. A checkout starts at a
+  // changeset's tree_id and asks for the directories it does not have yet.
+  rpc GetTrees(GetTreesRequest) returns (GetTreesResponse);
+  // ListDirectory reads one directory by path.
+  rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
+  // ReadFile streams one file by path.
+  rpc ReadFile(ReadFileRequest) returns (stream ReadFileResponse);
+}
+
+message TreeEntry {
+  string name = 1;
+  Mode mode = 2;
+  // id names a blob, or another tree if mode is MODE_DIRECTORY.
+  string id = 3;
+}
+
+message Tree {
+  string id = 1;
+  // entries are sorted by the bytes of their names.
+  repeated TreeEntry entries = 2;
+}
+
+message GetTreesRequest {
+  string repo = 1;
+  repeated string ids = 2;
+}
+
+message GetTreesResponse {
+  // trees are in the order asked for. If the response would be too large, it
+  // stops early, and the caller asks again for the rest. There is always at
+  // least one.
+  repeated Tree trees = 1;
+}
+
+message ListDirectoryRequest {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
+}
+
+message ListDirectoryResponse {
+  // changeset_id is what the revision stood for.
+  string changeset_id = 1;
+  Tree tree = 2;
+}
+
+message ReadFileRequest {
+  string repo = 1;
+  string revision = 2;
+  string path = 3;
+}
+
+message ReadFileResponse {
+  // changeset_id, mode, blob_id and size are set on the first message only.
+  string changeset_id = 1;
+  Mode mode = 2;
+  string blob_id = 3;
+  int64 size = 4;
+  bytes data = 5;
+}
+
+// Ref is a name that points at a changeset, such as "main".
+message Ref {
+  string name = 1;
+  string changeset_id = 2;
+  // version goes up each time the ref moves.
+  int64 version = 3;
+}
+
+// RefService reads and moves refs.
+service RefService {
+  rpc GetRef(GetRefRequest) returns (GetRefResponse);
+  rpc ListRefs(ListRefsRequest) returns (ListRefsResponse);
+  // CreateRef creates a ref, or fails with ALREADY_EXISTS. Creating "main" is
+  // what starts a repository. Names starting with "git/" are for importing.
+  rpc CreateRef(CreateRefRequest) returns (CreateRefResponse);
+  // Land moves a ref to include a changeset. If the ref has moved on since the
+  // changeset's base, the server rebases it first.
+  rpc Land(LandRequest) returns (LandResponse);
+}
+
+message GetRefRequest {
+  string repo = 1;
+  string name = 2;
+}
+
+message GetRefResponse {
+  Ref ref = 1;
+}
+
+message ListRefsRequest {
+  string repo = 1;
+  // prefix limits the list to names that start with it.
+  string prefix = 2;
+  // page_size is at most 1,000. Zero means 100.
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListRefsResponse {
+  repeated Ref refs = 1;
+  string next_page_token = 2;
+}
+
+message CreateRefRequest {
+  string repo = 1;
+  string name = 2;
+  string changeset_id = 3;
+}
+
+message CreateRefResponse {
+  Ref ref = 1;
+}
+
+message LandRequest {
+  string repo = 1;
+  string ref = 2;
+  string changeset_id = 3;
+  // request_id makes it safe to send the request again after an error or a lost
+  // reply: a change lands once, and every repeat gets the first result. The
+  // client picks a new one, such as a UUID, for each change it wants to land.
+  // It is 1 to 64 lower-case letters, digits and "-".
+  string request_id = 4;
+  // expected_head_id, if set, lands only if the ref still points at this
+  // changeset. It is for callers that tested against exactly that state.
+  string expected_head_id = 5;
+}
+
+message LandResponse {
+  oneof result {
+    Landed landed = 1;
+    // conflict and head_moved mean that nothing changed. The same request_id
+    // can be used again.
+    LandConflict conflict = 2;
+    HeadMoved head_moved = 3;
+  }
+}
+
+message Landed {
+  // changeset_id is what landed. It differs from the requested one if the
+  // server rebased it.
+  string changeset_id = 1;
+  // ref is the ref just after this change landed.
+  Ref ref = 2;
+}
+
+message LandConflict {
+  // paths changed both in the changeset and on the ref since the base.
+  repeated string paths = 1;
+  // head_id is the changeset that the conflict is with.
+  string head_id = 2;
+}
+
+message HeadMoved {
+  string head_id = 1;
+}
+
+// ImportService copies a git repository's history in. Every call needs the
+// import permission, because it sets names and dates freely.
+service ImportService {
+  // FindImportedCommits says which git commits were imported before, and as
+  // what. It accepts up to 1,000 commit IDs.
+  rpc FindImportedCommits(FindImportedCommitsRequest) returns (FindImportedCommitsResponse);
+  // ImportCommits creates one changeset per git commit and records which is
+  // which. Importing a commit again returns the first result. If the call
+  // fails, some of the commits may have been imported.
+  rpc ImportCommits(ImportCommitsRequest) returns (ImportCommitsResponse);
+  // FinishImport points refs at the imported history. Repeating it is harmless.
+  rpc FinishImport(FinishImportRequest) returns (FinishImportResponse);
+}
+
+message ImportedCommit {
+  string git_commit = 1;
+  string changeset_id = 2;
+}
+
+message FindImportedCommitsRequest {
+  string repo = 1;
+  // git_commits are full commit IDs in lower-case hex.
+  repeated string git_commits = 2;
+}
+
+message FindImportedCommitsResponse {
+  // commits holds only those found, in the order asked for.
+  repeated ImportedCommit commits = 1;
+}
+
+message GitCommit {
+  string git_commit = 1;
+  // parent_git_commits must each be earlier in the same request, or already
+  // imported.
+  repeated string parent_git_commits = 2;
+  // changes are relative to the first parent. There may be none.
+  repeated Change changes = 3;
+  Signature author = 4;
+  Signature committer = 5;
+  string message = 6;
+}
+
+message ImportCommitsRequest {
+  string repo = 1;
+  // commits holds up to 1,000 commits. All blobs must have been uploaded.
+  repeated GitCommit commits = 2;
+}
+
+message ImportCommitsResponse {
+  // commits are in the order of the request.
+  repeated ImportedCommit commits = 1;
+}
+
+message FinishImportRequest {
+  string repo = 1;
+  // branch is the git branch. The ref "git/<branch>" moves to head_git_commit,
+  // even if git's history was rewritten.
+  string branch = 2;
+  string head_git_commit = 3;
+  // update_main also moves "main", creating it if needed, unless a change was
+  // landed on it here.
+  bool update_main = 4;
+}
+
+message FinishImportResponse {
+  Ref git_ref = 1;
+  // main is unset if the repository has no such ref.
+  Ref main = 2;
+  // main_updated reports whether main now points at the imported head.
+  bool main_updated = 3;
+}
