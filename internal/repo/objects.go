@@ -169,14 +169,17 @@ func (s *session) flush() error {
 	return nil
 }
 
-// requested checks that a tree or changeset exists whose ID came from the
-// client. All other IDs come from something stored, so if there is no such
+// requested checks a tree or changeset whose ID came from the client. All other IDs come from something stored, so if there is no such
 // object, that is the client's mistake only here, and damage everywhere else.
 func (s *session) requested(ctx context.Context, kind object.Kind, id object.ID) error {
 	_, err := s.load(ctx, objectKey(kind, id))
 	if errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound)
 	}
+	if err != nil {
+		return err
+	}
+	_, err = s.loadObject(ctx, kind, id) // which has it in the cache by now
 	return err
 }
 

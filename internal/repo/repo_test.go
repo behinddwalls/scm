@@ -364,6 +364,8 @@ func TestDamagedData(t *testing.T) {
 		return err
 	}
 
+	creating := func(r *Repo) error { _, err := r.CreateRef(t.Context(), ada, "release", first); return err }
+
 	blobKey, dirKey, firstKey := objectKey(object.KindBlob, blob), objectKey(object.KindTree, dir), objectKey(object.KindChangeset, first)
 	for name, tt := range map[string]struct {
 		key     string
@@ -379,6 +381,7 @@ func TestDamagedData(t *testing.T) {
 		"directory is missing":             {dirKey, nil, readDir, ErrDamaged},
 		"changeset of a ref is missing":    {firstKey, nil, resolve(MainRef), ErrDamaged},
 		"changeset in a request":           {firstKey, nil, resolve(first.String()), ErrNotFound},
+		"new ref to a damaged changeset":   {firstKey, pack([]byte("other")), creating, ErrDamaged},
 		"parent is missing":                {firstKey, nil, history, ErrDamaged},
 		"ancestry is missing":              {ancestryKey(mine), nil, landing, ErrDamaged},
 		"ancestry is not JSON":             {ancestryKey(mine), pack([]byte("other")), landing, ErrDamaged},

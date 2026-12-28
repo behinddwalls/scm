@@ -20,6 +20,11 @@
 // the token may not do this. ABORTED: too many others moved the same ref at
 // once, so send the same request again. UNAVAILABLE: try again later.
 //
+// With three more, repeating the request doesn't help until someone looks after
+// the server. DATA_LOSS: stored data is damaged or missing. INTERNAL: the
+// database needs recovery. UNIMPLEMENTED: the server is too old for what a
+// newer one wrote to the repository.
+//
 // A request or response message may be at most 64 MiB. This also limits how
 // many files one changeset can touch, because its changes travel in a single
 // message: about 400,000 files with paths of average length.
