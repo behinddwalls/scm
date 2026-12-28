@@ -27,7 +27,7 @@ use_repo(go_deps, "com_connectrpc_connect", "com_github_aws_aws_sdk_go_v2", "com
 
 # Programs that builds and tests run. Their versions are in tools/prebuilt.bzl.
 prebuilt = use_extension("//tools:prebuilt.bzl", "prebuilt")
-use_repo(prebuilt, "actionlint_darwin_amd64", "actionlint_darwin_arm64", "actionlint_linux_amd64", "actionlint_linux_arm64", "buf_darwin_amd64", "buf_darwin_arm64", "buf_linux_amd64", "buf_linux_arm64", "git_darwin_amd64", "git_darwin_arm64", "git_linux_amd64", "git_linux_arm64", "postgres_darwin_amd64", "postgres_darwin_arm64", "postgres_linux_amd64", "postgres_linux_arm64", "seaweedfs_darwin_amd64", "seaweedfs_darwin_arm64", "seaweedfs_linux_amd64", "seaweedfs_linux_arm64", "zizmor_darwin_amd64", "zizmor_darwin_arm64", "zizmor_linux_amd64", "zizmor_linux_arm64")
+use_repo(prebuilt, "actionlint_darwin_amd64", "actionlint_darwin_arm64", "actionlint_linux_amd64", "actionlint_linux_arm64", "buf_darwin_amd64", "buf_darwin_arm64", "buf_linux_amd64", "buf_linux_arm64", "compose_darwin_amd64", "compose_darwin_arm64", "compose_linux_amd64", "compose_linux_arm64", "git_darwin_amd64", "git_darwin_arm64", "git_linux_amd64", "git_linux_arm64", "postgres_darwin_amd64", "postgres_darwin_arm64", "postgres_linux_amd64", "postgres_linux_arm64", "seaweedfs_darwin_amd64", "seaweedfs_darwin_arm64", "seaweedfs_linux_amd64", "seaweedfs_linux_arm64", "zizmor_darwin_amd64", "zizmor_darwin_arm64", "zizmor_linux_amd64", "zizmor_linux_arm64")
 
 # What the server's image is built on.
 images = use_extension("@rules_img//img:extensions.bzl", "images")

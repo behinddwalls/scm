@@ -29,7 +29,7 @@ def never_depends_on(name, target, packages):
     diff_test(
         name = name,
         size = "small",
-        failure_message = "{} may not depend on the packages above. AGENTS.md says why.".format(target),
+        failure_message = "{} may not depend on the packages above. The rule is in AGENTS.md.".format(target),
         file1 = name + "_allowed",
         file2 = name + "_found",
     )

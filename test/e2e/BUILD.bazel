@@ -7,8 +7,9 @@ go_test(
         "//:compose.yaml",
         "//cmd/scm",
         "//cmd/scm-server:load",
+        "//tools:compose",
     ],
-    # The docker command needs these to find its plugins and the daemon.
+    # The docker command needs these to find the daemon.
     env_inherit = [
         "DOCKER_CONFIG",
         "DOCKER_CONTEXT",
@@ -22,7 +23,8 @@ go_test(
         "manual",
     ],
     x_defs = {
-        "composePath": "$(rlocationpath //:compose.yaml)",
+        "composeFile": "$(rlocationpath //:compose.yaml)",
+        "composePath": "$(rlocationpath //tools:compose)",
         "loadPath": "$(rlocationpath //cmd/scm-server:load)",
         "scmPath": "$(rlocationpath //cmd/scm)",
     },
