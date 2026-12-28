@@ -19,6 +19,7 @@ import (
 
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/server"
 )
 
@@ -39,7 +40,10 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	if len(args) > 0 {
 		command = args[0]
 	}
-	if len(args) > 1 {
+	if command == "recover" && len(args) != 3 {
+		return errors.New("recover takes a repository and a ref, such as scmd recover project main")
+	}
+	if command != "recover" && len(args) > 1 {
 		return fmt.Errorf("%s takes no arguments, and settings come from the environment (see scmd help)", command)
 	}
 	switch command {
@@ -61,6 +65,8 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 		return migrate(ctx, c)
 	case "healthcheck":
 		return healthcheck(ctx, c)
+	case "recover":
+		return recoverRef(ctx, c, args[1], args[2])
 	}
 	return fmt.Errorf("unknown command %q (see scmd help)", command)
 }
@@ -137,6 +143,40 @@ func newAuth(c config) (auth.Provider, error) {
 		tokens = append(tokens, more...)
 	}
 	return static.New(tokens)
+}
+
+// recoverRef moves a ref to the end of its log, after its database was restored
+// from a backup.
+func recoverRef(ctx context.Context, c config, repoName, ref string) error {
+	blobs, err := newBlobs(ctx, c)
+	if err != nil {
+		return err
+	}
+	refs, closeRefs, err := newRefs(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer closeRefs()
+	service, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs})
+	if err != nil {
+		return err
+	}
+	r, err := service.Repo(repoName)
+	if err != nil {
+		return err
+	}
+	from, to, err := r.Recover(ctx, ref)
+	switch {
+	case err != nil:
+		return err
+	case to == 0:
+		return fmt.Errorf("repository %s has no ref %s, and no log of one", repoName, ref)
+	case from == to:
+		fmt.Printf("%s was already at the end of its log, version %d\n", ref, to)
+	default:
+		fmt.Printf("%s moved from version %d to %d\n", ref, from, to)
+	}
+	return nil
 }
 
 // healthcheck lets a container that has no shell or curl check itself.

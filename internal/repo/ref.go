@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
 )
@@ -183,25 +184,55 @@ func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choo
 	return result, err
 }
 
-// settled reads a ref for changing it, and makes sure that its newest log entry
-// is in the blob store. The ref must not move before that, because the row then
-// loses its copy. If there is no such ref, or a deleted one, the result has no
-// Changeset but does have the version to move on from.
+// settled reads a ref for changing it, and makes sure that the ref and its log
+// agree. If there is no such ref, or a deleted one, the result has no Changeset
+// but does have the version to move on from.
+//
+// The newest log entry must be in the blob store before the ref moves, because
+// the row then loses its copy. And the log must not go on after that entry. If
+// it does, the database has lost moves, most likely because it was restored
+// from a backup, and moving the ref would lose them for good.
 func (r *Repo) settled(ctx context.Context, name string) (refstore.Ref, error) {
-	ref, err := r.refs.Get(ctx, name)
-	if errors.Is(err, refstore.ErrNotFound) {
-		return refstore.Ref{Name: name}, nil
-	}
+	ref, err := r.row(ctx, name)
 	if err != nil {
 		return refstore.Ref{}, err
 	}
-	if err := r.settle(ctx, ref); err != nil {
-		return refstore.Ref{}, err
+	for {
+		if ref.Version > 0 {
+			if err := r.settle(ctx, ref); err != nil {
+				return refstore.Ref{}, err
+			}
+		}
+		_, err := r.blobs.Stat(ctx, logKey(name, ref.Version+1))
+		if errors.Is(err, blobstore.ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return refstore.Ref{}, err
+		}
+		// Usually, someone else has just moved the ref.
+		now, err := r.row(ctx, name)
+		if err != nil {
+			return refstore.Ref{}, err
+		}
+		if now.Version <= ref.Version {
+			return refstore.Ref{}, fmt.Errorf("ref %s is at version %d, but its log goes on: %w", name, now.Version, ErrBehind)
+		}
+		ref = now
 	}
 	if ref.Deleted {
 		ref.Changeset = object.ID{}
 	}
 	return ref, nil
+}
+
+// row reads a ref's row. If there is none, the result has only the name.
+func (r *Repo) row(ctx context.Context, name string) (refstore.Ref, error) {
+	ref, err := r.refs.Get(ctx, name)
+	if errors.Is(err, refstore.ErrNotFound) {
+		return refstore.Ref{Name: name}, nil
+	}
+	return ref, err
 }
 
 // settle copies a ref's newest log entry to the blob store. Doing it twice is
@@ -260,9 +291,10 @@ func (r *Repo) next(current refstore.Ref, name string, entry logEntry) (refstore
 // done is false if the row had changed.
 //
 // An error can mean that the ref has moved but its log entry is not stored yet.
-// Until it is, only the database knows of the move, so nobody may hear that it
-// succeeded. Whoever repeats the request, or moves the ref next, stores the
-// entry first. See settled.
+// Until it is, only the database knows of the move, so the request has not
+// succeeded. Someone who reads the ref may see the move already. Whoever
+// repeats the request, or moves the ref next, stores the entry first. See
+// settled.
 func (r *Repo) swap(ctx context.Context, current, next refstore.Ref) (done bool, err error) {
 	if current.Version == 0 {
 		err = r.refs.Create(ctx, next)
