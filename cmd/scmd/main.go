@@ -12,8 +12,10 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
@@ -105,6 +107,9 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 func newAuth(c config) (auth.Provider, error) {
 	if c.adminToken == "" {
 		return nil, errors.New("SCM_ADMIN_TOKEN is empty; set it to a long random value, which clients log in with")
+	}
+	if strings.ContainsFunc(c.adminToken, unicode.IsSpace) {
+		return nil, errors.New("SCM_ADMIN_TOKEN contains white space, perhaps a line break at its end, so clients could not log in with it")
 	}
 	tokens := []static.Token{{
 		SHA256: static.Hash(c.adminToken),

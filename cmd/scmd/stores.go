@@ -50,8 +50,13 @@ func (f *blobFactory) For(c blobstore.Config) (blobstore.Store, error) {
 
 func newBlobs(ctx context.Context, c config) (blobstore.Factory, error) {
 	if c.blobStore == "disk" {
+		dir := filepath.Join(c.dataDir, "blobs")
+		// Finding out now that this is not allowed beats failing on a request.
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
 		return &blobFactory{open: func(repo string) (blobstore.Store, error) {
-			return disk.New(filepath.Join(c.dataDir, "blobs", repo))
+			return disk.New(filepath.Join(dir, repo))
 		}}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, startTime)

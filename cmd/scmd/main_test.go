@@ -162,15 +162,16 @@ func TestRefusesToStart(t *testing.T) {
 		env  env
 		want string
 	}{
-		"no admin token":     {env: env{}, want: "SCM_ADMIN_TOKEN"},
-		"unknown ref store":  {env: env{"SCM_REFSTORE": "mysql"}, want: "SCM_REFSTORE"},
-		"unknown blob store": {env: env{"SCM_BLOBSTORE": "gcs"}, want: "SCM_BLOBSTORE"},
-		"no database":        {env: env{"SCM_REFSTORE": "postgres"}, want: "SCM_POSTGRES_URL"},
-		"no bucket":          {env: env{"SCM_BLOBSTORE": "s3"}, want: "SCM_S3_BUCKET"},
-		"bad path style":     {env: env{"SCM_S3_PATH_STYLE": "maybe"}, want: "SCM_S3_PATH_STYLE"},
-		"no tokens file":     {env: env{"SCM_ADMIN_TOKEN": "x", "SCM_TOKENS_FILE": "/nowhere"}, want: "/nowhere"},
-		"unknown command":    {args: []string{"start"}, want: "unknown command"},
-		"extra argument":     {args: []string{"serve", "now"}, want: "no arguments"},
+		"no admin token":      {env: env{}, want: "SCM_ADMIN_TOKEN"},
+		"line break in token": {env: env{"SCM_ADMIN_TOKEN": "x\n"}, want: "white space"},
+		"unknown ref store":   {env: env{"SCM_REFSTORE": "mysql"}, want: "SCM_REFSTORE"},
+		"unknown blob store":  {env: env{"SCM_BLOBSTORE": "gcs"}, want: "SCM_BLOBSTORE"},
+		"no database":         {env: env{"SCM_REFSTORE": "postgres"}, want: "SCM_POSTGRES_URL"},
+		"no bucket":           {env: env{"SCM_BLOBSTORE": "s3"}, want: "SCM_S3_BUCKET"},
+		"bad path style":      {env: env{"SCM_S3_PATH_STYLE": "maybe"}, want: "SCM_S3_PATH_STYLE"},
+		"no tokens file":      {env: env{"SCM_ADMIN_TOKEN": "x", "SCM_TOKENS_FILE": "/nowhere"}, want: "/nowhere"},
+		"unknown command":     {args: []string{"start"}, want: "unknown command"},
+		"extra argument":      {args: []string{"serve", "now"}, want: "no arguments"},
 	} {
 		err := run(t.Context(), tt.args, tt.env.get)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
