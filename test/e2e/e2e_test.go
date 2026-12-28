@@ -36,6 +36,17 @@ func TestSingleContainer(t *testing.T) {
 	command(t, "docker", "run", "-d", "--name", name, "-p", "127.0.0.1:"+port+":8080",
 		"-v", name+":/data", "-e", "SCM_ADMIN_TOKEN="+token, "scmd")
 	use(t, port, func() { command(t, "docker", "restart", name) })
+
+	// Docker kills a server that takes too long to stop, and then the code is
+	// 137.
+	command(t, "docker", "stop", name)
+	code, err := exec.Command("docker", "inspect", "-f", "{{.State.ExitCode}}", name).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(code)); got != "0" {
+		t.Errorf("the server stopped with exit code %s, want 0", got)
+	}
 }
 
 // TestCompose runs the server with Postgres and an S3-compatible store.
