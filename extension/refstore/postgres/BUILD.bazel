@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "postgres",
+    srcs = ["postgres.go"],
+    importpath = "github.com/behinddwalls/scm/extension/refstore/postgres",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//extension/refstore",
+        "@com_github_jackc_pgx_v5//:pgx",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)
+
+go_test(
+    name = "postgres_test",
+    srcs = ["postgres_test.go"],
+    deps = [
+        ":postgres",
+        "//extension/refstore",
+        "//extension/refstore/refstoretest",
+        "//internal/testtools",
+        "@com_github_jackc_pgx_v5//pgxpool",
+    ],
+)

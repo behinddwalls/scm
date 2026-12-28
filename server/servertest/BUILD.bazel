@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "servertest",
+    srcs = ["servertest.go"],
+    importpath = "github.com/behinddwalls/scm/server/servertest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//extension/auth",
+        "//extension/auth/static",
+        "//extension/blobstore",
+        "//extension/blobstore/disk",
+        "//extension/refstore",
+        "//extension/refstore/sqlite",
+        "//server",
+    ],
+)

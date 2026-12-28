@@ -1,0 +1,57 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+# Gazelle would add the generated files below to this library.
+# gazelle:ignore
+
+go_library(
+    name = "api",
+    srcs = ["generate.go"],
+    importpath = "github.com/behinddwalls/scm/api",
+    visibility = ["//visibility:public"],
+)
+
+# Updates the Go code under scm/v1 after a change to scm.proto:
+#
+#   bazel run //api:generate
+#
+# The test that comes with this rule fails while the two don't match.
+write_source_files(
+    name = "generate",
+    # The files belong to other packages, where this rule can't look for them.
+    check_that_out_file_exists = False,
+    files = {
+        "//api/scm/v1:scm.pb.go": ":generated/scm/v1/scm.pb.go",
+        "//api/scm/v1/scmv1connect:scm.connect.go": ":generated/scm/v1/scmv1connect/scm.connect.go",
+    },
+)
+
+genrule(
+    name = "lint_and_generate",
+    srcs = [
+        "buf.gen.yaml",
+        "buf.yaml",
+        "//api/scm/v1:scm.proto",
+    ],
+    outs = [
+        "generated/scm/v1/scm.pb.go",
+        "generated/scm/v1/scmv1connect/scm.connect.go",
+    ],
+    cmd = """
+        buf=$$PWD/$(execpath //tools:buf)
+        out=$$PWD/$(RULEDIR)/generated
+        # buf.gen.yaml names the plugins, and buf looks for them on the path.
+        go_plugin=$(execpath @org_golang_google_protobuf//cmd/protoc-gen-go)
+        connect_plugin=$(execpath @com_connectrpc_connect//cmd/protoc-gen-connect-go)
+        export PATH=$$PWD/$$(dirname $$go_plugin):$$PWD/$$(dirname $$connect_plugin):$$PATH
+        export HOME=$$(mktemp -d)
+        cd $$(dirname $(execpath buf.yaml))
+        $$buf lint
+        $$buf generate --output $$out
+    """,
+    tools = [
+        "//tools:buf",
+        "@com_connectrpc_connect//cmd/protoc-gen-connect-go",
+        "@org_golang_google_protobuf//cmd/protoc-gen-go",
+    ],
+)

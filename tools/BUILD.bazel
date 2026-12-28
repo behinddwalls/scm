@@ -1,0 +1,65 @@
+load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("@rules_go//go:def.bzl", "TOOLS_NOGO", "nogo")
+load(":prebuilt.bzl", "PLATFORMS", "for_this_platform")
+
+# Checks every Go package as it is built, as "go vet" would.
+nogo(
+    name = "nogo",
+    visibility = ["//visibility:public"],
+    deps = TOOLS_NOGO,
+)
+
+[
+    config_setting(
+        name = platform,
+        constraint_values = [
+            "@platforms//os:" + platform.split("_")[0].replace("darwin", "macos"),
+            "@platforms//cpu:" + platform.split("_")[1].replace("amd64", "x86_64"),
+        ],
+    )
+    for platform in PLATFORMS
+]
+
+# To run it: bazel run //tools:buf -- <arguments>
+native_binary(
+    name = "buf",
+    src = ":buf_file",
+    out = "buf_/buf",
+    visibility = ["//:__subpackages__"],
+)
+
+for_this_platform(
+    name = "buf_file",
+    repo = "buf",
+    target = "file",
+)
+
+for_this_platform(
+    name = "git",
+    repo = "git",
+    target = ":bin/git",
+)
+
+for_this_platform(
+    name = "git_files",
+    repo = "git",
+    target = ":files",
+)
+
+for_this_platform(
+    name = "postgres",
+    repo = "postgres",
+    target = ":bin/postgres",
+)
+
+for_this_platform(
+    name = "postgres_files",
+    repo = "postgres",
+    target = ":files",
+)
+
+for_this_platform(
+    name = "weed",
+    repo = "seaweedfs",
+    target = ":weed",
+)

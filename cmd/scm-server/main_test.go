@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,7 +20,10 @@ import (
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/internal/testtools"
 )
+
+func TestMain(m *testing.M) { testtools.Main(m) }
 
 // env is a set of environment variables.
 type env map[string]string
@@ -43,27 +45,13 @@ func TestServeOnOneMachine(t *testing.T) {
 	testServe(t, env{"SCM_DATA_DIR": filepath.Join(t.TempDir(), "data")})
 }
 
-// TestServeWithServices needs the services in compose.yaml. If their addresses
-// are not set, it fails in CI and is skipped elsewhere.
 func TestServeWithServices(t *testing.T) {
-	postgresURL, s3URL := os.Getenv("SCM_TEST_POSTGRES_URL"), os.Getenv("SCM_TEST_S3_URL")
-	if postgresURL == "" || s3URL == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatal("SCM_TEST_POSTGRES_URL or SCM_TEST_S3_URL is not set")
-		}
-		t.Skip("SCM_TEST_POSTGRES_URL or SCM_TEST_S3_URL is not set")
-	}
-	u, err := url.Parse(s3URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, _ := u.User.Password()
-	t.Setenv("AWS_ACCESS_KEY_ID", u.User.Username())
-	t.Setenv("AWS_SECRET_ACCESS_KEY", secret)
-	u.User = nil
+	s3 := testtools.StartS3(t)
+	t.Setenv("AWS_ACCESS_KEY_ID", s3.AccessKey)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", s3.SecretKey)
 	testServe(t, env{
-		"SCM_REFSTORE": "postgres", "SCM_POSTGRES_URL": postgresURL,
-		"SCM_BLOBSTORE": "s3", "SCM_S3_ENDPOINT": u.String(), "SCM_S3_BUCKET": "scm", "SCM_S3_PATH_STYLE": "true",
+		"SCM_REFSTORE": "postgres", "SCM_POSTGRES_URL": testtools.StartPostgres(t),
+		"SCM_BLOBSTORE": "s3", "SCM_S3_ENDPOINT": s3.Endpoint, "SCM_S3_BUCKET": s3.Bucket, "SCM_S3_PATH_STYLE": "true",
 	})
 }
 

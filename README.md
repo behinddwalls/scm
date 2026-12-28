@@ -58,7 +58,7 @@ To update a server that uses Postgres, stop every server, run
 the `down` and `up` commands above do that. SQLite needs no such step.
 
 `docker run --rm scm-server help` lists all settings. To run without Docker, use
-`go run ./cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
+`bazel run //cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
 
 The server speaks plain HTTP, so put a proxy with TLS in front of it before you
 let it listen on a network.
@@ -109,30 +109,40 @@ Otherwise a move that it lacks may not be in the log yet, and goes unnoticed.
 
 ## Development
 
+Everything is built and tested with [Bazel](https://bazel.build), which
+downloads the Go toolchain and all else it needs, at fixed versions. Install only
+[Bazelisk](https://github.com/bazelbuild/bazelisk#installation), which picks the
+right Bazel. On a Mac, that is `brew install bazelisk`. The first build takes a
+few minutes, and later ones only redo what changed.
+
 ```sh
-go test -race ./...
+bazel build //...                    # everything, checked as "go vet" would
+bazel test //...                     # all tests, with the race detector
+bazel test //internal/repo:repo_test # the tests of one package
+bazel run //cmd/scm -- --help        # a program, with its arguments
 ```
 
-Tests that need Postgres or S3 are skipped unless their settings are present.
-To run everything, start both services with Docker and set:
+Tests that need git, Postgres or S3 start one of their own, so nothing has to be
+running first. S3 there is [SeaweedFS](https://github.com/seaweedfs/seaweedfs).
+[internal/testtools](internal/testtools) does this, and
+[tools/prebuilt.bzl](tools/prebuilt.bzl) has the versions.
 
-```sh
-docker compose up -d --wait
+`make tidy` formats the code and updates the files that are made from others:
+the `BUILD.bazel` files after you add a file or an import, `go.mod`, and the Go
+code for the API. Run it before you commit. `make help` lists the other
+shortcuts.
 
-export SCM_TEST_POSTGRES_URL='postgres://scm:scm@127.0.0.1:5432/scm?sslmode=disable'
-export SCM_TEST_S3_URL='http://scm:scm-secret@127.0.0.1:8333'
-go test -race ./...
+To have Postgres and SeaweedFS to work with by hand, start them with
+`docker compose up -d --wait`. If port 5432 or 8333 is taken, set
+`SCM_POSTGRES_PORT` or `SCM_S3_PORT` first.
 
-docker compose down      # add -v to delete the data too
-```
-
-S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
-8333 is taken, set `SCM_POSTGRES_PORT` or `SCM_S3_PORT` before starting.
+Editors and `go build` keep working, because `go.mod` stays the list of Go
+dependencies. `go test` skips the tests that need Postgres or S3.
 
 ## Using the client
 
 ```sh
-go install ./cmd/scm
+make install                      # puts scm in ~/.local/bin
 scm login http://localhost:8080   # asks for your access token
 scm checkout --create project     # or, if it exists: scm checkout project
 cd project

@@ -3,7 +3,6 @@ package postgres_test
 import (
 	"context"
 	"crypto/rand"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -13,12 +12,10 @@ import (
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/extension/refstore/postgres"
 	"github.com/behinddwalls/scm/extension/refstore/refstoretest"
+	"github.com/behinddwalls/scm/internal/testtools"
 )
 
-// urlVar names the database to test against. Each test works in a schema of its
-// own, which it drops at the end. If it is unset, the tests fail in CI and are
-// skipped elsewhere.
-const urlVar = "SCM_TEST_POSTGRES_URL"
+func TestMain(m *testing.M) { testtools.Main(m) }
 
 func TestContract(t *testing.T) {
 	refstoretest.Run(t, func(t *testing.T) func(repo string) refstore.Store {
@@ -69,19 +66,13 @@ func TestMigrateKeepsRefs(t *testing.T) {
 	}
 }
 
-// connect returns connections to an empty schema.
+// connect returns connections to a schema that is empty, and gone after the
+// test.
 func connect(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv(urlVar)
-	if url == "" {
-		if os.Getenv("CI") != "" {
-			t.Fatalf("%s must be set in CI", urlVar)
-		}
-		t.Skipf("%s is not set", urlVar)
-	}
-	config, err := pgxpool.ParseConfig(url)
+	config, err := pgxpool.ParseConfig(testtools.StartPostgres(t))
 	if err != nil {
-		t.Fatalf("%s: %v", urlVar, err)
+		t.Fatal(err)
 	}
 	schema := "test_" + strings.ToLower(rand.Text())
 	config.ConnConfig.RuntimeParams["search_path"] = schema

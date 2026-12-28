@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+exports_files(["scm.connect.go"])
+
+go_library(
+    name = "scmv1connect",
+    srcs = ["scm.connect.go"],
+    importpath = "github.com/behinddwalls/scm/api/scm/v1/scmv1connect",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api/scm/v1:scm",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

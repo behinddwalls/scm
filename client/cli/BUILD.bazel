@@ -1,0 +1,62 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "cli",
+    srcs = [
+        "branch.go",
+        "checkout.go",
+        "cli.go",
+        "commit.go",
+        "history.go",
+        "import.go",
+        "land.go",
+        "login.go",
+        "print.go",
+        "server.go",
+        "status.go",
+        "sync.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/client/cli",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//client/config",
+        "//client/gitimport",
+        "//client/remote",
+        "//client/workflow",
+        "//client/worktree",
+        "@com_connectrpc_connect//:connect",
+        "@com_github_spf13_cobra//:cobra",
+        "@org_golang_x_term//:term",
+    ],
+)
+
+go_test(
+    name = "cli_test",
+    srcs = [
+        "branch_test.go",
+        "cli_test.go",
+        "commands_test.go",
+        "history_test.go",
+        "import_test.go",
+        "partial_test.go",
+        "server_test.go",
+        "status_test.go",
+        "sync_test.go",
+    ],
+    embed = [":cli"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//client/config",
+        "//client/gitimport",
+        "//client/remote",
+        "//client/workflow",
+        "//extension/auth",
+        "//extension/auth/static",
+        "//internal/testtools",
+        "//server",
+        "//server/servertest",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

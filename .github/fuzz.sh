@@ -4,6 +4,10 @@
 set -euo pipefail
 
 time=${1:?usage: fuzz.sh <time per target>}
+# Bazel's go_test can't guide a fuzzer by coverage, so this runs go test, with
+# the Go that Bazel uses.
+quiet="--noshow_progress --ui_event_filters=-info --show_result=0"
+go() { bazel run $quiet @rules_go//go -- "$@"; }
 found=0
 failed=0
 for pkg in $(go list ./...); do

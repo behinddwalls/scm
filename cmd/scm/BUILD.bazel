@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+go_library(
+    name = "scm_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/behinddwalls/scm/cmd/scm",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//client/cli",
+        "//client/config",
+    ],
+)
+
+go_binary(
+    name = "scm",
+    embed = [":scm_lib"],
+    pure = "on",
+    race = "off",
+    static = "on",
+    visibility = ["//visibility:public"],
+)
