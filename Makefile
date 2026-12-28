@@ -1,8 +1,9 @@
 # Shortcuts for work that takes several commands. Everything else is one Bazel
 # command, such as "./bazel build //..." or "./bazel test //object:object_test".
 
-GO := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0 @rules_go//go --
-COMPOSE := docker compose --profile server
+RUN := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0
+GO := $(RUN) @rules_go//go --
+COMPOSE := $(RUN) //tools:compose -- --project-directory "$(CURDIR)" --profile server
 
 .PHONY: help
 help: ## List these commands

@@ -10,6 +10,7 @@ PLATFORMS = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"]
 
 _ACTIONLINT = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_"
 _BUF = "https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-"
+_COMPOSE = "https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-"
 _GIT = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-"
 # compose.yaml has the versions of these two as well. Change them together.
 _POSTGRES = "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/"
@@ -39,6 +40,12 @@ _DOWNLOADS = {
         "darwin_arm64": ("Darwin-arm64", "e911a56bc976944429e4435e754a7bcd2431354e797be622eeed891611f2664c"),
         "linux_amd64": ("Linux-x86_64", "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"),
         "linux_arm64": ("Linux-aarch64", "fdb1d5ab6aedbc5b87974e6266ac45c34335fc68675682809871185d0df8ed49"),
+    }),
+    "compose": (_COMPOSE, {
+        "darwin_amd64": ("darwin-x86_64", "59ddcb7f6a077b2b11b361fca4c62a1de20fd44054ec6c98188c9bb993db4fbb"),
+        "darwin_arm64": ("darwin-aarch64", "775ddf9cfad37b21a29dd83707481d3806c2a83ed2139bc5f19543857d341d81"),
+        "linux_amd64": ("linux-x86_64", "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359"),
+        "linux_arm64": ("linux-aarch64", "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce"),
     }),
     "git": (_GIT, {
         "darwin_amd64": ("macOS-x64.tar.gz", "4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4"),

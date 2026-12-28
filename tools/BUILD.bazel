@@ -47,6 +47,20 @@ for_this_platform(
     target = "file",
 )
 
+# To run it: ./bazel run //tools:compose -- <arguments>
+native_binary(
+    name = "compose",
+    src = ":compose_file",
+    out = "compose_/docker-compose",
+    visibility = ["//:__subpackages__"],
+)
+
+for_this_platform(
+    name = "compose_file",
+    repo = "compose",
+    target = "file",
+)
+
 for_this_platform(
     name = "git",
     repo = "git",

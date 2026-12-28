@@ -23,7 +23,7 @@ import (
 const token = "e2e-token"
 
 // Where Bazel put what is tested. BUILD.bazel sets these.
-var composePath, loadPath, scmPath string
+var composeFile, composePath, loadPath, scmPath string
 
 // find returns one of those files. This test only works with Bazel, and
 // "go test" skips it.
@@ -70,27 +70,28 @@ func TestSingleContainer(t *testing.T) {
 // TestCompose runs the server with Postgres and an S3-compatible store.
 func TestCompose(t *testing.T) {
 	loadImage(t)
-	file := find(t, composePath)
+	bin := find(t, composePath)
+	file := find(t, composeFile)
 	port := freePort(t)
 	t.Setenv("SCM_ADMIN_TOKEN", token)
 	t.Setenv("SCM_PORT", port)
 	t.Setenv("SCM_POSTGRES_PORT", freePort(t))
 	t.Setenv("SCM_S3_PORT", freePort(t))
 	compose := func(args ...string) []string {
-		return append([]string{"compose", "-f", file, "-p", "scm-e2e", "--profile", "server"}, args...)
+		return append([]string{"-f", file, "-p", "scm-e2e", "--profile", "server"}, args...)
 	}
-	remove := func() { exec.Command("docker", compose("down", "-v")...).Run() }
+	remove := func() { exec.Command(bin, compose("down", "-v")...).Run() }
 	remove()
 	t.Cleanup(func() {
 		if t.Failed() {
-			logs, _ := exec.Command("docker", compose("logs", "--no-color", "--tail", "100")...).CombinedOutput()
+			logs, _ := exec.Command(bin, compose("logs", "--no-color", "--tail", "100")...).CombinedOutput()
 			t.Logf("%s", logs)
 		}
 		remove()
 	})
 
-	command(t, "docker", compose("up", "-d", "--wait", "--wait-timeout", "120")...)
-	use(t, port, func() { command(t, "docker", compose("restart")...) })
+	command(t, bin, compose("up", "-d", "--wait", "--wait-timeout", "120")...)
+	use(t, port, func() { command(t, bin, compose("restart")...) })
 }
 
 // use does what people do with a server, which restarts part of the way.
