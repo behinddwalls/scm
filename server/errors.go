@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/internal/repo"
@@ -54,17 +55,27 @@ func toConnectError(ctx context.Context, err error) *connect.Error {
 	return connect.NewError(code, errors.New(text))
 }
 
-// interceptor turns errors into the API's codes, and logs every call.
-type interceptor struct{ logger *slog.Logger }
+// interceptor turns errors into the API's codes, and logs and measures every
+// call.
+type interceptor struct {
+	logger  *slog.Logger
+	measure *telemetry
+}
 
 func (i *interceptor) finish(ctx context.Context, procedure string, start time.Time, err error) error {
 	c := callOf(ctx)
-	attrs := []any{"procedure", procedure, "caller", c.caller.Name, "repo", c.repo, "duration", time.Since(start)}
+	took := time.Since(start)
+	attrs := []any{"procedure", procedure, "caller", c.caller.Name, "repo", c.repo, "duration", took}
+	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+		attrs = append(attrs, "trace", span.TraceID().String())
+	}
 	if err == nil {
+		i.measure.endCall(ctx, procedure, c.repo, took, nil)
 		i.logger.InfoContext(ctx, "call", append(attrs, "code", "ok")...)
 		return nil
 	}
 	told := toConnectError(ctx, err)
+	i.measure.endCall(ctx, procedure, c.repo, took, told)
 	level := slog.LevelInfo
 	if told.Code() == connect.CodeUnavailable {
 		level = slog.LevelError
@@ -76,6 +87,7 @@ func (i *interceptor) finish(ctx context.Context, procedure string, start time.T
 func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		start := time.Now()
+		ctx, _ = i.measure.startCall(ctx, req.Header(), req.Spec().Procedure)
 		resp, err := next(ctx, req)
 		if err = i.finish(ctx, req.Spec().Procedure, start, err); err != nil {
 			return nil, err
@@ -87,6 +99,7 @@ func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 func (i *interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		start := time.Now()
+		ctx, _ = i.measure.startCall(ctx, conn.RequestHeader(), conn.Spec().Procedure)
 		return i.finish(ctx, conn.Spec().Procedure, start, next(ctx, conn))
 	}
 }

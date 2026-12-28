@@ -3,12 +3,16 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -156,6 +160,47 @@ func (token tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func withToken(token string) *http.Client { return &http.Client{Transport: tokenTransport(token)} }
 
+// TestSendsTelemetry checks that spans and metrics reach the collector that
+// each is set to go to, at the latest when the server stops.
+func TestSendsTelemetry(t *testing.T) {
+	for name, tt := range map[string]struct {
+		set  env // collector stands for the collector's address
+		want []string
+	}{
+		"both":           {env{"OTEL_EXPORTER_OTLP_ENDPOINT": "collector"}, []string{"/v1/metrics", "/v1/traces"}},
+		"own endpoint":   {env{"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "collector"}, []string{"/"}},
+		"one turned off": {env{"OTEL_EXPORTER_OTLP_ENDPOINT": "collector", "OTEL_METRICS_EXPORTER": "none"}, []string{"/v1/traces"}},
+		"nothing":        {env{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			got := map[string]bool{}
+			collector := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				got[r.URL.Path] = true
+			}))
+			defer collector.Close()
+			e := env{"SCM_LISTEN": freeAddress(t), "SCM_ADMIN_TOKEN": "admin-token", "SCM_DATA_DIR": t.TempDir()}
+			for k, v := range tt.set {
+				e[k] = strings.Replace(v, "collector", collector.URL, 1)
+				t.Setenv(k, e[k]) // OpenTelemetry reads it from here
+			}
+			serving(t, e, func() {
+				info := scmv1connect.NewServerServiceClient(withToken("admin-token"), "http://"+e["SCM_LISTEN"])
+				if _, err := info.GetInfo(t.Context(), connect.NewRequest(&scmv1.GetInfoRequest{})); err != nil {
+					t.Fatal(err)
+				}
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			if paths := slices.Sorted(maps.Keys(got)); !slices.Equal(paths, tt.want) {
+				t.Errorf("the collector received %v, want %v", paths, tt.want)
+			}
+		})
+	}
+}
+
 func TestRefusesToStart(t *testing.T) {
 	for name, tt := range map[string]struct {
 		args []string
@@ -170,6 +215,8 @@ func TestRefusesToStart(t *testing.T) {
 		"no bucket":           {env: env{"SCM_BLOBSTORE": "s3"}, want: "SCM_S3_BUCKET"},
 		"bad path style":      {env: env{"SCM_S3_PATH_STYLE": "maybe"}, want: "SCM_S3_PATH_STYLE"},
 		"no tokens file":      {env: env{"SCM_ADMIN_TOKEN": "x", "SCM_TOKENS_FILE": "/nowhere"}, want: "/nowhere"},
+		"telemetry protocol":  {env: env{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://x", "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc"}, want: "http/protobuf"},
+		"telemetry exporter":  {env: env{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://x", "OTEL_METRICS_EXPORTER": "prometheus"}, want: "OTEL_METRICS_EXPORTER"},
 		"unknown command":     {args: []string{"start"}, want: "unknown command"},
 		"extra argument":      {args: []string{"serve", "now"}, want: "no arguments"},
 	} {
