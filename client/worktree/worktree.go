@@ -207,6 +207,9 @@ func (w *Worktree) Committed(id object.ID, changes []Change, requestID string) e
 	next.Unlanded.Changesets = append(next.Unlanded.Changesets, id)
 	next.Unlanded.RequestID = requestID
 	next.Base = id
+	// If saving fails, the old record still has to match the old base.
+	old := w.record
+	w.record = old.clone()
 	for _, c := range changes {
 		if c.Kind == Deleted {
 			w.record.delete(c.Path)
@@ -214,7 +217,11 @@ func (w *Worktree) Committed(id object.ID, changes []Change, requestID string) e
 			w.record.set(c.Path, file{Mode: c.Mode, ID: c.ID, Stat: c.stat})
 		}
 	}
-	return w.save(next)
+	if err := w.save(next); err != nil {
+		w.record = old
+		return err
+	}
+	return nil
 }
 
 // Landed records that every changeset committed here has landed.

@@ -471,6 +471,21 @@ func TestUnlanded(t *testing.T) {
 	}
 }
 
+func TestFailureWhileCommitting(t *testing.T) {
+	w := checkout(t, map[string]string{"a": "0"})
+	edit(t, w, "a", "1")
+	r := scan(t, w)
+	must(t, w.root.MkdirAll(recordFile(idOf("next"))+"/in the way", 0o755))
+	if err := w.Committed(idOf("next"), r.Changes, "id"); err == nil {
+		t.Fatal("Committed reports no error, though it could not save")
+	}
+	for _, w := range []*Worktree{w, reopen(t, w)} {
+		if got := summary(scan(t, w)); w.Checkout().Base != idOf("base") || got != "~a" {
+			t.Errorf("the base is %v with changes %q; want the old base with ~a", w.Checkout().Base, got)
+		}
+	}
+}
+
 // If scm dies between saving the record of files and the settings, the old
 // ones must still be there and fit together.
 func TestCrashWhileCommitting(t *testing.T) {
