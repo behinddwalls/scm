@@ -95,7 +95,7 @@ server needs no separate table of repositories.
 
 | Service    | Calls                                                                        |
 | ---------- | ---------------------------------------------------------------------------- |
-| Server     | Get its version and limits, and who the token belongs to                     |
+| Server     | Get its version and largest file size, and who the token belongs to          |
 | Blobs      | Find which are missing, upload, download                                     |
 | Changesets | Create, get, list history                                                    |
 | Files      | List a directory, read a file, get many directories by ID                    |
@@ -310,9 +310,10 @@ cmd/scm/, client/     command line client
 Each comes with a `Factory`, which returns the store for one repository.
 
 Both contracts require that a read after a successful write sees that write.
-Listing blobs is not part of the contract. Recovering a ref doesn't need it,
-because the keys of its log are numbered. Deleting unused objects will, and that
-can be a separate optional interface.
+Listing blobs is not part of the contract. Recovering a ref whose name you know
+doesn't need it, because the keys of its log are numbered. Finding refs that the
+database lost altogether would need it, and so would deleting unused objects.
+That can be a separate optional interface.
 
 ### Rules for every contract
 
