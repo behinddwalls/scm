@@ -72,8 +72,6 @@ is not such an ask.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
-Nobody changes the values in `TestFixedIDs`.
-
 `/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
 builds `ready` issues one at a time. An issue labelled `needs-design` first needs
 its open questions answered in `docs/design.md`.
