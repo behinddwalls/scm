@@ -42,7 +42,7 @@ flowchart TD
     cli["Command line client (scm)"] --> server
     jobs["CI jobs and agents"] --> server
     subgraph server["Server (scmd), one or many"]
-        land["Land: rebase, write the log entry, move the ref"]
+        land["Land: rebase, move the ref, write the log entry"]
         read["Read: files, trees, history"]
     end
     server --> blobs[("Blob store, S3 or local disk:<br>blobs, trees, changesets, ref log")]
@@ -203,20 +203,11 @@ at something missing.
 | Writing the log entry and land record | A landed change the client doesn't know about        | The retry finds the land record and returns the first result            |
 
 If the database is restored from an older backup, the ref log still has the
-moves it lacks. The server refuses to land on those refs, but reads show their
-old state, so recover them before you start the servers:
-
-1. Stop every server that uses the database.
-2. Restore the database. With Postgres, run `scmd migrate` next, because the
-   backup may come from an older version.
-3. Run `scmd recover <repo> <ref>` for every ref you know of. It moves the ref
-   to the end of its log, or changes nothing if the log does not fit.
-4. Start the servers again.
-
-The blob store must never be older than the database, so back up the database
-first. A ref made after the backup comes back only if you know its name. If a
-standby can take over from the database, replicate to it synchronously, because
-a failover can otherwise lose a move that is not in the log yet.
+moves that the database lacks. Landing on such a ref would reuse a version
+number that the log already has, so the server refuses until someone recovers
+the ref from the log. That works only while the log is complete, which is why
+the blob store must never be older than the database. The README has the
+[steps](../README.md#backups).
 
 ### Reading history
 
@@ -234,7 +225,7 @@ cache them freely, and they can be rebuilt from the changesets.
   testing after merge. A client that wants more safety can ask to land only if
   the head is exactly what it tested.
 - **Same-file edits conflict.** Landing never combines two edits of one file.
-  `scm sync` does, line by line, so the client can sync and land again.
+  `scm sync` does, line by line, so the client can sync, commit and land again.
 - **Nothing is deleted.** Unused objects stay until garbage collection is
   designed, because deleting safely during uploads needs its own care.
 - **One land at a time per branch.** A branch takes about 4.5 lands a second,
@@ -303,40 +294,16 @@ cmd/scm/, client/     command line client
 
 ### The two storage contracts
 
-```go
-package refstore
+- [`refstore.Store`](../extension/refstore/refstore.go) reads a ref by name,
+  creates one, lists them by prefix, and updates one only if its stored version
+  is the expected one. That conditional update is what decides who lands.
+- [`blobstore.Store`](../extension/blobstore/blobstore.go) stores, reads and
+  describes a blob by key. Whatever is written under one key always means the
+  same thing, so no conditional write is needed. If the reader passed to `Put`
+  fails, nothing may become visible, because the server checks a file while it
+  streams through.
 
-// Config names the repository. Everything else an implementation needs
-// is passed to its New function by the wiring.
-type Config struct{ Repo string }
-
-type Factory interface {
-    For(cfg Config) (Store, error)
-}
-
-type Store interface {
-    Get(ctx context.Context, name string) (Ref, error) // ErrNotFound
-    Create(ctx context.Context, ref Ref) error         // ErrAlreadyExists
-    // Update writes the whole ref, new version included, only if the
-    // stored version is oldVersion.
-    Update(ctx context.Context, ref Ref, oldVersion int64) error // ErrVersionMismatch
-    List(ctx context.Context, prefix, after string, limit int) ([]Ref, error)
-}
-```
-
-```go
-package blobstore // same Config and Factory shape
-
-// Whatever is written under one key always means the same thing,
-// so no conditional write is needed.
-type Store interface {
-    // If reading r fails, Put fails and nothing becomes visible. The server
-    // relies on this to check a file while it streams through.
-    Put(ctx context.Context, key string, r io.Reader) error
-    Get(ctx context.Context, key string) (io.ReadCloser, error) // ErrNotFound
-    Stat(ctx context.Context, key string) (Info, error)         // ErrNotFound
-}
-```
+Each comes with a `Factory`, which returns the store for one repository.
 
 Both contracts require that a read after a successful write sees that write.
 Listing blobs is not part of the contract. It will be a separate optional
@@ -424,9 +391,8 @@ The server ships as one container image that runs in two ways.
 - **Settings.** Environment variables, and a mounted file for access tokens.
   Secrets are never baked into the image.
 - **Database changes.** Schema migrations run as a separate `migrate` command,
-  so several servers never race to apply them. To update a server that uses
-  Postgres, stop every server, run `scmd migrate` with the new version, and
-  start them again.
+  so several servers never race to apply them. The README says
+  [how to update](../README.md#running-a-server).
 - **Scaling.** Servers keep no lasting state, so with Postgres and S3 you can
   run several behind a load balancer. SQLite supports only one.
 - **Operations.** Separate health and readiness endpoints, and a shutdown that
@@ -468,9 +434,10 @@ access, so the server never sees your GitHub credentials.
 4. The server creates one changeset per commit. It keeps the author, date,
    message and all parents, and labels the changeset with the git commit ID.
 5. The server records which changeset each git commit became.
-6. At the end, the ref `git/<branch>` moves to the last imported changeset, in
-   one step.
-7. `main` moves there too, unless it holds changes that were landed here.
+6. At the end, `main` moves to the last imported changeset, unless it holds
+   changes that were landed here.
+7. The ref `git/<branch>` moves there last. So if an import stops between the
+   two moves, repeating it finishes the job.
 
 **Running it again** picks up only new commits, because the walk stops at
 commits already recorded. An interrupted import resumes the same way. If `main`
