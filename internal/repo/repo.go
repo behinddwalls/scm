@@ -37,6 +37,10 @@ var (
 	// ErrBehind means that a ref's log has moves that the database lacks. The
 	// ref can't move until someone calls Recover.
 	ErrBehind = errors.New("the database is older than the log, and scmd recover can repair it")
+	// ErrDamaged means that stored data is not what was written, or that
+	// something stored refers to an object that is not there. Trying again does
+	// not help. Someone has to look at the storage.
+	ErrDamaged = errors.New("damaged data in storage")
 )
 
 func invalidf(format string, args ...any) error {
@@ -50,6 +54,12 @@ func invalid(err error) error { return invalidError{err} }
 type invalidError struct{ error }
 
 func (e invalidError) Unwrap() []error { return []error{ErrInvalid, e.error} }
+
+// damagedf returns an ErrDamaged. It wraps no other error, so that a bad ID in
+// storage, for example, is not taken for one in the request.
+func damagedf(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrDamaged, fmt.Sprintf(format, args...))
+}
 
 // GitCommitLabel holds the git commit that a changeset was imported from. Only
 // importing sets it, so it also shows that a changeset came from git.
@@ -149,14 +159,18 @@ func (r *Repo) signature(p Person) object.Signature {
 // Resolve returns the changeset that a revision stands for. A revision is a
 // changeset ID or the name of a ref.
 func (r *Repo) Resolve(ctx context.Context, revision string) (object.ID, object.Changeset, error) {
+	s := r.reader()
 	id, err := object.ParseID(revision)
-	if err != nil {
-		ref, err := r.Ref(ctx, revision)
-		if err != nil {
-			return object.ID{}, object.Changeset{}, err
-		}
+	if err == nil {
+		err = s.requested(ctx, object.KindChangeset, id)
+	} else {
+		var ref refstore.Ref
+		ref, err = r.Ref(ctx, revision)
 		id = ref.Changeset
 	}
-	c, err := r.reader().changeset(ctx, id)
+	if err != nil {
+		return object.ID{}, object.Changeset{}, err
+	}
+	c, err := s.changeset(ctx, id)
 	return id, c, err
 }

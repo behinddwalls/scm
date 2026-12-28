@@ -2,6 +2,7 @@ package repo
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -11,7 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 
+	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -307,25 +310,107 @@ func TestBlobs(t *testing.T) {
 	}
 }
 
-func TestDamagedObjects(t *testing.T) {
-	r := newRepo(t)
-	blob, tree := object.Sum(object.KindBlob, []byte("right")), object.Sum(object.KindTree, []byte("right"))
-	stored := pack([]byte("wrong"))
-	for _, key := range []string{objectKey(object.KindBlob, blob), objectKey(object.KindTree, tree)} {
-		if err := r.blobs.Put(t.Context(), key, bytes.NewReader(stored)); err != nil {
-			t.Fatal(err)
-		}
+// altered is a blob store that returns other content for some keys than was
+// stored. Content of nil means that there is none.
+type altered struct {
+	blobstore.Store
+	contents map[string][]byte
+}
+
+func (a altered) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	content, ok := a.contents[key]
+	switch {
+	case !ok:
+		return a.Store.Get(ctx, key)
+	case content == nil:
+		return nil, blobstore.ErrNotFound
 	}
-	_, rc, err := r.OpenBlob(t.Context(), blob)
+	return io.NopCloser(bytes.NewReader(content)), nil
+}
+
+// TestDamagedData checks that damaged data and missing data are told apart from
+// mistakes in the request.
+func TestDamagedData(t *testing.T) {
+	blobs, refs := newStores(t)
+	r := openRepo(t, blobs, refs)
+	first := startMain(t, r, "dir/a")
+	mine := commit(t, r, first, write(t, r, "dir/a", "x"))
+	_, c, err := r.Resolve(t.Context(), MainRef)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rc.Close()
-	if _, err := io.ReadAll(rc); err == nil || !strings.Contains(err.Error(), "damaged") {
-		t.Errorf("reading a damaged file gave %v", err)
+	dir, _, err := r.Directory(t.Context(), c, "dir")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := r.Tree(t.Context(), tree); err == nil || !strings.Contains(err.Error(), "damaged") {
-		t.Errorf("reading a damaged tree gave %v", err)
+	blob := object.Sum(object.KindBlob, []byte("original dir/a"))
+	large := pack(bytes.Repeat([]byte("large"), 1<<20))
+
+	readFile := func(r *Repo) error {
+		_, _, rc, err := r.OpenFile(t.Context(), c, "dir/a")
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(io.Discard, rc)
+		return errors.Join(err, rc.Close())
+	}
+	readDir := func(r *Repo) error { _, _, err := r.Directory(t.Context(), c, "dir"); return err }
+	resolve := func(revision string) func(*Repo) error {
+		return func(r *Repo) error { _, _, err := r.Resolve(t.Context(), revision); return err }
+	}
+	history := func(r *Repo) error { _, _, _, err := r.History(t.Context(), mine, 5); return err }
+	landing := func(r *Repo) error {
+		_, err := r.Land(t.Context(), ada, LandRequest{Ref: MainRef, Changeset: mine, RequestID: "r"})
+		return err
+	}
+
+	creating := func(r *Repo) error { _, err := r.CreateRef(t.Context(), ada, "release", first); return err }
+
+	blobKey, dirKey, firstKey := objectKey(object.KindBlob, blob), objectKey(object.KindTree, dir), objectKey(object.KindChangeset, first)
+	for name, tt := range map[string]struct {
+		key     string
+		content []byte
+		do      func(*Repo) error
+		want    error
+	}{
+		"file with other content":          {blobKey, pack([]byte("other")), readFile, ErrDamaged},
+		"file that is cut off":             {blobKey, large[:len(large)/2], readFile, ErrDamaged},
+		"file without content":             {blobKey, []byte{}, readFile, ErrDamaged},
+		"file is missing":                  {blobKey, nil, readFile, ErrDamaged},
+		"directory with other content":     {dirKey, pack([]byte("other")), readDir, ErrDamaged},
+		"directory is missing":             {dirKey, nil, readDir, ErrDamaged},
+		"changeset of a ref is missing":    {firstKey, nil, resolve(MainRef), ErrDamaged},
+		"changeset in a request":           {firstKey, nil, resolve(first.String()), ErrNotFound},
+		"new ref to a damaged changeset":   {firstKey, pack([]byte("other")), creating, ErrDamaged},
+		"parent is missing":                {firstKey, nil, history, ErrDamaged},
+		"ancestry is missing":              {ancestryKey(mine), nil, landing, ErrDamaged},
+		"ancestry is not JSON":             {ancestryKey(mine), pack([]byte("other")), landing, ErrDamaged},
+		"copy that is not an ID":           {copyKey(MainRef, mine), pack([]byte("other")), landing, ErrDamaged},
+		"land record that is not a record": {landKey(MainRef, "r"), pack([]byte("other")), landing, ErrDamaged},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := openRepo(t, blobs, refs) // with nothing in its cache
+			r.blobs = altered{r.blobs, map[string][]byte{tt.key: tt.content}}
+			if err := tt.do(r); !errors.Is(err, tt.want) || errors.Is(err, ErrInvalid) || errors.Is(err, object.ErrInvalid) {
+				t.Errorf("got %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+// TestReadIsCutOff checks that losing the connection to the store in the middle
+// of a file is not taken for damage, because trying again helps.
+func TestReadIsCutOff(t *testing.T) {
+	stored := pack(bytes.Repeat([]byte("large"), 1<<20))
+	for _, n := range []int{0, len(stored) / 2} {
+		rc := io.NopCloser(io.MultiReader(bytes.NewReader(stored[:n]), iotest.ErrReader(io.ErrUnexpectedEOF)))
+		_, content, err := openStored(object.ID{}, rc)
+		if err == nil {
+			_, err = io.Copy(io.Discard, content)
+		}
+		if !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, ErrDamaged) {
+			t.Errorf("after %d bytes: got %v, want ErrUnexpectedEOF", n, err)
+		}
 	}
 }
 

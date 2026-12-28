@@ -57,7 +57,10 @@ func (r *Repo) ImportedCommits(ctx context.Context, commits []string) ([]object.
 			if err != nil {
 				return err
 			}
-			return ids[i].UnmarshalText(content)
+			if err := ids[i].UnmarshalText(content); err != nil {
+				return damagedf("changeset of git commit %s: %v", commit, err)
+			}
+			return nil
 		})
 	}
 	return ids, g.Wait()

@@ -147,18 +147,11 @@ func (s *Server) ListDirectory(ctx context.Context, req *connect.Request[scmv1.L
 	if err != nil {
 		return nil, err
 	}
-	entry, err := r.Lookup(ctx, c, req.Msg.Path)
+	treeID, tree, err := r.Directory(ctx, c, req.Msg.Path)
 	if err != nil {
 		return nil, err
 	}
-	if entry.Mode != object.ModeDir {
-		return nil, invalidf("%s is a file", req.Msg.Path)
-	}
-	tree, err := r.Tree(ctx, entry.ID)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&scmv1.ListDirectoryResponse{ChangesetId: id.String(), Tree: treeProto(entry.ID, tree)}), nil
+	return connect.NewResponse(&scmv1.ListDirectoryResponse{ChangesetId: id.String(), Tree: treeProto(treeID, tree)}), nil
 }
 
 // RefService

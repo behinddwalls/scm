@@ -66,7 +66,7 @@ func parseEntry(content []byte) (logEntry, error) {
 		Format int `json:"format"`
 	}
 	if err := json.Unmarshal(content, &header); err != nil {
-		return logEntry{}, err
+		return logEntry{}, damagedf("%v", err)
 	}
 	switch header.Format {
 	case 0: // from before entries had a format, and otherwise the same as 1
@@ -75,8 +75,10 @@ func parseEntry(content []byte) (logEntry, error) {
 		return logEntry{}, fmt.Errorf("log entry has format %d, not %d: %w", header.Format, entryFormat, ErrUnknownFormat)
 	}
 	var entry logEntry
-	err := json.Unmarshal(content, &entry)
-	return entry, err
+	if err := json.Unmarshal(content, &entry); err != nil {
+		return logEntry{}, damagedf("%v", err)
+	}
+	return entry, nil
 }
 
 // A ref's name becomes part of a key as its hash, because a name can be longer
@@ -105,7 +107,16 @@ func (r *Repo) Ref(ctx context.Context, name string) (refstore.Ref, error) {
 	case errors.Is(err, refstore.ErrNotFound), err == nil && ref.Deleted:
 		return refstore.Ref{}, fmt.Errorf("ref %s: %w", name, ErrNotFound)
 	}
-	return ref, err
+	return ref, rowError(err)
+}
+
+// rowError marks an error as damage if the store could not make sense of what
+// it has. The names in requests are checked before that.
+func rowError(err error) error {
+	if errors.Is(err, object.ErrInvalid) {
+		return damagedf("ref: %v", err)
+	}
+	return err
 }
 
 // ListRefs lists refs by name, starting after a given one. It also returns
@@ -117,7 +128,7 @@ func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (r
 	for {
 		page, err := r.refs.List(ctx, prefix, after, limit)
 		if err != nil {
-			return nil, "", err
+			return nil, "", rowError(err)
 		}
 		for _, ref := range page {
 			after = ref.Name
@@ -144,7 +155,7 @@ func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.
 	if strings.HasPrefix(name, ImportPrefix) {
 		return refstore.Ref{}, invalidf("refs starting with %q can only be made by importing", ImportPrefix)
 	}
-	if _, err := r.reader().changeset(ctx, id); err != nil {
+	if err := r.reader().requested(ctx, object.KindChangeset, id); err != nil {
 		return refstore.Ref{}, err
 	}
 	return r.moveRef(ctx, by, name, "create", func(current refstore.Ref) (object.ID, error) {
@@ -232,7 +243,7 @@ func (r *Repo) row(ctx context.Context, name string) (refstore.Ref, error) {
 	if errors.Is(err, refstore.ErrNotFound) {
 		return refstore.Ref{Name: name}, nil
 	}
-	return ref, err
+	return ref, rowError(err)
 }
 
 // settle copies a ref's newest log entry to the blob store. Doing it twice is
@@ -322,6 +333,8 @@ func (e *unknownOutcome) Unwrap() error { return e.err }
 const (
 	maxAttempts = 20
 	// maxMoveTime is how long one request may keep others from moving a ref.
+	// It has to fit a land of maxStack changesets, or such a land could never
+	// succeed. That takes about 15 seconds if each storage call takes 30 ms.
 	maxMoveTime = 30 * time.Second
 )
 

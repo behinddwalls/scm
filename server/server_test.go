@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net"
@@ -22,12 +23,17 @@ import (
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
 	"github.com/behinddwalls/scm/server"
 	"github.com/behinddwalls/scm/server/servertest"
 )
+
+type blobFactory func(blobstore.Config) (blobstore.Store, error)
+
+func (f blobFactory) For(c blobstore.Config) (blobstore.Store, error) { return f(c) }
 
 type refFactory func(refstore.Config) (refstore.Store, error)
 
@@ -500,6 +506,62 @@ func TestStorageFailure(t *testing.T) {
 				t.Errorf("the log lacks %q or the repository:\n%s", tt.details, text)
 			}
 		})
+	}
+}
+
+// lostFiles is a blob store that has lost the content of every file.
+type lostFiles struct{ blobstore.Store }
+
+func (l lostFiles) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if strings.HasPrefix(key, "blob/") {
+		return nil, blobstore.ErrNotFound
+	}
+	return l.Store.Get(ctx, key)
+}
+
+// TestDamagedData checks that a client is told not to try again, and that the
+// log has one alert that names what is damaged.
+func TestDamagedData(t *testing.T) {
+	ctx := t.Context()
+	var log bytes.Buffer
+	o := options(t)
+	o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	blobs := o.Blobs
+	o.Blobs = blobFactory(func(c blobstore.Config) (blobstore.Store, error) {
+		store, err := blobs.For(c)
+		return lostFiles{store}, err
+	})
+	s, err := server.New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := httptest.NewServer(s)
+	c := connectTo(h.URL, "writer")
+	content := []byte("hello")
+	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{content}})); err != nil {
+		t.Fatal(err)
+	}
+	created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{Repo: "demo", Changes: []*scmv1.Change{file("a", content)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stream, err := c.ReadFile(ctx, connect.NewRequest(&scmv1.ReadFileRequest{Repo: "demo", Revision: created.Msg.Changeset.Id, Path: "a"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for stream.Receive() {
+	}
+	if err := stream.Err(); connect.CodeOf(err) != connect.CodeDataLoss || !strings.Contains(err.Error(), "the server has damaged data") {
+		t.Errorf("reading a lost file gave %v, want DATA_LOSS", err)
+	}
+	// Here the client may just have the wrong ID.
+	if _, err := download(ctx, c, []string{blobID(content)}); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("downloading by ID gave %v, want NOT_FOUND", err)
+	}
+	h.Close() // so that nothing writes to the log any more
+	if text := log.String(); strings.Count(text, "level=ERROR") != 1 || !strings.Contains(text, blobID(content)) {
+		t.Errorf("want one error that names the file in the log:\n%s", text)
 	}
 }
 

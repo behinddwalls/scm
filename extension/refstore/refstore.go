@@ -78,6 +78,10 @@ type Ref struct {
 // it, on any server. When a write returns an error that is not one of this
 // package's, the caller cannot know whether it took effect and reads the ref
 // again to find out.
+//
+// If a stored row can't be read as a Ref, because its changeset ID is damaged
+// for example, the error must wrap object.ErrInvalid. The server then reports
+// damaged data instead of asking its client to try again.
 type Store interface {
 	// Get returns a ref, including a deleted one, or ErrNotFound.
 	Get(ctx context.Context, name string) (Ref, error)
