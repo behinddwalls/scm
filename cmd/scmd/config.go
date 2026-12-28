@@ -1,0 +1,102 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// config is everything that can be set from outside. It comes from environment
+// variables, because the server runs in a container.
+type config struct {
+	listen  string
+	dataDir string
+
+	adminToken string
+	adminName  string
+	adminEmail string
+	tokensFile string
+
+	refStore    string
+	postgresURL string
+
+	blobStore   string
+	s3Endpoint  string
+	s3Bucket    string
+	s3Region    string
+	s3PathStyle bool
+}
+
+const usage = `scmd is the scm server.
+
+Usage:
+  scmd [serve]       run the server
+  scmd migrate       prepare the Postgres database, before serving
+  scmd healthcheck   ask a server on this machine whether it is ready
+  scmd version       print the version
+
+Settings, from the environment:
+  SCM_ADMIN_TOKEN    access token that may do everything (required to serve)
+  SCM_ADMIN_NAME     name recorded for changes made with it (default "admin")
+  SCM_ADMIN_EMAIL    email address recorded with that name
+  SCM_TOKENS_FILE    JSON file with more access tokens
+  SCM_LISTEN         address to listen on (default ":8080")
+  SCM_DATA_DIR       directory for the sqlite and disk stores (default "/data")
+  SCM_REFSTORE       "sqlite" (default) or "postgres"
+  SCM_POSTGRES_URL   database for postgres
+  SCM_BLOBSTORE      "disk" (default) or "s3"
+  SCM_S3_BUCKET      bucket for s3, which must exist
+  SCM_S3_REGION      region of the bucket (default "us-east-1")
+  SCM_S3_ENDPOINT    address of an S3-compatible server, if it is not AWS
+  SCM_S3_PATH_STYLE  "true" if that server needs the bucket in the path
+
+S3 credentials come from the usual places, such as AWS_ACCESS_KEY_ID and
+AWS_SECRET_ACCESS_KEY.
+`
+
+// readConfig checks the settings that every command shares.
+func readConfig(getenv func(string) string) (config, error) {
+	or := func(name, fallback string) string {
+		if v := getenv(name); v != "" {
+			return v
+		}
+		return fallback
+	}
+	c := config{
+		listen:      or("SCM_LISTEN", ":8080"),
+		dataDir:     or("SCM_DATA_DIR", "/data"),
+		adminToken:  getenv("SCM_ADMIN_TOKEN"),
+		adminName:   or("SCM_ADMIN_NAME", "admin"),
+		adminEmail:  getenv("SCM_ADMIN_EMAIL"),
+		tokensFile:  getenv("SCM_TOKENS_FILE"),
+		refStore:    or("SCM_REFSTORE", "sqlite"),
+		postgresURL: getenv("SCM_POSTGRES_URL"),
+		blobStore:   or("SCM_BLOBSTORE", "disk"),
+		s3Endpoint:  getenv("SCM_S3_ENDPOINT"),
+		s3Bucket:    getenv("SCM_S3_BUCKET"),
+		s3Region:    or("SCM_S3_REGION", "us-east-1"),
+	}
+	var err error
+	if c.s3PathStyle, err = strconv.ParseBool(or("SCM_S3_PATH_STYLE", "false")); err != nil {
+		return config{}, fmt.Errorf("SCM_S3_PATH_STYLE is %q, not true or false", getenv("SCM_S3_PATH_STYLE"))
+	}
+	for _, choice := range []struct {
+		name, value string
+		allowed     []string
+	}{
+		{"SCM_REFSTORE", c.refStore, []string{"sqlite", "postgres"}},
+		{"SCM_BLOBSTORE", c.blobStore, []string{"disk", "s3"}},
+	} {
+		if !slices.Contains(choice.allowed, choice.value) {
+			return config{}, fmt.Errorf("%s is %q, not %s", choice.name, choice.value, strings.Join(choice.allowed, " or "))
+		}
+	}
+	if c.refStore == "postgres" && c.postgresURL == "" {
+		return config{}, fmt.Errorf("SCM_REFSTORE is postgres, but SCM_POSTGRES_URL is empty")
+	}
+	if c.blobStore == "s3" && c.s3Bucket == "" {
+		return config{}, fmt.Errorf("SCM_BLOBSTORE is s3, but SCM_S3_BUCKET is empty")
+	}
+	return c, nil
+}
