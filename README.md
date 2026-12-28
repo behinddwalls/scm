@@ -10,9 +10,10 @@ This is early work. What exists so far:
   reading.
 - `object`: the immutable objects (blobs, trees and changesets), their IDs and
   their encoding.
-- `extension/blobstore`: the contract for storing those objects, a local disk
-  implementation, and the tests every implementation must pass.
-- `extension/refstore`: the same for refs, with a SQLite implementation.
+- `extension/blobstore`: the contract for storing those objects, implementations
+  for local disk and S3, and the tests every implementation must pass.
+- `extension/refstore`: the same for refs, with SQLite and Postgres
+  implementations.
 
 ## Development
 
