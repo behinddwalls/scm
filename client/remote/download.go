@@ -180,3 +180,32 @@ func (r *blobReader) Read(p []byte) (int, error) {
 	r.data = r.data[n:]
 	return n, nil
 }
+
+// CopyFile writes a file of a revision to out. If it returns an error, out may
+// have received part of the file, or wrong content.
+func (c *Client) CopyFile(ctx context.Context, repo, revision, path string, out io.Writer) error {
+	stream, err := c.Files.ReadFile(ctx, connect.NewRequest(&scmv1.ReadFileRequest{Repo: repo, Revision: revision, Path: path}))
+	if err != nil {
+		return err
+	}
+	defer stream.Close()
+	var id string // on the first message only
+	hasher := object.NewHasher(object.KindBlob)
+	for first := true; stream.Receive(); first = false {
+		msg := stream.Msg()
+		if first {
+			id = msg.BlobId
+		}
+		hasher.Write(msg.Data)
+		if _, err := out.Write(msg.Data); err != nil {
+			return err
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return err
+	}
+	if hasher.ID().String() != id {
+		return fmt.Errorf("the server sent the wrong content for %s", path)
+	}
+	return nil
+}
