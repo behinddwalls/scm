@@ -1,5 +1,6 @@
-// Command scmd is the scm server. This package is the only place that knows
-// which stores there are. To use one of your own, copy it and change stores.go.
+// Command scm-server is the server for scm. This package is the only place that
+// knows which stores there are. To use one of your own, copy it and change
+// stores.go.
 package main
 
 import (
@@ -30,7 +31,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Getenv); err != nil {
-		fmt.Fprintln(os.Stderr, "scmd:", err)
+		fmt.Fprintln(os.Stderr, "scm-server:", err)
 		os.Exit(1)
 	}
 }
@@ -41,10 +42,10 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 		command = args[0]
 	}
 	if command == "recover" && len(args) != 3 {
-		return errors.New("recover takes a repository and a ref, such as scmd recover project main")
+		return errors.New("recover takes a repository and a ref, such as scm-server recover project main")
 	}
 	if command != "recover" && len(args) > 1 {
-		return fmt.Errorf("%s takes no arguments, and settings come from the environment (see scmd help)", command)
+		return fmt.Errorf("%s takes no arguments, and settings come from the environment (see scm-server help)", command)
 	}
 	switch command {
 	case "version":
@@ -68,7 +69,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	case "recover":
 		return recoverRef(ctx, c, args[1], args[2])
 	}
-	return fmt.Errorf("unknown command %q (see scmd help)", command)
+	return fmt.Errorf("unknown command %q (see scm-server help)", command)
 }
 
 func buildVersion() string {

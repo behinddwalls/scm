@@ -62,7 +62,7 @@ services:
   # starting several servers doesn't have each of them try.
   migrate:
     profiles: [server]
-    image: scmd
+    image: scm-server
     build: .
     command: [migrate]
     environment: &stores
@@ -78,9 +78,9 @@ services:
       postgres:
         condition: service_healthy
 
-  scmd:
+  scm-server:
     profiles: [server]
-    image: scmd
+    image: scm-server
     build: .
     # The server exits if its stores don't answer when it starts, as when all
     # of these restart at once. The limit lets a wrong setting show up. It

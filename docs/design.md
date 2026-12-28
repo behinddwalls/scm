@@ -33,15 +33,15 @@ schema, log format or landing rules, so those parts here are our own design.
 
 ## Architecture
 
-The project has two programs. The server (`scmd`) does all the version control
-work, and the command line client (`scm`) stays thin. Any server can answer any
-request.
+The project has two programs. The server (`scm-server`) does all the version
+control work, and the command line client (`scm`) stays thin. Any server can
+answer any request.
 
 ```mermaid
 flowchart TD
     cli["Command line client (scm)"] --> server
     jobs["CI jobs and agents"] --> server
-    subgraph server["Server (scmd), one or many"]
+    subgraph server["Server (scm-server), one or many"]
         land["Land: rebase, move the ref, write the log entry"]
         read["Read: files, trees, history"]
     end
@@ -60,7 +60,8 @@ The server runs in a container, and the client on your machine talks to it over
 the API.
 
 ```sh
-docker run -d -p 127.0.0.1:8080:8080 -v scm-data:/data -e SCM_ADMIN_TOKEN scmd
+docker run -d -p 127.0.0.1:8080:8080 -v scm-data:/data -e SCM_ADMIN_TOKEN \
+  scm-server
 
 scm login http://localhost:8080
 scm import https://github.com/you/project     # or: scm import ./project
@@ -270,8 +271,8 @@ purpose. That is what keeps every row in this table possible.
 The model follows
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md).
 Each thing that can be swapped is a small Go contract in its own folder,
-implementations sit in subfolders, and only the server program, `cmd/scmd`,
-knows which one is in use.
+implementations sit in subfolders, and only the server program,
+`cmd/scm-server`, knows which one is in use.
 
 ```
 extension/
@@ -288,7 +289,7 @@ extension/
 object/               blobs, trees and changesets, and their IDs
 internal/repo/        version control: changesets, landing, history, import
 server/               the API as a library: New(Options), then Run
-cmd/scmd/             wiring: reads the settings and picks the implementations
+cmd/scm-server/       wiring: reads the settings and picks the implementations
 cmd/scm/, client/     command line client
 ```
 
@@ -344,8 +345,8 @@ func main() {
 }
 ```
 
-Nothing has to be merged into this project. `cmd/scmd` works the same way: it
-reads the settings and picks from the bundled implementations.
+Nothing has to be merged into this project. `cmd/scm-server` works the same way:
+it reads the settings and picks from the bundled implementations.
 
 The cost is that adding a store means building your own server binary. An
 implementation that forwards calls to a separate process over gRPC could remove

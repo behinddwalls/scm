@@ -21,7 +21,8 @@ why. What exists so far:
   git import.
 - `server`: serves the API on top of any stores. `server/servertest` runs it in
   tests.
-- `cmd/scmd`: the server program, and the only place that picks the stores.
+- `cmd/scm-server`: the server program, and the only place that picks the
+  stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists its commands.
 - `client/gitimport`: copies a git repository's history to a server, one
@@ -30,12 +31,12 @@ why. What exists so far:
 ## Running a server
 
 ```sh
-docker build -t scmd .
+docker build -t scm-server .
 
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
-docker run -d --name scmd -p 127.0.0.1:8080:8080 -v scm-data:/data \
+docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
 	-e SCM_ADMIN_TOKEN -e SCM_ADMIN_NAME='Your Name' -e SCM_ADMIN_EMAIL=you@example.com \
-	scmd
+	scm-server
 ```
 
 Keep the token, because clients log in with it. This server stores everything
@@ -44,19 +45,20 @@ so if you mount a folder in place of the volume, that user must be able to write
 to it.
 
 To store refs in Postgres and everything else in S3, as a larger server would,
-use Docker Compose. It starts Postgres, SeaweedFS as the S3 server, and scmd:
+use Docker Compose. It starts Postgres, SeaweedFS as the S3 server, and
+scm-server:
 
 ```sh
 docker compose --profile server up -d --build --wait
 docker compose --profile server down      # add -v to delete the data too
 ```
 
-To update a server that uses Postgres, stop every server, run `scmd migrate`
-with the new version, and start them again. With Compose, the `down` and `up`
-commands above do that. SQLite needs no such step.
+To update a server that uses Postgres, stop every server, run
+`scm-server migrate` with the new version, and start them again. With Compose,
+the `down` and `up` commands above do that. SQLite needs no such step.
 
-`docker run --rm scmd help` lists all settings. To run without Docker, use
-`go run ./cmd/scmd` and set `SCM_DATA_DIR` to a folder of yours.
+`docker run --rm scm-server help` lists all settings. To run without Docker, use
+`go run ./cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
 
 The server speaks plain HTTP, so put a proxy with TLS in front of it before you
 let it listen on a network.
@@ -94,12 +96,12 @@ the server refuses to land until they are back. The log in the blob store still
 has them:
 
 1. Stop every server that uses the database.
-2. Restore the database. With Postgres, run `scmd migrate` next, because the
-   backup may come from an older version.
-3. For every ref you know of, run `scmd recover <repo> <ref>` with the server's
-   settings. That includes refs made after the backup, and the `git/` ones that
-   importing makes. With Compose, that is `docker compose run --rm scmd recover
-   <repo> <ref>`.
+2. Restore the database. With Postgres, run `scm-server migrate` next, because
+   the backup may come from an older version.
+3. For every ref you know of, run `scm-server recover <repo> <ref>` with the
+   server's settings. That includes refs made after the backup, and the `git/`
+   ones that importing makes. With Compose, that is `docker compose run --rm
+   scm-server recover <repo> <ref>`.
 4. Start the servers again.
 
 If a standby can take over from the database, replicate to it synchronously.
@@ -169,8 +171,8 @@ func TestStore(t *testing.T) {
 }
 ```
 
-To run a server with it, copy `cmd/scmd` and return your store from the factory
-in `stores.go`.
+To run a server with it, copy `cmd/scm-server` and return your store from the
+factory in `stores.go`.
 
 ## Licence
 

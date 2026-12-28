@@ -10,6 +10,7 @@ explains how it works and why. Read the part about landing before you change
 ```sh
 gofmt -l .                       # must print nothing
 go vet ./...
+go vet -tags e2e ./test/e2e
 GOOS=darwin GOARCH=arm64 go vet ./...
 go mod tidy -diff
 go test -race ./...
@@ -17,7 +18,9 @@ go test -race ./...
 
 Tests that need Postgres or S3 are skipped until you start both and set two
 variables, as the README says under "Development". Do that when you change a
-store or `internal/repo`. CI runs everything.
+store or `internal/repo`. The end-to-end test needs Docker and is described
+there too. Run it when you change the image, `compose.yaml`, or a command's name
+or output. CI runs everything.
 
 After a change to `api/scm/v1/scm.proto`, run `go generate ./...` and commit the
 result. Never edit the generated files. CI also refuses a change that breaks
@@ -27,7 +30,8 @@ existing clients, unless the pull request has the `breaking-api` label.
 
 - `object` imports nothing else from this module.
 - `internal/repo` and `server` know the storage contracts, never an
-  implementation. Only `cmd/scmd` picks implementations. Tests may use them.
+  implementation. Only `cmd/scm-server` picks implementations. Tests may use
+  them.
 - The client talks to the server through the API in `api` alone. It may share
   `object`, but never imports `server` or `internal/repo` outside tests.
 - `internal/repo` returns its own errors. `server/errors.go` alone turns them
