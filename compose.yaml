@@ -1,9 +1,13 @@
-# Postgres and SeaweedFS for development and integration tests.
+# Postgres and SeaweedFS for development and integration tests:
 #
 #   docker compose up -d --wait
 #
+# The same, with the server using them:
+#
+#   SCM_ADMIN_TOKEN=<a secret> docker compose --profile server up -d --build --wait
+#
 # The passwords here are for local use only, so every port is published on
-# loopback. Set SCM_POSTGRES_PORT or SCM_S3_PORT if a port is already taken.
+# loopback. If one is taken, set SCM_POSTGRES_PORT, SCM_S3_PORT or SCM_PORT.
 name: scm
 
 services:
@@ -49,6 +53,47 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+  # Prepares the database, then exits. It is separate from the server so that
+  # starting several servers doesn't have each of them try.
+  migrate:
+    profiles: [server]
+    image: scmd
+    build: .
+    command: [migrate]
+    environment: &stores
+      SCM_REFSTORE: postgres
+      SCM_POSTGRES_URL: postgres://scm:scm@postgres:5432/scm?sslmode=disable
+      SCM_BLOBSTORE: s3
+      SCM_S3_ENDPOINT: http://seaweedfs:8333
+      SCM_S3_PATH_STYLE: "true"
+      SCM_S3_BUCKET: scm
+      AWS_ACCESS_KEY_ID: scm
+      AWS_SECRET_ACCESS_KEY: scm-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  scmd:
+    profiles: [server]
+    image: scmd
+    build: .
+    # The server exits if its stores don't answer when it starts, as when all
+    # of these restart at once. The limit lets a wrong setting show up.
+    restart: on-failure:8
+    environment:
+      <<: *stores
+      # These come from your shell. The server won't start without a token.
+      SCM_ADMIN_TOKEN:
+      SCM_ADMIN_NAME:
+      SCM_ADMIN_EMAIL:
+    ports:
+      - "127.0.0.1:${SCM_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
 
 volumes:
   postgres:
