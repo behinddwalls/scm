@@ -27,6 +27,11 @@ landing it. This does not contact the server.`,
 			if at.Unlanded != nil {
 				fmt.Fprintf(app.Out, "Committed but not landed: %d\n", len(at.Unlanded.Changesets))
 			}
+			if !at.SyncingTo.IsZero() {
+				fmt.Fprintln(app.Out, `A sync was interrupted. Run "scm sync" to finish it before you edit anything. Until then, some of the edits below are not yours.`)
+			} else {
+				printPaths(app, "Conflicts. Choose a version in each of these files, and remove the marker lines:", workflow.Unresolved(w))
+			}
 			if len(found.Changes) == 0 {
 				fmt.Fprintln(app.Out, "No edits.")
 				return nil
@@ -86,7 +91,8 @@ lacks the content of binary files.`,
 			if err != nil {
 				return err
 			}
-			// Git skips such files without a word when it applies the patch.
+			// If they were modified, git applies the rest without a word about them.
+			// If they were added or deleted, it refuses the whole patch.
 			for _, p := range leftOut {
 				fmt.Fprintf(app.Err, "Warning: the diff lacks the content of %s, which is binary or very large\n", printablePath(p))
 			}

@@ -38,19 +38,38 @@ type Checkout struct {
 	Base object.ID `json:"base"`
 	// Unlanded is nil if Base came from the server's ref.
 	Unlanded *Unlanded `json:"unlanded,omitempty"`
+	// SyncingTo is the changeset that the files are being moved to. If it is
+	// set when the checkout is opened, that was interrupted, and the files are
+	// partly of one changeset and partly of the other.
+	SyncingTo object.ID `json:"syncingTo,omitzero"`
+	// Combined says what each file becomes that changed on both sides of a sync.
+	// It is saved before the files change, so after an interruption it tells
+	// which of them are done. The next commit clears it.
+	Combined map[string]Combined `json:"combined,omitempty"`
+}
+
+// Combined is a file with the changes of both sides.
+type Combined struct {
+	File
+	// Conflict means that it has both versions of some lines, for the user to
+	// choose from.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 // Unlanded describes the changesets that were committed here and have not
 // landed yet. The newest is the checkout's base.
 type Unlanded struct {
+	// From is the base that the first of them was made on.
+	From object.ID `json:"from"`
 	// Changesets are in the order they were made.
 	Changesets []object.ID `json:"changesets"`
 	// RequestID goes along with every try to land them, so that they land only
 	// once even if a reply is lost.
 	RequestID string `json:"requestId"`
-	// NewRepo means that the first of them starts the repository.
-	NewRepo bool `json:"newRepo,omitempty"`
 }
+
+// NewRepo reports whether the first of them starts the repository.
+func (u *Unlanded) NewRepo() bool { return u.From.IsZero() }
 
 // Find returns the checkout that dir is in. It works while another command is
 // changing the checkout.

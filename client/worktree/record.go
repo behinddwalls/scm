@@ -40,9 +40,14 @@ type record struct {
 	changed bool
 }
 
-type file struct {
+// File is one file of a changeset. The zero File means that there is none.
+type File struct {
 	Mode object.Mode `json:"mode"`
 	ID   object.ID   `json:"id"`
+}
+
+type file struct {
+	File
 	// Stat is how the file looked on disk when its content was known to match
 	// ID. While it still looks the same, there is no need to read it.
 	Stat *stat `json:"stat,omitempty"`
@@ -98,6 +103,29 @@ func (r *record) paths() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Sorted(maps.Keys(r.files))
+}
+
+// Files returns every file of the base changeset, by path.
+func (w *Worktree) Files() map[string]File {
+	w.record.mu.Lock()
+	defer w.record.mu.Unlock()
+	files := make(map[string]File, len(w.record.files))
+	for p, f := range w.record.files {
+		files[p] = f.File
+	}
+	return files
+}
+
+// SetBase changes what the record says about one file of the base changeset,
+// and leaves the disk alone. The zero File removes it from the record.
+func (w *Worktree) SetBase(p string, f File) {
+	old, known := w.record.get(p)
+	switch {
+	case f == File{}:
+		w.record.delete(p)
+	case !known || old.File != f:
+		w.record.set(p, file{File: f})
+	}
 }
 
 type recordJSON struct {

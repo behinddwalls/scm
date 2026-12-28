@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -400,7 +401,7 @@ func TestFind(t *testing.T) {
 	w := checkout(t, map[string]string{"sub/a": "1"})
 	c, err := Find(filepath.Join(w.checkout.Dir, "sub"))
 	want := Checkout{Source: Source{Server: "http://localhost", Repo: "r", Ref: "main"}, Dir: w.checkout.Dir, Base: idOf("base")}
-	if err != nil || c != want {
+	if err != nil || !reflect.DeepEqual(c, want) {
 		t.Errorf("Find = %v, %v; want %v", c, err, want)
 	}
 	for name, want := range map[string]string{"sub/b": "sub/b", "a": "a", "../x": "", "sub/../../x": ""} {
@@ -451,7 +452,7 @@ func TestUnlanded(t *testing.T) {
 	got := w.Checkout()
 	if got.Base != idOf("c2") || got.Unlanded == nil ||
 		!slices.Equal(got.Unlanded.Changesets, []object.ID{idOf("c1"), idOf("c2")}) ||
-		got.Unlanded.RequestID != "request-1" || got.Unlanded.NewRepo {
+		got.Unlanded.RequestID != "request-1" || got.Unlanded.NewRepo() {
 		t.Errorf("after two commits the checkout is %+v, %+v", got, got.Unlanded)
 	}
 	must(t, w.Landed())
@@ -466,7 +467,7 @@ func TestUnlanded(t *testing.T) {
 	edit(t, w, "a", "1")
 	must(t, w.Committed(idOf("c1"), scan(t, w).Changes, "x"))
 	must(t, w.Committed(idOf("c2"), nil, "y"))
-	if !w.Checkout().Unlanded.NewRepo {
+	if !w.Checkout().Unlanded.NewRepo() {
 		t.Error("the first commit of a repository was not marked")
 	}
 }
@@ -492,7 +493,7 @@ func TestCrashWhileCommitting(t *testing.T) {
 	w := checkout(t, map[string]string{"a": "0"})
 	edit(t, w, "a", "1")
 	r := scan(t, w)
-	w.record.set("a", file{Mode: r.Changes[0].Mode, ID: r.Changes[0].ID})
+	w.record.set("a", file{File: File{Mode: r.Changes[0].Mode, ID: r.Changes[0].ID}})
 	must(t, w.writeRecord(idOf("next"))) // and no further
 
 	w = reopen(t, w)

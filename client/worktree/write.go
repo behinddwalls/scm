@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -57,7 +58,17 @@ func checkPath(p string) error {
 //
 // Write replaces a file only if the last Scan found it unchanged and nobody
 // has touched it since. Otherwise it returns ErrLocalChanges.
-func (w *Worktree) Write(p string, mode object.Mode, id object.ID, content io.Reader) (err error) {
+func (w *Worktree) Write(p string, mode object.Mode, id object.ID, content io.Reader) error {
+	return w.write(p, File{Mode: mode, ID: id}, content, w.checkUntouched)
+}
+
+// Replace is like Write, but instead of an unchanged file it replaces whatever
+// has the content that was given, even if that is the user's own work.
+func (w *Worktree) Replace(p string, was, now File, content io.Reader) error {
+	return w.write(p, now, content, func(p string) error { return w.checkHolds(p, was) })
+}
+
+func (w *Worktree) write(p string, now File, content io.Reader, mayReplace func(string) error) (err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("write %s: %w", p, err)
@@ -72,13 +83,13 @@ func (w *Worktree) Write(p string, mode object.Mode, id object.ID, content io.Re
 			w.root.Remove(tmp)
 		}
 	}()
-	if err := w.fill(tmp, mode, id, content); err != nil {
+	if err := w.fill(tmp, now.Mode, now.ID, content); err != nil {
 		return err
 	}
 	if err := w.makeParents(p); err != nil {
 		return err
 	}
-	if err := w.checkUntouched(p); err != nil {
+	if err := mayReplace(p); err != nil {
 		return err
 	}
 	if err := w.root.Rename(tmp, p); err != nil {
@@ -89,7 +100,7 @@ func (w *Worktree) Write(p string, mode object.Mode, id object.ID, content io.Re
 		return err
 	}
 	st := statOf(info)
-	w.record.set(p, file{Mode: mode, ID: id, Stat: &st})
+	w.record.set(p, file{File: now, Stat: &st})
 	return nil
 }
 
@@ -199,16 +210,52 @@ func (w *Worktree) checkUntouched(p string) error {
 	return nil
 }
 
-// Remove deletes a file of the base changeset, and any folders that become
-// empty. Like Write, it returns ErrLocalChanges rather than lose any work.
-func (w *Worktree) Remove(p string) error {
-	if err := w.remove(p); err != nil {
-		return fmt.Errorf("remove %s: %w", p, err)
+// checkHolds makes sure that a path holds what was found there before.
+func (w *Worktree) checkHolds(p string, was File) error {
+	if w.checkUntouched(p) == nil {
+		if f, known := w.record.get(p); known && f.File == was || !known && was == (File{}) {
+			return nil
+		}
+	}
+	name := filepath.Join(w.checkout.Dir, filepath.FromSlash(p))
+	info, err := os.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) && was == (File{}) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if modeOf(info, was.Mode) != was.Mode {
+		return ErrLocalChanges
+	}
+	id, _, _, err := hashFile(context.Background(), name, info)
+	if err != nil {
+		return err
+	}
+	if id != was.ID {
+		return ErrLocalChanges
 	}
 	return nil
 }
 
-func (w *Worktree) remove(p string) error {
+// Remove deletes a file of the base changeset, and any folders that become
+// empty. Like Write, it returns ErrLocalChanges rather than lose any work.
+func (w *Worktree) Remove(p string) error {
+	return w.remove(p, w.checkUntouched)
+}
+
+// Delete is like Remove, but it deletes whatever has the content that was
+// given, even if that is the user's own work.
+func (w *Worktree) Delete(p string, was File) error {
+	return w.remove(p, func(p string) error { return w.checkHolds(p, was) })
+}
+
+func (w *Worktree) remove(p string, mayDelete func(string) error) (err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("remove %s: %w", p, err)
+		}
+	}()
 	if err := checkPath(p); err != nil {
 		return err
 	}
@@ -225,7 +272,7 @@ func (w *Worktree) remove(p string) error {
 			return err
 		}
 	}
-	if err := w.checkUntouched(p); err != nil {
+	if err := mayDelete(p); err != nil {
 		return err
 	}
 	if err := w.root.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
