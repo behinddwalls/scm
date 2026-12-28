@@ -121,7 +121,7 @@ func (s *store) write(ctx context.Context, op string, ref refstore.Ref, unmet er
 }
 
 func (s *store) List(ctx context.Context, prefix, after string, limit int) ([]refstore.Ref, error) {
-	if err := errors.Join(refstore.ValidateBound(prefix), refstore.ValidateBound(after)); err != nil {
+	if err := refstore.ValidateList(prefix, after, limit); err != nil {
 		return nil, err
 	}
 	// Names with the same prefix are next to each other, so the first name

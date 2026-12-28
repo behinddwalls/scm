@@ -27,7 +27,13 @@ var (
 	ErrVersionMismatch = errors.New("ref version mismatch")
 	// ErrInvalidName means that the name breaks the rules of ValidateName.
 	ErrInvalidName = errors.New("invalid ref name")
+	// ErrInvalidLimit means that List was asked for fewer than one ref.
+	ErrInvalidLimit = errors.New("limit must be at least 1")
 )
+
+// MaxEntryLen is the longest Entry that callers may store, and so the longest
+// that every Store must be able to hold.
+const MaxEntryLen = 64 << 10
 
 // Config says which repository a Store is for. Everything else that an
 // implementation needs is given to its New function.
@@ -38,6 +44,11 @@ type Config struct {
 // Factory returns the Store for a repository. Factories are written where the
 // server is wired together, because only that code knows which implementation
 // serves which repository.
+//
+// The server may call For on every request, so it must be cheap and safe for
+// concurrent use, and return the same Store each time for the same repository.
+// Connections belong to the wiring code, which closes them when the server
+// stops.
 type Factory interface {
 	For(cfg Config) (Store, error)
 }
@@ -52,7 +63,7 @@ type Ref struct {
 	Deleted bool
 	// Entry is the newest entry of the ref's log. Keeping it in the same row
 	// is what lets a ref move without a transaction. Stores treat it as opaque
-	// bytes.
+	// bytes, of which there are at most MaxEntryLen.
 	Entry []byte
 }
 
@@ -79,8 +90,8 @@ type Store interface {
 	Update(ctx context.Context, ref Ref, oldVersion int64) error
 	// List returns up to limit refs whose names start with prefix and sort
 	// after the name after, including deleted ones. Names sort by their bytes,
-	// whatever the database's own collation is. It returns ErrInvalidName if
-	// prefix or after fails ValidateBound.
+	// whatever the database's own collation is. It returns the error of
+	// ValidateList if its arguments fail that check.
 	List(ctx context.Context, prefix, after string, limit int) ([]Ref, error)
 }
 
@@ -113,11 +124,17 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// ValidateBound checks the prefix or after argument of List. Any text will do,
-// whether or not it could be a name, as long as every database can hold it.
-func ValidateBound(s string) error {
-	if !utf8.ValidString(s) || strings.Contains(s, "\x00") {
-		return fmt.Errorf("%w: %q is not UTF-8 or contains a zero byte", ErrInvalidName, s)
+// ValidateList checks the arguments of List. Any text will do for prefix and
+// after, whether or not it could be a name, as long as every database can hold
+// it.
+func ValidateList(prefix, after string, limit int) error {
+	for _, s := range []string{prefix, after} {
+		if !utf8.ValidString(s) || strings.Contains(s, "\x00") {
+			return fmt.Errorf("%w: %q is not UTF-8 or contains a zero byte", ErrInvalidName, s)
+		}
+	}
+	if limit < 1 {
+		return fmt.Errorf("%w, not %d", ErrInvalidLimit, limit)
 	}
 	return nil
 }

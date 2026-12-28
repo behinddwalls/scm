@@ -20,7 +20,9 @@
 // the token may not do this. ABORTED: too many others moved the same ref at
 // once, so send the same request again. UNAVAILABLE: try again later.
 //
-// A request or response message may be at most 64 MiB.
+// A request or response message may be at most 64 MiB. This also limits how
+// many files one changeset can touch, because its changes travel in a single
+// message: about 400,000 files with paths of average length.
 syntax = "proto3";
 
 package scm.v1;
@@ -151,18 +153,29 @@ message Changeset {
   Signature author = 5;
   Signature committer = 6;
   string message = 7;
-  // labels holds extra facts. "git-commit" is the commit it was imported from.
+  // labels holds extra facts. "git-commit" is the commit it was imported from,
+  // and "rebased-from" the changeset that landing made it from.
   map<string, string> labels = 8;
 }
 
 // ChangesetService creates and reads changesets.
 service ChangesetService {
-  // CreateChangeset records a change on top of a base. Nothing points at the
-  // new changeset until it lands on a ref. All blobs must have been uploaded.
+  // CreateChangeset records a change on top of a base, by the caller. Nothing
+  // points at the new changeset until it lands on a ref. All blobs must have
+  // been uploaded.
   //
-  // Changes may be in any order. Adding a file where there is a directory
-  // removes everything in it, whether or not those deletions are listed.
-  // Adding a file inside a path that is a file needs that file's deletion.
+  // The recorded changeset lists exactly the paths that differ from the base,
+  // so the same edit is recorded the same way whatever the client sends:
+  //
+  //   - Changes may be in any order.
+  //   - Deleting a path that does not exist, and setting a path to what it
+  //     already holds, are ignored.
+  //   - Adding a file where there is a directory deletes everything in it,
+  //     whether or not those deletions are sent.
+  //
+  // These are errors: adding a file inside a path that is a file, unless that
+  // file is deleted too, deleting a directory by its own path, and a changeset
+  // on a base in which nothing changes.
   rpc CreateChangeset(CreateChangesetRequest) returns (CreateChangesetResponse);
   rpc GetChangeset(GetChangesetRequest) returns (GetChangesetResponse);
   // ListHistory lists a revision and its ancestors, newest first, following
@@ -177,11 +190,9 @@ message CreateChangesetRequest {
   string base_id = 2;
   repeated Change changes = 3;
   string message = 4;
-  // author defaults to the caller, now. Naming anyone else needs the import
-  // permission.
-  Signature author = 5;
-  // labels may not include "git-commit", which only importing can set.
-  map<string, string> labels = 6;
+  // labels may not include "git-commit" or "rebased-from", which the server
+  // sets.
+  map<string, string> labels = 5;
 }
 
 message CreateChangesetResponse {
@@ -292,8 +303,10 @@ service RefService {
   // CreateRef creates a ref, or fails with ALREADY_EXISTS. Creating "main" is
   // what starts a repository. Names starting with "git/" are for importing.
   rpc CreateRef(CreateRefRequest) returns (CreateRefResponse);
-  // Land moves a ref to include a changeset. If the ref has moved on since the
-  // changeset's base, the server rebases it first.
+  // Land moves a ref to include a changeset, and any of its ancestors that the
+  // ref does not have yet. If the ref has moved on since, the server rebases
+  // them first. An ancestor that already landed as a rebased copy does not land
+  // again.
   rpc Land(LandRequest) returns (LandResponse);
 }
 
@@ -408,7 +421,8 @@ message GitCommit {
   // parent_git_commits must each be earlier in the same request, or already
   // imported.
   repeated string parent_git_commits = 2;
-  // changes are relative to the first parent. There may be none.
+  // changes are relative to the first parent, and follow the rules of
+  // CreateChangeset. There may be none.
   repeated Change changes = 3;
   Signature author = 4;
   Signature committer = 5;

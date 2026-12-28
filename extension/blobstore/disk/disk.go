@@ -53,17 +53,17 @@ func (s *store) path(ctx context.Context, key string) (string, error) {
 	return filepath.Join(s.root, filepath.FromSlash(key)), nil
 }
 
-func (s *store) Put(ctx context.Context, key string, r io.Reader, size int64) error {
+func (s *store) Put(ctx context.Context, key string, r io.Reader) error {
 	path, err := s.path(ctx, key)
 	if err != nil {
 		return err
 	}
-	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() == size {
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		// The writer may have stopped before syncing the directory, so sync it
 		// here before promising that the blob is safe.
 		return s.syncParent(path)
 	}
-	if err := s.write(ctx, path, r, size); err != nil {
+	if err := s.write(ctx, path, r); err != nil {
 		return fmt.Errorf("put %s: %w", key, err)
 	}
 	return nil
@@ -71,7 +71,7 @@ func (s *store) Put(ctx context.Context, key string, r io.Reader, size int64) er
 
 // write fills a temporary file and renames it into place, so that a reader
 // sees either the whole blob or nothing.
-func (s *store) write(ctx context.Context, path string, r io.Reader, size int64) (err error) {
+func (s *store) write(ctx context.Context, path string, r io.Reader) (err error) {
 	f, err := os.CreateTemp(filepath.Join(s.root, tmpDir), "put-*")
 	if err != nil {
 		return err
@@ -83,13 +83,8 @@ func (s *store) write(ctx context.Context, path string, r io.Reader, size int64)
 		}
 	}()
 
-	// Reading one byte more than promised is how extra content is noticed.
-	n, err := io.Copy(f, io.LimitReader(&contextReader{ctx: ctx, r: r}, size+1))
-	if err != nil {
+	if _, err := io.Copy(f, &contextReader{ctx: ctx, r: r}); err != nil {
 		return err
-	}
-	if n != size {
-		return blobstore.ErrSizeMismatch
 	}
 	if err := f.Sync(); err != nil {
 		return err

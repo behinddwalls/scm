@@ -41,15 +41,15 @@ func sampleChangeset() Changeset {
 // TestFixedIDs pins the encoding. If it fails, existing repositories can no
 // longer be read, so the encoding version must change instead of these values.
 func TestFixedIDs(t *testing.T) {
-	tree, err := sampleTree().Encode()
+	tree, _, err := sampleTree().Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	changeset, err := sampleChangeset().Encode()
+	empty, _, err := Tree{}.Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty, err := Tree{}.Encode()
+	changeset, _, err := sampleChangeset().Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,9 +59,9 @@ func TestFixedIDs(t *testing.T) {
 		want string
 	}{
 		{"blob", fileID, "sha256-8b750cc3bfad8fd36b8da7e83205ed87b1994d8a90b194c113d0d9226282bef0"},
-		{"tree", Sum(KindTree, tree), "sha256-b82d0a1b47fd7b885f1c7d4f4b6db1e772564ef3b4ed1b27164b777670e84fff"},
-		{"empty tree", Sum(KindTree, empty), "sha256-264e57ae06bd0e70cab3593d6db0939df6ad8f59ed9f8e424d6a9d18b90bb95f"},
-		{"changeset", Sum(KindChangeset, changeset), "sha256-d7d04e6d471c1be97d4a671330055f142f34bf8dd9b98cc026585e4a21dce4a9"},
+		{"tree", tree, "sha256-b82d0a1b47fd7b885f1c7d4f4b6db1e772564ef3b4ed1b27164b777670e84fff"},
+		{"empty tree", empty, "sha256-264e57ae06bd0e70cab3593d6db0939df6ad8f59ed9f8e424d6a9d18b90bb95f"},
+		{"changeset", changeset, "sha256-d7d04e6d471c1be97d4a671330055f142f34bf8dd9b98cc026585e4a21dce4a9"},
 	} {
 		if got := tt.id.String(); got != tt.want {
 			t.Errorf("%s ID is %s, want %s", tt.name, got, tt.want)
@@ -93,7 +93,7 @@ func TestID(t *testing.T) {
 
 func TestRoundTrip(t *testing.T) {
 	for _, want := range []Tree{{}, sampleTree()} {
-		b, err := want.Encode()
+		_, b, err := want.Encode()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 	for _, want := range []Changeset{{Tree: treeID}, sampleChangeset()} {
-		b, err := want.Encode()
+		_, b, err := want.Encode()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,7 @@ func TestInvalidTrees(t *testing.T) {
 		"no ID":         {Entries: []Entry{{Name: "a", Mode: ModeFile}}},
 		"slash in name": {Entries: []Entry{entry("a/b")}},
 	} {
-		if _, err := tree.Encode(); !errors.Is(err, ErrInvalid) {
+		if _, _, err := tree.Encode(); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: Encode returned %v, want ErrInvalid", name, err)
 		}
 	}
@@ -143,8 +143,30 @@ func TestInvalidChangesets(t *testing.T) {
 	} {
 		c := sampleChangeset()
 		edit(&c)
-		if _, err := c.Encode(); !errors.Is(err, ErrInvalid) {
+		if _, _, err := c.Encode(); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: Encode returned %v, want ErrInvalid", name, err)
+		}
+	}
+}
+
+func TestChangesInsideEachOther(t *testing.T) {
+	file := func(path string) Change { return Change{Path: path, Mode: ModeFile, ID: fileID} }
+	gone := func(path string) Change { return Change{Path: path, Deleted: true} }
+	for _, tt := range []struct {
+		name    string
+		changes []Change
+		valid   bool
+	}{
+		// "a-b" sorts between the other two.
+		{"file replaced by a directory", []Change{gone("a"), file("a-b"), file("a/b/c")}, true},
+		{"directory replaced by a file", []Change{file("a"), file("a-b"), gone("a/b/c")}, true},
+		{"both added", []Change{file("a"), file("a-b"), file("a/b/c")}, false},
+		{"both deleted", []Change{gone("a"), file("a-b"), gone("a/b/c")}, false},
+	} {
+		c := sampleChangeset()
+		c.Changes = tt.changes
+		if _, _, err := c.Encode(); (err == nil) != tt.valid {
+			t.Errorf("%s: Encode returned %v", tt.name, err)
 		}
 	}
 }
@@ -163,7 +185,7 @@ func TestValidatePath(t *testing.T) {
 }
 
 func TestDecodeRejects(t *testing.T) {
-	good, err := sampleTree().Encode()
+	_, good, err := sampleTree().Encode()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,28 +214,28 @@ func TestDecodeRejects(t *testing.T) {
 // same bytes, so that no object can have two IDs.
 
 func FuzzDecodeTree(f *testing.F) {
-	b, _ := sampleTree().Encode()
+	_, b, _ := sampleTree().Encode()
 	f.Add(b)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		tree, err := DecodeTree(b)
 		if err != nil {
 			return
 		}
-		if again, err := tree.Encode(); err != nil || !bytes.Equal(again, b) {
+		if _, again, err := tree.Encode(); err != nil || !bytes.Equal(again, b) {
 			t.Errorf("%x decoded, then encoded as %x, %v", b, again, err)
 		}
 	})
 }
 
 func FuzzDecodeChangeset(f *testing.F) {
-	b, _ := sampleChangeset().Encode()
+	_, b, _ := sampleChangeset().Encode()
 	f.Add(b)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		c, err := DecodeChangeset(b)
 		if err != nil {
 			return
 		}
-		if again, err := c.Encode(); err != nil || !bytes.Equal(again, b) {
+		if _, again, err := c.Encode(); err != nil || !bytes.Equal(again, b) {
 			t.Errorf("%x decoded, then encoded as %x, %v", b, again, err)
 		}
 	})

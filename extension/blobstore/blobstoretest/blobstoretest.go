@@ -25,7 +25,7 @@ func Run(t *testing.T, open func(t *testing.T) blobstore.Store) {
 		{"RoundTrip", testRoundTrip},
 		{"Missing", testMissing},
 		{"PutTwice", testPutTwice},
-		{"WrongSize", testWrongSize},
+		{"PutDifferent", testPutDifferent},
 		{"FailedRead", testFailedRead},
 		{"CancelledContext", testCancelledContext},
 		{"InvalidKey", testInvalidKey},
@@ -39,6 +39,7 @@ func Run(t *testing.T, open func(t *testing.T) blobstore.Store) {
 const key = "blob/ab/sha256-ab12"
 
 func testRoundTrip(t *testing.T, s blobstore.Store) {
+	longest := "reflog/" + strings.Repeat("n", 255) + "/1"
 	large := bytes.Repeat([]byte("0123456789abcdef"), 512<<10) // 8 MiB
 	contents := map[string][]byte{
 		"empty":                {},
@@ -46,6 +47,7 @@ func testRoundTrip(t *testing.T, s blobstore.Store) {
 		"blob/ab/large":        large,
 		"reflog/git%2fmain/01": []byte("entry"),
 		"a_b.c-d":              []byte("punctuation"),
+		longest:                []byte("long name"),
 	}
 	for k, want := range contents {
 		mustPut(t, s, k, want)
@@ -69,39 +71,41 @@ func testPutTwice(t *testing.T, s blobstore.Store) {
 	}
 }
 
-func testWrongSize(t *testing.T, s blobstore.Store) {
-	for _, size := range []int64{0, 4, 6} {
-		if err := s.Put(t.Context(), key, strings.NewReader("hello"), size); err == nil {
-			t.Errorf("Put of 5 bytes as %d succeeded", size)
-		}
-		expectMissing(t, s, key)
+// testPutDifferent writes two versions of one blob, as happens when a server
+// starts to compress differently. Either may be kept, but never a mix.
+func testPutDifferent(t *testing.T, s blobstore.Store) {
+	first, second := bytes.Repeat([]byte("1"), 100<<10), bytes.Repeat([]byte("2"), 90<<10)
+	mustPut(t, s, key, first)
+	mustPut(t, s, key, second)
+	got, err := read(t, s, key)
+	if err != nil || !bytes.Equal(got, first) && !bytes.Equal(got, second) {
+		t.Errorf("Get returned %d bytes, %v, want either version whole", len(got), err)
 	}
-	// A failed Put must not get in the way of a later one.
-	mustPut(t, s, key, []byte("hello"))
-	expect(t, s, key, []byte("hello"))
 }
 
 func testFailedRead(t *testing.T, s blobstore.Store) {
 	broken := errors.New("connection lost")
 	r := io.MultiReader(strings.NewReader("hel"), iotest.ErrReader(broken))
-	if err := s.Put(t.Context(), key, r, 5); !errors.Is(err, broken) {
+	if err := s.Put(t.Context(), key, r); !errors.Is(err, broken) {
 		t.Errorf("Put returned %v, want the reader's error", err)
 	}
 	expectMissing(t, s, key)
+	// A failed Put must not get in the way of a later one.
+	mustPut(t, s, key, []byte("hello"))
 }
 
 func testCancelledContext(t *testing.T, s blobstore.Store) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := s.Put(ctx, key, strings.NewReader("hello"), 5); !errors.Is(err, context.Canceled) {
+	if err := s.Put(ctx, key, strings.NewReader("hello")); !errors.Is(err, context.Canceled) {
 		t.Errorf("Put returned %v, want context.Canceled", err)
 	}
 	expectMissing(t, s, key)
 }
 
 func testInvalidKey(t *testing.T, s blobstore.Store) {
-	for _, k := range []string{"", "/a", "a/", "a//b", "../a", "a/../b", ".tmp/a", "A", "a b", `a\b`, "é", strings.Repeat("a", 2000)} {
-		if err := s.Put(t.Context(), k, strings.NewReader("x"), 1); !errors.Is(err, blobstore.ErrInvalidKey) {
+	for _, k := range []string{"", "/a", "a/", "a//b", "../a", "a/../b", ".tmp/a", "A", "a b", `a\b`, "é", strings.Repeat("a", 256), strings.Repeat("a/", 500) + "a"} {
+		if err := s.Put(t.Context(), k, strings.NewReader("x")); !errors.Is(err, blobstore.ErrInvalidKey) {
 			t.Errorf("Put(%.20q) returned %v, want ErrInvalidKey", k, err)
 		}
 		if r, err := s.Get(t.Context(), k); !errors.Is(err, blobstore.ErrInvalidKey) {
@@ -117,18 +121,23 @@ func testInvalidKey(t *testing.T, s blobstore.Store) {
 }
 
 // testConcurrentPuts writes the same few keys from many goroutines while
-// others read them. A reader may find nothing, but never part of a blob.
+// others read them. Each writer has a version of its own. A reader may find
+// nothing or any whole version, but never part of one or a mix.
 func testConcurrentPuts(t *testing.T, s blobstore.Store) {
 	const keys, workers = 4, 8
-	content := func(k int) []byte { return bytes.Repeat([]byte{byte('a' + k)}, 256<<10) }
+	content := func(worker int) []byte { return bytes.Repeat([]byte{byte('a' + worker)}, 256<<10-worker) }
 	name := func(k int) string { return fmt.Sprintf("blob/%02d/shared", k) }
+	check := func(got []byte) {
+		if len(got) == 0 || !bytes.Equal(got, content(int(got[0]-'a'))) {
+			t.Errorf("Get returned a partial or mixed blob of %d bytes", len(got))
+		}
+	}
 
 	var wg sync.WaitGroup
-	for range workers {
+	for w := range workers {
 		wg.Go(func() {
 			for k := range keys {
-				want := content(k)
-				if err := s.Put(t.Context(), name(k), bytes.NewReader(want), int64(len(want))); err != nil {
+				if err := s.Put(t.Context(), name(k), bytes.NewReader(content(w))); err != nil {
 					t.Errorf("Put: %v", err)
 				}
 			}
@@ -141,21 +150,26 @@ func testConcurrentPuts(t *testing.T, s blobstore.Store) {
 				}
 				if err != nil {
 					t.Errorf("Get: %v", err)
-				} else if !bytes.Equal(got, content(k)) {
-					t.Errorf("Get returned a partial or wrong blob of %d bytes", len(got))
+				} else {
+					check(got)
 				}
 			}
 		})
 	}
 	wg.Wait()
 	for k := range keys {
-		expect(t, s, name(k), content(k))
+		got, err := read(t, s, name(k))
+		if err != nil {
+			t.Errorf("Get: %v", err)
+		} else {
+			check(got)
+		}
 	}
 }
 
 func mustPut(t *testing.T, s blobstore.Store, key string, content []byte) {
 	t.Helper()
-	if err := s.Put(t.Context(), key, bytes.NewReader(content), int64(len(content))); err != nil {
+	if err := s.Put(t.Context(), key, bytes.NewReader(content)); err != nil {
 		t.Fatalf("Put(%q): %v", key, err)
 	}
 }

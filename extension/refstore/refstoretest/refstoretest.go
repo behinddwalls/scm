@@ -2,6 +2,7 @@
 package refstoretest
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ func Run(t *testing.T, open func(t *testing.T) func(repo string) refstore.Store)
 		{"Update", testUpdate},
 		{"UpdateMismatch", testUpdateMismatch},
 		{"List", testList},
+		{"InvalidLimit", testInvalidLimit},
 		{"InvalidName", testInvalidName},
 		{"CancelledContext", testCancelledContext},
 		{"ConcurrentCreates", testConcurrentCreates},
@@ -61,6 +63,7 @@ func testCreateAndGet(t *testing.T, s refstore.Store) {
 		ref(strings.Repeat("n", 255), 4),
 		deleted,
 		{Name: "bare", Version: 1},
+		{Name: "long", Version: 1, Entry: bytes.Repeat([]byte{0xff}, refstore.MaxEntryLen)},
 	}
 	for _, r := range names {
 		mustCreate(t, s, r)
@@ -156,6 +159,15 @@ func testList(t *testing.T, s refstore.Store) {
 		}
 		if !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("List(%q, %q, %d) returned %q, want %q", tt.prefix, tt.after, tt.limit, got, tt.want)
+		}
+	}
+}
+
+func testInvalidLimit(t *testing.T, s refstore.Store) {
+	mustCreate(t, s, ref("main", 1))
+	for _, limit := range []int{0, -1} {
+		if refs, err := s.List(t.Context(), "", "", limit); !errors.Is(err, refstore.ErrInvalidLimit) {
+			t.Errorf("List with limit %d returned %d refs, %v, want ErrInvalidLimit", limit, len(refs), err)
 		}
 	}
 }

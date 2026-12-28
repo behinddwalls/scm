@@ -6,6 +6,8 @@ changeset each ref points to.
 
 This is early work. What exists so far:
 
+- `api/scm/v1/scm.proto`: the server's API, and the best place to start
+  reading.
 - `object`: the immutable objects (blobs, trees and changesets), their IDs and
   their encoding.
 - `extension/blobstore`: the contract for storing those objects, a local disk

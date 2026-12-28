@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/blobstore/blobstoretest"
@@ -20,7 +21,7 @@ func TestContract(t *testing.T) {
 
 func TestReopen(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "new", "store")
-	if err := open(t, root).Put(t.Context(), "blob/a", strings.NewReader("kept"), 4); err != nil {
+	if err := open(t, root).Put(t.Context(), "blob/a", strings.NewReader("kept")); err != nil {
 		t.Fatal(err)
 	}
 	r, err := open(t, root).Get(t.Context(), "blob/a")
@@ -35,7 +36,7 @@ func TestReopen(t *testing.T) {
 
 func TestFailedPutLeavesNoFiles(t *testing.T) {
 	root := t.TempDir()
-	if err := open(t, root).Put(t.Context(), "blob/a", strings.NewReader("short"), 10); err == nil {
+	if err := open(t, root).Put(t.Context(), "blob/a", iotest.ErrReader(io.ErrUnexpectedEOF)); err == nil {
 		t.Fatal("Put succeeded")
 	}
 	left, err := os.ReadDir(filepath.Join(root, ".tmp"))

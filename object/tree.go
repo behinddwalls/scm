@@ -91,11 +91,11 @@ func (t Tree) validate() error {
 	return nil
 }
 
-// Encode returns the tree's canonical encoding, or an error if the tree is not
-// valid.
-func (t Tree) Encode() ([]byte, error) {
+// Encode returns the tree's ID and canonical encoding, or an error if the
+// tree is not valid.
+func (t Tree) Encode() (ID, []byte, error) {
 	if err := t.validate(); err != nil {
-		return nil, err
+		return ID{}, nil, err
 	}
 	b := []byte{encodingVersion}
 	b = binary.AppendUvarint(b, uint64(len(t.Entries)))
@@ -104,7 +104,7 @@ func (t Tree) Encode() ([]byte, error) {
 		b = appendString(b, e.Name)
 		b = appendID(b, e.ID)
 	}
-	return b, nil
+	return Sum(KindTree, b), b, nil
 }
 
 // DecodeTree reads a tree. It accepts only what Encode produces.

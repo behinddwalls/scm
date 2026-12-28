@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"maps"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -35,7 +36,11 @@ type Changeset struct {
 	// Tree is the whole repository after this changeset, so reading files
 	// never means replaying history.
 	Tree ID
-	// Changes is sorted by the bytes of the paths.
+	// Changes lists every path that differs from the first parent, or every
+	// path if there is none, sorted by bytes. The server works it out, so it
+	// has the files that went because their directory became a file, and
+	// nothing that stayed the same. The same edit thus always gives the same
+	// list.
 	Changes   []Change
 	Author    Signature // who wrote the change
 	Committer Signature // who recorded it here
@@ -58,6 +63,24 @@ func (s Signature) validate() error {
 	return nil
 }
 
+// checkInside refuses a change to a path inside another changed path, unless
+// one of them goes and the other comes. A path can't be a file and a directory
+// at once, neither before the changeset nor after it.
+func checkInside(earlier []Change, ch Change) error {
+	for i := range len(ch.Path) {
+		if ch.Path[i] != '/' {
+			continue
+		}
+		j, found := slices.BinarySearchFunc(earlier, ch.Path[:i], func(e Change, path string) int {
+			return strings.Compare(e.Path, path)
+		})
+		if found && earlier[j].Deleted == ch.Deleted {
+			return invalidf("%q can't be a file with %q inside it", earlier[j].Path, ch.Path)
+		}
+	}
+	return nil
+}
+
 func (c Changeset) validate() error {
 	for _, p := range c.Parents {
 		if p.IsZero() {
@@ -73,6 +96,9 @@ func (c Changeset) validate() error {
 		}
 		if i > 0 && c.Changes[i-1].Path >= ch.Path {
 			return invalidf("change %q is out of order or repeated", ch.Path)
+		}
+		if err := checkInside(c.Changes[:i], ch); err != nil {
+			return err
 		}
 		if ch.Deleted {
 			if ch.Mode != 0 || !ch.ID.IsZero() {
@@ -122,11 +148,11 @@ func (d *decoder) signature() Signature {
 	return s
 }
 
-// Encode returns the changeset's canonical encoding, or an error if the
+// Encode returns the changeset's ID and canonical encoding, or an error if the
 // changeset is not valid.
-func (c Changeset) Encode() ([]byte, error) {
+func (c Changeset) Encode() (ID, []byte, error) {
 	if err := c.validate(); err != nil {
-		return nil, err
+		return ID{}, nil, err
 	}
 	b := []byte{encodingVersion}
 	b = binary.AppendUvarint(b, uint64(len(c.Parents)))
@@ -150,7 +176,7 @@ func (c Changeset) Encode() ([]byte, error) {
 		b = appendString(b, k)
 		b = appendString(b, c.Labels[k])
 	}
-	return b, nil
+	return Sum(KindChangeset, b), b, nil
 }
 
 // DecodeChangeset reads a changeset. It accepts only what Encode produces.
