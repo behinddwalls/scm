@@ -193,8 +193,11 @@ func TestStore(t *testing.T) {
 }
 ```
 
-To run a server with it, copy `cmd/scm-server` and return your store from the
-factory in `stores.go`.
+To run a server with it, make a copy of this repository and return your store
+from the factory in `cmd/scm-server/stores.go`. You can also write a small
+server program in a repository of your own, as
+[the design doc](docs/design.md#adding-your-own) shows. That one has no
+`recover` command yet, which [restoring a backup](#backups) may need.
 
 ## Licence
 

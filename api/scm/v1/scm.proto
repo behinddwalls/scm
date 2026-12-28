@@ -307,8 +307,8 @@ service RefService {
   rpc ListRefs(ListRefsRequest) returns (ListRefsResponse);
   // CreateRef creates a ref. It fails with ALREADY_EXISTS if the ref is there,
   // unless it points at the same changeset, so that sending the request again
-  // is safe. Creating "main" is what starts a repository. Names starting with
-  // "git/" are for importing.
+  // is safe. Creating its first ref, normally "main", is what starts a
+  // repository. Names starting with "git/" are for importing.
   rpc CreateRef(CreateRefRequest) returns (CreateRefResponse);
   // Land moves a ref to include a changeset, and any of its ancestors that the
   // ref does not have yet. If the ref has moved on since, the server rebases
