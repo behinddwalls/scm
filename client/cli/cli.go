@@ -64,6 +64,7 @@ func New(app *App) *cobra.Command {
 		newStatusCommand(app),
 		newDiffCommand(app),
 		newSyncCommand(app),
+		newBranchCommand(app),
 		newLogCommand(app),
 		newShowCommand(app),
 		newCatCommand(app),
