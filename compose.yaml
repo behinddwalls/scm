@@ -1,0 +1,55 @@
+# Postgres and SeaweedFS for development and integration tests.
+#
+#   docker compose up -d --wait
+#
+# The passwords here are for local use only, so every port is published on
+# loopback. Set SCM_POSTGRES_PORT or SCM_S3_PORT if a port is already taken.
+name: scm
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: scm
+      POSTGRES_PASSWORD: scm
+      POSTGRES_DB: scm
+    ports:
+      - "127.0.0.1:${SCM_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Checks over TCP: the image's first start runs a temporary server that
+      # answers only on the Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "scm", "-d", "scm"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # An S3 stand-in. The access key and secret are both checked, so requests
+  # must be signed as they are for AWS.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59
+    command:
+      - mini
+      - -bucket=scm
+      - -webdav=false
+      - -admin.ui=false
+      - -mq.broker=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: scm
+      AWS_SECRET_ACCESS_KEY: scm-secret
+    ports:
+      - "127.0.0.1:${SCM_S3_PORT:-8333}:8333"
+    volumes:
+      - seaweedfs:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8333/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres:
+  seaweedfs:
