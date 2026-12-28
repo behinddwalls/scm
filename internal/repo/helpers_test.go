@@ -88,7 +88,11 @@ func newServiceStores(t *testing.T) (blobFactory, refFactory) {
 
 func openRepo(t *testing.T, blobs blobFactory, refs refFactory) *Repo {
 	t.Helper()
-	r, err := NewService(Options{Blobs: blobs, Refs: refs, MaxBlobSize: 32 << 20}).Repo("test")
+	s, err := NewService(Options{Blobs: blobs, Refs: refs, MaxBlobSize: 32 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Repo("test")
 	if err != nil {
 		t.Fatal(err)
 	}

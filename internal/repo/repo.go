@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
+
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
@@ -58,6 +61,8 @@ type Options struct {
 	Logger *slog.Logger
 	// MaxBlobSize is the largest file accepted, in bytes.
 	MaxBlobSize int64
+	// Meters receives metrics. Without it, there are none.
+	Meters metric.MeterProvider
 	// Now is the clock. It defaults to time.Now.
 	Now func() time.Time
 }
@@ -67,17 +72,28 @@ type Service struct {
 	options Options
 	cache   *cache
 	landing keyedLock
+	lands   metric.Int64Histogram
 }
 
 // NewService returns a Service.
-func NewService(o Options) *Service {
+func NewService(o Options) (*Service, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{options: o, cache: newCache(cacheBytes)}
+	if o.Meters == nil {
+		o.Meters = noop.NewMeterProvider()
+	}
+	lands, err := o.Meters.Meter("github.com/behinddwalls/scm/internal/repo").Int64Histogram("scm.land.attempts",
+		metric.WithDescription("How many attempts each land took, by result. More than one means that others moved the ref first, or that a write failed."),
+		metric.WithUnit("{attempt}"),
+		metric.WithExplicitBucketBoundaries(1, 2, 3, 5, 10, maxAttempts))
+	if err != nil {
+		return nil, err
+	}
+	return &Service{options: o, cache: newCache(cacheBytes), lands: lands}, nil
 }
 
 // Repo is one repository.

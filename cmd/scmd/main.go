@@ -90,7 +90,13 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer closeRefs()
 
-	s, err := server.New(server.Options{Blobs: blobs, Refs: refs, Auth: tokens, Logger: logger, Version: buildVersion()})
+	t, err := startTelemetry(ctx, c, logger)
+	if err != nil {
+		return err
+	}
+	defer t.stop(logger)
+
+	s, err := server.New(server.Options{Blobs: blobs, Refs: refs, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
 	if err != nil {
 		return err
 	}
@@ -98,7 +104,7 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore)
+	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore, "traces", c.traces, "metrics", c.metrics)
 	err = s.Run(ctx, l)
 	logger.Info("stopped", "error", err)
 	return err
