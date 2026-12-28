@@ -1,13 +1,10 @@
 package gitimport
 
 import (
-	"bytes"
-	"context"
 	"errors"
-	"fmt"
-	"maps"
+	"io"
 	"net/http"
-	"net/http/httptest"
+	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +12,9 @@ import (
 	"connectrpc.com/connect"
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
-	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/server/servertest"
 )
 
 const (
@@ -25,209 +22,128 @@ const (
 	testMaxBlobSize = 3 << 20
 )
 
-// file is what the test server knows about one path.
-type file struct {
-	mode scmv1.Mode
-	blob string
-}
-
-// server implements the calls an import makes and keeps everything in memory.
-// It is stricter than the real server where it can be, so that a sloppy import
-// fails here.
+// server is a real scm server, behind a connection that a test can break.
 type server struct {
-	scmv1connect.UnimplementedServerServiceHandler
-	scmv1connect.UnimplementedBlobServiceHandler
-	scmv1connect.UnimplementedRefServiceHandler
-	scmv1connect.UnimplementedImportServiceHandler
-
+	t      *testing.T
 	client *remote.Client
 
-	mu      sync.Mutex
-	blobs   map[string]bool
-	commits map[string]*scmv1.GitCommit
-	files   map[string]map[string]file // every file, by git commit
-	refs    map[string]string          // holds git commits
-	landed  bool                       // something was landed on main
-
-	failAfter int // fail once this many commits are recorded
-	failPut   bool
+	mu sync.Mutex
+	// remaining is how many more calls of a method get through. Methods that
+	// are not in it always do.
+	remaining map[string]int
 }
 
 func newServer(t *testing.T) *server {
-	s := &server{
-		blobs:   make(map[string]bool),
-		commits: make(map[string]*scmv1.GitCommit),
-		files:   make(map[string]map[string]file),
-		refs:    make(map[string]string),
-	}
-	mux := http.NewServeMux()
-	mux.Handle(scmv1connect.NewServerServiceHandler(s))
-	mux.Handle(scmv1connect.NewBlobServiceHandler(s))
-	mux.Handle(scmv1connect.NewRefServiceHandler(s))
-	mux.Handle(scmv1connect.NewImportServiceHandler(s))
-	h := httptest.NewServer(mux)
-	t.Cleanup(h.Close)
-	s.client = remote.New(h.Client(), h.URL, "token")
+	t.Helper()
+	o := servertest.Options(t)
+	o.MaxBlobSize = testMaxBlobSize
+	s := &server{t: t}
+	s.client = remote.New(&http.Client{Transport: s}, servertest.Start(t, o), servertest.Token)
 	return s
 }
 
-func invalid(format string, args ...any) error {
-	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, args...))
-}
-
-func (s *server) GetInfo(context.Context, *connect.Request[scmv1.GetInfoRequest]) (*connect.Response[scmv1.GetInfoResponse], error) {
-	return connect.NewResponse(&scmv1.GetInfoResponse{MaxBlobSize: testMaxBlobSize}), nil
-}
-
-func (s *server) FindMissingBlobs(_ context.Context, req *connect.Request[scmv1.FindMissingBlobsRequest]) (*connect.Response[scmv1.FindMissingBlobsResponse], error) {
-	if len(req.Msg.Ids) > maxItems {
-		return nil, invalid("too many IDs")
-	}
-	resp := &scmv1.FindMissingBlobsResponse{}
-	for _, id := range req.Msg.Ids {
-		if !s.blobs[id] {
-			resp.MissingIds = append(resp.MissingIds, id)
+func (s *server) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !s.allow(path.Base(r.URL.Path)) {
+		if r.Body != nil {
+			io.Copy(io.Discard, r.Body)
+			r.Body.Close()
 		}
+		return nil, errors.New("connection lost")
 	}
-	return connect.NewResponse(resp), nil
+	return http.DefaultTransport.RoundTrip(r)
 }
 
-func (s *server) store(content []byte) (string, error) {
+func (s *server) allow(method string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := object.Sum(object.KindBlob, content).String()
-	if s.blobs[id] {
-		return "", invalid("blob %s was uploaded twice", id)
+	n, limited := s.remaining[method]
+	if limited && n > 0 {
+		s.remaining[method]--
 	}
-	s.blobs[id] = true
-	return id, nil
+	return !limited || n > 0
 }
 
-func (s *server) UploadBlobs(_ context.Context, req *connect.Request[scmv1.UploadBlobsRequest]) (*connect.Response[scmv1.UploadBlobsResponse], error) {
-	if s.failPut {
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("disk full"))
-	}
-	resp := &scmv1.UploadBlobsResponse{}
-	for _, content := range req.Msg.Contents {
-		if len(content) > 1<<20 {
-			return nil, invalid("blob is too large to upload with others")
-		}
-		id, err := s.store(content)
-		if err != nil {
-			return nil, err
-		}
-		resp.Ids = append(resp.Ids, id)
-	}
-	return connect.NewResponse(resp), nil
+func (s *server) limit(remaining map[string]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.remaining = remaining
 }
 
-func (s *server) UploadBlob(_ context.Context, stream *connect.ClientStream[scmv1.UploadBlobRequest]) (*connect.Response[scmv1.UploadBlobResponse], error) {
-	var first *scmv1.UploadBlobRequest
-	var content bytes.Buffer
-	for stream.Receive() {
-		if first == nil {
-			first = stream.Msg()
-		}
-		if len(stream.Msg().Data) > 1<<20 {
-			return nil, invalid("piece is too large")
-		}
-		content.Write(stream.Msg().Data)
-	}
-	if err := stream.Err(); err != nil {
-		return nil, err
-	}
-	id, err := s.store(content.Bytes())
+// refs returns the changeset that each ref points at.
+func (s *server) refs() map[string]string {
+	s.t.Helper()
+	resp, err := s.client.Refs.ListRefs(s.t.Context(), connect.NewRequest(&scmv1.ListRefsRequest{Repo: testRepo}))
 	if err != nil {
-		return nil, err
+		s.t.Fatal(err)
 	}
-	if id != first.Id || int64(content.Len()) != first.Size {
-		return nil, invalid("content does not match its ID or size")
+	refs := make(map[string]string)
+	for _, r := range resp.Msg.Refs {
+		refs[r.Name] = r.ChangesetId
 	}
-	return connect.NewResponse(&scmv1.UploadBlobResponse{}), nil
+	return refs
 }
 
-func (s *server) FindImportedCommits(_ context.Context, req *connect.Request[scmv1.FindImportedCommitsRequest]) (*connect.Response[scmv1.FindImportedCommitsResponse], error) {
-	if len(req.Msg.GitCommits) > maxItems {
-		return nil, invalid("too many commits")
+// imported returns the changesets that git commits became. Those that were not
+// imported are left out.
+func (s *server) imported(commits ...string) map[string]string {
+	s.t.Helper()
+	resp, err := s.client.Import.FindImportedCommits(s.t.Context(), connect.NewRequest(&scmv1.FindImportedCommitsRequest{Repo: testRepo, GitCommits: commits}))
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	resp := &scmv1.FindImportedCommitsResponse{}
-	for _, c := range req.Msg.GitCommits {
-		if s.commits[c] != nil {
-			resp.Commits = append(resp.Commits, &scmv1.ImportedCommit{GitCommit: c, ChangesetId: "cs-" + c})
-		}
+	ids := make(map[string]string)
+	for _, c := range resp.Msg.Commits {
+		ids[c.GitCommit] = c.ChangesetId
 	}
-	return connect.NewResponse(resp), nil
+	return ids
 }
 
-func (s *server) ImportCommits(_ context.Context, req *connect.Request[scmv1.ImportCommitsRequest]) (*connect.Response[scmv1.ImportCommitsResponse], error) {
-	resp := &scmv1.ImportCommitsResponse{}
-	for _, c := range req.Msg.Commits {
-		if s.failAfter > 0 && len(s.commits) == s.failAfter {
-			return nil, connect.NewError(connect.CodeUnavailable, errors.New("server went away"))
-		}
-		if err := s.importCommit(c); err != nil {
-			return nil, err
-		}
-		resp.Commits = append(resp.Commits, &scmv1.ImportedCommit{GitCommit: c.GitCommit, ChangesetId: "cs-" + c.GitCommit})
+func (s *server) changeset(revision string) *scmv1.Changeset {
+	s.t.Helper()
+	resp, err := s.client.Changesets.GetChangeset(s.t.Context(), connect.NewRequest(&scmv1.GetChangesetRequest{Repo: testRepo, Revision: revision}))
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	return connect.NewResponse(resp), nil
+	return resp.Msg.Changeset
 }
 
-func (s *server) importCommit(c *scmv1.GitCommit) error {
-	if s.commits[c.GitCommit] != nil {
-		return invalid("commit %s was sent twice", c.GitCommit)
+// files returns every file of a changeset, by path.
+func (s *server) files(c *scmv1.Changeset) map[string]remote.File {
+	s.t.Helper()
+	tree, err := object.ParseID(c.TreeId)
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	files := make(map[string]file)
-	for i, p := range c.ParentGitCommits {
-		if s.commits[p] == nil {
-			return invalid("parent %s is unknown", p)
-		}
-		if i == 0 {
-			maps.Copy(files, s.files[p])
-		}
+	files, err := s.client.ListFiles(s.t.Context(), testRepo, tree)
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	for _, ch := range c.Changes {
-		switch {
-		case object.ValidatePath(ch.Path) != nil:
-			return invalid("%q is not allowed", ch.Path)
-		case ch.Deleted:
-			delete(files, ch.Path) // it need not exist
-		case !s.blobs[ch.BlobId]:
-			return invalid("%q names a missing blob", ch.Path)
-		default:
-			files[ch.Path] = file{ch.Mode, ch.BlobId}
-		}
-	}
-	for path := range files {
-		for i, r := range path {
-			if _, ok := files[path[:i]]; ok && r == '/' {
-				return invalid("%q is inside a file", path)
-			}
-		}
-	}
-	s.commits[c.GitCommit], s.files[c.GitCommit] = c, files
-	return nil
+	return files
 }
 
-func (s *server) GetRef(_ context.Context, req *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {
-	commit, ok := s.refs[req.Msg.Name]
-	if !ok {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such ref"))
+// land changes a file on main without git.
+func (s *server) land(path, content string) {
+	s.t.Helper()
+	ctx := s.t.Context()
+	id := object.Sum(object.KindBlob, []byte(content))
+	err := s.client.Upload(ctx, testRepo, []remote.Blob{{
+		ID: id, Size: int64(len(content)), Name: path,
+		Open: func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(content)), nil },
+	}})
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	return connect.NewResponse(&scmv1.GetRefResponse{Ref: &scmv1.Ref{Name: req.Msg.Name, ChangesetId: "cs-" + commit}}), nil
-}
-
-func (s *server) FinishImport(_ context.Context, req *connect.Request[scmv1.FinishImportRequest]) (*connect.Response[scmv1.FinishImportResponse], error) {
-	head := req.Msg.HeadGitCommit
-	if s.commits[head] == nil || strings.HasPrefix(req.Msg.Branch, "refs/") {
-		return nil, invalid("bad head or branch")
+	created, err := s.client.Changesets.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{
+		Repo: testRepo, BaseId: s.refs()["main"], Message: "Edit here",
+		Changes: []*scmv1.Change{{Path: path, Mode: scmv1.Mode_MODE_FILE, BlobId: id.String()}},
+	}))
+	if err != nil {
+		s.t.Fatal(err)
 	}
-	if req.Msg.UpdateMain && !s.landed {
-		s.refs["main"] = head
+	landed, err := s.client.Refs.Land(ctx, connect.NewRequest(&scmv1.LandRequest{
+		Repo: testRepo, Ref: "main", ChangesetId: created.Msg.Changeset.Id, RequestId: "land",
+	}))
+	if err != nil || landed.Msg.GetLanded() == nil {
+		s.t.Fatalf("landing gave %v, %v", landed, err)
 	}
-	s.refs["git/"+req.Msg.Branch] = head
-	return connect.NewResponse(&scmv1.FinishImportResponse{
-		GitRef:      &scmv1.Ref{Name: "git/" + req.Msg.Branch, ChangesetId: "cs-" + head},
-		MainUpdated: !s.landed && s.refs["main"] == head,
-	}), nil
 }

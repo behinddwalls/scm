@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
+	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -93,23 +94,47 @@ func (r *repo) mustImport(s *server, branch string) Report {
 	return report
 }
 
-// check compares every commit on a branch with what the server has for it. It
-// asks git in other ways than the import does.
-func (r *repo) check(s *server, branch string) {
+// fill adds commits to trunk that each write one file, except that the first
+// writes firstFiles of them.
+func (r *repo) fill(commits, firstFiles int) {
 	r.t.Helper()
-	modes := map[string]scmv1.Mode{
-		"100644": scmv1.Mode_MODE_FILE, "100755": scmv1.Mode_MODE_EXECUTABLE, "120000": scmv1.Mode_MODE_SYMLINK,
+	var stream strings.Builder
+	for i := range commits {
+		fmt.Fprintf(&stream, "commit refs/heads/trunk\ncommitter A <a@example.com> %d +0000\ndata 1\nx", i)
+		files := 1
+		if i == 0 {
+			files = firstFiles
+		}
+		for f := range files {
+			content := fmt.Sprint(i, " ", f)
+			fmt.Fprintf(&stream, "\nM 100644 inline f%d\ndata %d\n%s", f, len(content), content)
+		}
+		stream.WriteString("\n")
 	}
-	for _, commit := range strings.Fields(r.git("rev-list", branch)) {
-		got := s.commits[commit]
-		if got == nil {
+	r.gitInput(stream.String(), "fast-import", "--quiet")
+}
+
+// check compares commits, given as git rev-list takes them, with the changesets
+// that the server has for them. It asks git in other ways than the import does.
+func (r *repo) check(s *server, revisions string) {
+	r.t.Helper()
+	modes := map[string]object.Mode{"100644": object.ModeFile, "100755": object.ModeExecutable, "120000": object.ModeSymlink}
+	for _, commit := range strings.Fields(r.git("rev-list", revisions)) {
+		parents := strings.Fields(r.git("log", "-1", "--format=%P", commit))
+		ids := s.imported(append(parents, commit)...)
+		if ids[commit] == "" {
 			r.t.Errorf("commit %s was not imported", commit)
 			continue
 		}
-		if parents := strings.Fields(r.git("log", "-1", "--format=%P", commit)); !slices.Equal(got.ParentGitCommits, parents) {
-			r.t.Errorf("commit %s has parents %v, want %v", commit, got.ParentGitCommits, parents)
+		got := s.changeset(ids[commit])
+		var wantParents []string
+		for _, p := range parents {
+			wantParents = append(wantParents, ids[p])
 		}
-		want := make(map[string]file)
+		if !slices.Equal(got.ParentIds, wantParents) {
+			r.t.Errorf("commit %s has parents %v, want %v", commit, got.ParentIds, wantParents)
+		}
+		want := make(map[string]remote.File)
 		for entry := range strings.SplitSeq(r.git("ls-tree", "-r", "-z", commit), "\x00") {
 			if entry == "" {
 				continue
@@ -125,10 +150,10 @@ func (r *repo) check(s *server, branch string) {
 				r.t.Fatal(err)
 			}
 			if len(content) <= testMaxBlobSize {
-				want[path] = file{mode, object.Sum(object.KindBlob, content).String()}
+				want[path] = remote.File{Mode: mode, ID: object.Sum(object.KindBlob, content)}
 			}
 		}
-		if files := s.files[commit]; !maps.Equal(files, want) {
+		if files := s.files(got); !maps.Equal(files, want) {
 			r.t.Errorf("commit %s has files\n%v\nwant\n%v", commit, files, want)
 		}
 	}
@@ -177,10 +202,15 @@ func TestImportEveryKindOfChange(t *testing.T) {
 
 	report := r.mustImport(s, "")
 	r.check(s, "trunk")
-	if want := (Report{Imported: 8, Head: "cs-" + r.git("rev-parse", "trunk"), MainUpdated: true}); !reflect.DeepEqual(report, want) {
+	head := r.git("rev-parse", "trunk")
+	ids := s.imported(head, first)
+	if want := (Report{Imported: 8, Head: ids[head], MainUpdated: true}); !reflect.DeepEqual(report, want) {
 		t.Errorf("got report %+v\nwant %+v", report, want)
 	}
-	got := s.commits[first]
+	if want := map[string]string{"main": ids[head], "git/trunk": ids[head]}; !maps.Equal(s.refs(), want) {
+		t.Errorf("got refs %v, want %v", s.refs(), want)
+	}
+	got := s.changeset(ids[first])
 	who := &scmv1.Signature{Name: "Ada AUTHOR", Email: "ada@example.com", UnixSeconds: 1700000000, OffsetMinutes: -210}
 	if !proto.Equal(got.Author, who) {
 		t.Errorf("author is %+v, want %+v", got.Author, who)
@@ -254,12 +284,13 @@ func TestImportOddCommits(t *testing.T) {
 	r.git("update-ref", "refs/heads/trunk", invalid)
 
 	report := r.mustImport(s, "")
-	c := s.commits[latin1]
+	ids := s.imported(latin1, invalid)
+	c := s.changeset(ids[latin1])
 	want := &scmv1.Signature{Name: "José", Email: "j@example.com", UnixSeconds: 5, OffsetMinutes: 330}
 	if !proto.Equal(c.Author, want) || strings.TrimSpace(c.Message) != "Café" {
 		t.Errorf("got author %v and message %q", c.Author, c.Message)
 	}
-	c = s.commits[invalid]
+	c = s.changeset(ids[invalid])
 	want = &scmv1.Signature{Name: "A", UnixSeconds: 5}
 	if !proto.Equal(c.Author, want) || c.Message != "\uFFFD\n" {
 		t.Errorf("got author %v and message %q", c.Author, c.Message)
@@ -272,32 +303,31 @@ func TestImportOddCommits(t *testing.T) {
 func TestImportAgain(t *testing.T) {
 	r := newRepo(t)
 	s := newServer(t)
-	for i := range 5 {
-		r.write("file", fmt.Sprint(i))
-		r.commit("x")
-	}
+	r.fill(maxCommits+5, 1)
 
-	s.failAfter = 3
-	if _, err := r.importTo(s, ""); err == nil || len(s.refs) != 0 {
-		t.Fatalf("got error %v and refs %v from an interrupted import", err, s.refs)
+	s.limit(map[string]int{"ImportCommits": 1})
+	if _, err := r.importTo(s, ""); connect.CodeOf(err) != connect.CodeUnavailable || len(s.refs()) != 0 {
+		t.Fatalf("got error %v and refs %v from an interrupted import", err, s.refs())
 	}
-	s.failAfter = 0
-	if report := r.mustImport(s, ""); report.Existing != 3 || report.Imported != 2 {
+	s.limit(nil)
+	if report := r.mustImport(s, ""); report.Existing != maxCommits || report.Imported != 5 {
 		t.Errorf("resuming gave %+v", report)
 	}
-	if report := r.mustImport(s, ""); report.Existing != 5 || report.Imported != 0 || !report.MainUpdated {
+	s.limit(map[string]int{"ImportCommits": 0, "UploadBlobs": 0})
+	if report := r.mustImport(s, ""); report.Existing != maxCommits+5 || report.Imported != 0 || !report.MainUpdated {
 		t.Errorf("importing with nothing new gave %+v", report)
 	}
+	s.limit(nil)
 
 	// Rewritten history replaces what the branch pointed to.
 	r.git("reset", "-q", "--hard", "HEAD~2")
 	r.write("file", "rewritten")
-	r.commit("y")
+	head := r.commit("y")
 	report := r.mustImport(s, "")
-	if report.Existing != 3 || report.Imported != 1 || s.refs["git/trunk"] != r.git("rev-parse", "HEAD") {
+	if report.Existing != maxCommits+3 || report.Imported != 1 || s.refs()["git/trunk"] != s.imported(head)[head] {
 		t.Errorf("importing rewritten history gave %+v", report)
 	}
-	r.check(s, "trunk")
+	r.check(s, "trunk~3..trunk")
 
 	// A named branch leaves main alone, and so does a landed change.
 	r.git("checkout", "-q", "-b", "release")
@@ -309,10 +339,12 @@ func TestImportAgain(t *testing.T) {
 	if fresh := newServer(t); !r.mustImport(fresh, "release").MainUpdated {
 		t.Error("importing a named branch into a new repository left it without main")
 	}
-	s.landed = true
-	r.commit("z")
-	if report := r.mustImport(s, ""); report.MainUpdated || s.refs["git/trunk"] != r.git("rev-parse", "HEAD") {
-		t.Errorf("importing over a landed change gave %+v", report)
+	s.land("file", "landed")
+	landed := s.refs()["main"]
+	head = r.commit("z")
+	report = r.mustImport(s, "")
+	if refs := s.refs(); report.MainUpdated || refs["main"] != landed || refs["git/trunk"] != s.imported(head)[head] {
+		t.Errorf("importing over a landed change gave %+v and refs %v", report, refs)
 	}
 }
 
@@ -326,39 +358,26 @@ func TestImportUnrelatedHistory(t *testing.T) {
 	second := newRepo(t)
 	second.write("b", "b")
 	head := second.commit("y")
-	before, blobs := maps.Clone(s.refs), len(s.blobs)
+	before := s.refs()
+	s.limit(map[string]int{"ImportCommits": 0, "UploadBlobs": 0, "FinishImport": 0})
 	if _, err := second.importTo(s, ""); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("importing another repository returned %v, want ErrNameTaken", err)
 	}
-	if !maps.Equal(s.refs, before) || len(s.blobs) != blobs {
-		t.Error("the refused import changed something")
-	}
+	s.limit(nil)
 
 	// A branch without shared history is fine as long as it replaces nothing.
 	second.git("branch", "pages")
 	report := second.mustImport(s, "pages")
-	if report.MainUpdated || s.refs["main"] != before["main"] || s.refs["git/pages"] != head {
-		t.Errorf("importing a new branch gave %+v and refs %v", report, s.refs)
+	want := map[string]string{"main": before["main"], "git/trunk": before["git/trunk"], "git/pages": s.imported(head)[head]}
+	if report.MainUpdated || !maps.Equal(s.refs(), want) {
+		t.Errorf("importing a new branch gave %+v and refs\n%v\nwant\n%v", report, s.refs(), want)
 	}
 }
 
 func TestImportManyCommitsAndFiles(t *testing.T) {
 	r := newRepo(t)
 	s := newServer(t)
-	var stream strings.Builder
-	for i := range 2*maxItems + 5 {
-		fmt.Fprintf(&stream, "commit refs/heads/trunk\ncommitter A <a@example.com> %d +0000\ndata 1\nx", i)
-		files := 1
-		if i == 0 {
-			files = maxItems + 5 // more than one batch of files in one commit
-		}
-		for f := range files {
-			content := fmt.Sprint(i, " ", f)
-			fmt.Fprintf(&stream, "\nM 100644 inline f%d\ndata %d\n%s", f, len(content), content)
-		}
-		stream.WriteString("\n")
-	}
-	r.gitInput(stream.String(), "fast-import", "--quiet")
+	r.fill(2*maxItems+5, maxItems+5) // more than one batch of each
 
 	var last [2]int
 	src, err := Open(t.Context(), "file://"+r.dir, SourceOptions{})
@@ -373,7 +392,7 @@ func TestImportManyCommitsAndFiles(t *testing.T) {
 	if want := [2]int{2*maxItems + 5, 2*maxItems + 5}; last != want {
 		t.Errorf("progress ended at %v, want %v", last, want)
 	}
-	if got := len(s.files[s.refs["git/trunk"]]); got != maxItems+5 {
+	if got := len(s.files(s.changeset("git/trunk"))); got != maxItems+5 {
 		t.Errorf("head has %d files", got)
 	}
 	if err := src.Close(); err != nil {
@@ -387,12 +406,13 @@ func TestImportManyCommitsAndFiles(t *testing.T) {
 func TestImportFailures(t *testing.T) {
 	r := newRepo(t)
 	r.write("file", "x")
-	r.commit("x")
+	head := r.commit("x")
 
 	s := newServer(t)
-	s.failPut = true
-	if _, err := r.importTo(s, ""); err == nil || !strings.Contains(err.Error(), "disk full") || len(s.commits) != 0 {
-		t.Errorf("got %v after a failed upload, with %d changesets", err, len(s.commits))
+	s.limit(map[string]int{"UploadBlobs": 0})
+	_, err := r.importTo(s, "")
+	if imported := s.imported(head); err == nil || !strings.Contains(err.Error(), "connection lost") || len(imported) != 0 {
+		t.Errorf("got %v after a failed upload, with changesets %v", err, imported)
 	}
 
 	src, err := Open(t.Context(), r.dir, SourceOptions{})
