@@ -1,8 +1,20 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 
-WORKFLOWS = glob(["workflows/*.yml"])
+WORKFLOWS = glob(
+    [
+        "workflows/*.yml",
+        "workflows/*.yaml",
+    ],
+    allow_empty = True,
+)
 
-ACTIONS = glob(["actions/*/action.yml"])
+ACTIONS = glob(
+    [
+        "actions/*/action.yml",
+        "actions/*/action.yaml",
+    ],
+    allow_empty = True,
+)
 
 # Finds mistakes in the workflows that GitHub would only show when they run.
 native_test(
