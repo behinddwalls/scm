@@ -13,12 +13,20 @@ This is early work. What exists so far:
 - `extension/blobstore`: the contract for storing those objects, a local disk
   implementation, and the tests every implementation must pass.
 - `extension/refstore`: the same for refs, with a SQLite implementation.
+- `cmd/scm` and `client`: the command line client. It can save a login, and has
+  the code that manages a checkout, but no commands that use it yet.
 
 ## Development
 
 ```sh
 go test -race ./...
 ```
+
+## Adding a command
+
+Each command is a file in `client/cli` with one function that takes the `App`
+and returns a `*cobra.Command`. Add it to the list in `New`. Keep the work
+itself in a package of its own, so that it can be tested without a terminal.
 
 ## Adding a store
 
