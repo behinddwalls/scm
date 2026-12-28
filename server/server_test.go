@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -432,45 +433,147 @@ func TestBadRequests(t *testing.T) {
 	}
 }
 
-// TestStorageFailure checks that a client is told to try again, and does not
-// see details that only the operator should.
+// failingRefs is a ref store with some calls replaced by a failure.
+type failingRefs struct {
+	refstore.Store
+	get, update error
+}
+
+func (f failingRefs) Get(ctx context.Context, name string) (refstore.Ref, error) {
+	if f.get != nil {
+		return refstore.Ref{}, f.get
+	}
+	return f.Store.Get(ctx, name)
+}
+
+func (f failingRefs) Update(ctx context.Context, ref refstore.Ref, old int64) error {
+	if f.update != nil {
+		return f.update
+	}
+	return f.Store.Update(ctx, ref, old)
+}
+
+// TestStorageFailure checks that a client is told whether to try again, and
+// that only the log has the details.
 func TestStorageFailure(t *testing.T) {
+	down := errors.New("dial postgres://secret@db: refused")
+	for name, tt := range map[string]struct {
+		open    error
+		refs    failingRefs
+		want    connect.Code
+		details string // in the log
+	}{
+		"opening fails": {open: down, want: connect.CodeUnavailable, details: "secret"},
+		"reading fails": {refs: failingRefs{get: down}, want: connect.CodeUnavailable, details: "secret"},
+		"the store times out": {
+			refs: failingRefs{get: fmt.Errorf("dial postgres://secret@db: %w", context.DeadlineExceeded)},
+			want: connect.CodeUnavailable, details: "secret",
+		},
+		"writing fails":         {refs: failingRefs{update: down}, want: connect.CodeUnavailable, details: "secret"},
+		"others keep moving it": {refs: failingRefs{update: refstore.ErrVersionMismatch}, want: connect.CodeAborted, details: "too many changes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			var log bytes.Buffer
+			o := options(t)
+			o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+			var broken atomic.Bool
+			refs := o.Refs
+			o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
+				store, err := refs.For(c)
+				if !broken.Load() {
+					return store, err
+				}
+				failing := tt.refs
+				failing.Store = store
+				return failing, tt.open
+			})
+			s, err := server.New(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := httptest.NewServer(s)
+			c := connectTo(h.URL, "writer")
+			create := func(base string) string {
+				t.Helper()
+				created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{
+					Repo: "demo", BaseId: base, Changes: []*scmv1.Change{file("f"+base, nil)},
+				}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return created.Msg.Changeset.Id
+			}
+			if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{nil}})); err != nil {
+				t.Fatal(err)
+			}
+			first := create("")
+			if _, err := c.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: "demo", Name: "main", ChangesetId: first})); err != nil {
+				t.Fatal(err)
+			}
+			second := create(first)
+
+			broken.Store(true)
+			_, err = c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: second, RequestId: "r"}))
+			if connect.CodeOf(err) != tt.want || strings.Contains(err.Error(), "secret") {
+				t.Errorf("got %v, want %v without details", err, tt.want)
+			}
+			h.Close() // so that nothing writes to the log any more
+			if text := log.String(); !strings.Contains(text, tt.details) || !strings.Contains(text, "repo=demo") {
+				t.Errorf("the log lacks %q or the repository:\n%s", tt.details, text)
+			}
+		})
+	}
+}
+
+// TestHealth checks that readiness depends on the stores and health does not.
+func TestHealth(t *testing.T) {
 	o := options(t)
-	broken := false
+	var broken atomic.Bool
 	refs := o.Refs
 	o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
-		if broken {
-			return nil, errors.New("dial postgres://secret@db")
+		if broken.Load() {
+			return nil, errors.New("down")
 		}
 		return refs.For(c)
 	})
 	url := start(t, o)
-	ready := func() int {
-		resp, err := http.Get(url + "/readyz")
+	get := func(path string, want int) {
+		t.Helper()
+		resp, err := http.Get(url + path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		return resp.StatusCode
+		if resp.StatusCode != want {
+			t.Errorf("%s returned %d, want %d", path, resp.StatusCode, want)
+		}
 	}
-	if code := ready(); code != http.StatusOK {
-		t.Errorf("readyz returned %d, want 200", code)
-	}
-	broken = true
-	_, err := connectTo(url, "reader").GetRef(t.Context(), connect.NewRequest(&scmv1.GetRefRequest{Repo: "demo", Name: "main"}))
-	if connect.CodeOf(err) != connect.CodeUnavailable || strings.Contains(err.Error(), "secret") {
-		t.Errorf("got %v, want UNAVAILABLE without details", err)
-	}
-	if code := ready(); code != http.StatusServiceUnavailable {
-		t.Errorf("readyz returned %d, want 503", code)
-	}
-	resp, err := http.Get(url + "/healthz")
+	get("/readyz", http.StatusOK)
+	broken.Store(true)
+	get("/readyz", http.StatusServiceUnavailable)
+	get("/healthz", http.StatusOK)
+}
+
+// TestRefusedTokenIsLogged checks that the operator can see it, without the
+// token itself.
+func TestRefusedTokenIsLogged(t *testing.T) {
+	var log bytes.Buffer
+	o := options(t)
+	o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	s, err := server.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("healthz returned %d, want 200", resp.StatusCode)
+	h := httptest.NewServer(s)
+	_, err = connectTo(h.URL, "mistyped").GetInfo(t.Context(), connect.NewRequest(&scmv1.GetInfoRequest{}))
+	if connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("got %v, want UNAUTHENTICATED", err)
+	}
+	h.Close()
+	if text := log.String(); !strings.Contains(text, "msg=refused") || !strings.Contains(text, "address=127.0.0.1") || strings.Contains(text, "mistyped") {
+		t.Errorf("the log is:\n%s", text)
 	}
 }
 

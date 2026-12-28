@@ -13,49 +13,64 @@ import (
 	"github.com/behinddwalls/scm/object"
 )
 
-// codes says how each kind of error reaches the client.
-var codes = []struct {
+// requestErrors are the kinds of errors that say what is wrong with a request.
+// Their text is meant for the client.
+var requestErrors = []struct {
 	err  error
 	code connect.Code
 }{
-	{auth.ErrUnauthenticated, connect.CodeUnauthenticated},
 	{repo.ErrInvalid, connect.CodeInvalidArgument},
 	{object.ErrInvalid, connect.CodeInvalidArgument},
 	{repo.ErrNotFound, connect.CodeNotFound},
 	{repo.ErrAlreadyExists, connect.CodeAlreadyExists},
-	{repo.ErrContention, connect.CodeAborted},
-	{context.Canceled, connect.CodeCanceled},
-	{context.DeadlineExceeded, connect.CodeDeadlineExceeded},
 }
 
-// toConnectError gives an error its code. An error of no known kind comes from
-// storage or from a bug. Its text may hold addresses or keys, so it goes to the
-// log and the client gets a general one.
-func toConnectError(ctx context.Context, logger *slog.Logger, err error) error {
+// toConnectError returns what to tell the client about an error. Any error that
+// is not about the request may come from storage and hold addresses or keys, so
+// the client gets a fixed text. The caller must log the original.
+func toConnectError(ctx context.Context, err error) *connect.Error {
 	var known *connect.Error
-	if err == nil || errors.As(err, &known) {
-		return err
+	if errors.As(err, &known) {
+		return known
 	}
-	for _, c := range codes {
-		if errors.Is(err, c.err) {
-			return connect.NewError(c.code, err)
+	for _, r := range requestErrors {
+		if errors.Is(err, r.err) {
+			return connect.NewError(r.code, err)
 		}
 	}
-	logger.ErrorContext(ctx, "request failed", "error", err)
-	return connect.NewError(connect.CodeUnavailable, errors.New("the server could not do this now, and its log says why"))
+	code, text := connect.CodeUnavailable, "the server could not do this now, and its log says why"
+	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		code, text = connect.CodeUnauthenticated, "the access token is missing or not valid"
+	case errors.Is(err, repo.ErrContention):
+		code, text = connect.CodeAborted, "others kept moving the ref first, so try again"
+	// Only the request's own context counts. A store can also give up on
+	// something by itself, and that is the server's problem.
+	case errors.Is(ctx.Err(), context.Canceled):
+		code, text = connect.CodeCanceled, "the request was canceled"
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		code, text = connect.CodeDeadlineExceeded, "the request took longer than its time limit"
+	}
+	return connect.NewError(code, errors.New(text))
 }
 
 // interceptor turns errors into the API's codes, and logs every call.
 type interceptor struct{ logger *slog.Logger }
 
 func (i *interceptor) finish(ctx context.Context, procedure string, start time.Time, err error) error {
-	err = toConnectError(ctx, i.logger, err)
-	code := "ok"
-	if err != nil {
-		code = connect.CodeOf(err).String()
+	c := callOf(ctx)
+	attrs := []any{"procedure", procedure, "caller", c.caller.Name, "repo", c.repo, "duration", time.Since(start)}
+	if err == nil {
+		i.logger.InfoContext(ctx, "call", append(attrs, "code", "ok")...)
+		return nil
 	}
-	i.logger.InfoContext(ctx, "call", "procedure", procedure, "caller", callerOf(ctx).Name, "code", code, "duration", time.Since(start))
-	return err
+	told := toConnectError(ctx, err)
+	level := slog.LevelInfo
+	if told.Code() == connect.CodeUnavailable {
+		level = slog.LevelError
+	}
+	i.logger.Log(ctx, level, "call", append(attrs, "code", told.Code().String(), "error", err)...)
+	return told
 }
 
 func (i *interceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {

@@ -157,7 +157,20 @@ func (s *Server) ready(ctx context.Context) error {
 	return nil
 }
 
-type callerKey struct{}
+// call is what is known about the call in progress. It is kept in the context.
+type call struct {
+	caller auth.Identity
+	repo   string // set by open
+}
+
+type callKey struct{}
+
+func callOf(ctx context.Context) *call {
+	if c, ok := ctx.Value(callKey{}).(*call); ok {
+		return c
+	}
+	return &call{}
+}
 
 // authenticate finds out who is calling before anything reads the request's
 // body, and refuses those it does not know.
@@ -173,24 +186,23 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			caller, err = s.options.Auth.Authenticate(r.Context(), token)
 		}
 		if err != nil {
-			errorWriter.Write(w, r, toConnectError(r.Context(), s.options.Logger, err))
+			told := toConnectError(r.Context(), err)
+			s.options.Logger.WarnContext(r.Context(), "refused", "procedure", r.URL.Path, "address", r.RemoteAddr, "code", told.Code().String(), "error", err)
+			errorWriter.Write(w, r, told)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callKey{}, &call{caller: caller})))
 	})
-}
-
-func callerOf(ctx context.Context) auth.Identity {
-	caller, _ := ctx.Value(callerKey{}).(auth.Identity)
-	return caller
 }
 
 // open returns a repository if the caller has at least the given access.
 func (s *Server) open(ctx context.Context, name string, need auth.Access) (*repo.Repo, repo.Person, error) {
-	caller := callerOf(ctx)
 	if err := repo.ValidateRepoName(name); err != nil {
 		return nil, repo.Person{}, err
 	}
+	c := callOf(ctx)
+	c.repo = name
+	caller := c.caller
 	have, err := s.options.Auth.Access(ctx, caller, name)
 	if err != nil {
 		return nil, repo.Person{}, fmt.Errorf("look up access: %w", err)

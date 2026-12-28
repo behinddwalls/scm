@@ -282,5 +282,8 @@ func (r *Repo) retry(ctx context.Context, ref string, attempt func() (done bool,
 			return ctx.Err()
 		}
 	}
-	return errors.Join(fmt.Errorf("ref %s: %w", ref, ErrContention), last)
+	if last != nil {
+		return fmt.Errorf("ref %s: %w", ref, last)
+	}
+	return fmt.Errorf("ref %s: %w", ref, ErrContention)
 }

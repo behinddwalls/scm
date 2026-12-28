@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"io"
 
 	"connectrpc.com/connect"
@@ -103,21 +102,23 @@ func (u *uploadReader) Read(p []byte) (int, error) {
 // download is a blob on its way to a client. A small one is already in memory.
 type download struct {
 	size    int64
-	content []byte
-	rest    io.ReadCloser // set if it is not small
+	content []byte // unless it is large
 	err     error
 }
 
-func startDownload(ctx context.Context, r *repo.Repo, id object.ID) (d download) {
+// startDownload reads a small blob. It only looks up the size of a large one,
+// because a store may drop a connection that waits for its turn.
+func startDownload(ctx context.Context, r *repo.Repo, id object.ID) download {
 	size, rc, err := r.OpenBlob(ctx, id)
 	if err != nil {
 		return download{err: err}
 	}
+	defer rc.Close()
 	if size > smallBlob {
-		return download{size: size, rest: rc}
+		return download{size: size}
 	}
 	content, err := io.ReadAll(rc)
-	return download{size: size, content: content, err: errors.Join(err, rc.Close())}
+	return download{size: size, content: content, err: err}
 }
 
 func (s *Server) DownloadBlobs(ctx context.Context, req *connect.Request[scmv1.DownloadBlobsRequest], stream *connect.ServerStream[scmv1.DownloadBlobsResponse]) error {
@@ -130,9 +131,10 @@ func (s *Server) DownloadBlobs(ctx context.Context, req *connect.Request[scmv1.D
 		return err
 	}
 
-	// Blobs are opened a few ahead of the one being sent, so that many small
-	// ones do not each wait for the store.
+	// Blobs are read a few ahead of the one being sent, so that many small ones
+	// do not each wait for the store.
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	queue := make(chan chan download, readAhead)
 	go func() {
 		defer close(queue)
@@ -146,39 +148,34 @@ func (s *Server) DownloadBlobs(ctx context.Context, req *connect.Request[scmv1.D
 			go func() { next <- startDownload(ctx, r, id) }()
 		}
 	}()
-	defer func() {
-		cancel()
-		for next := range queue { // close those that were not sent
-			if d := <-next; d.rest != nil {
-				d.rest.Close()
-			}
-		}
-	}()
-
-	for i := range ids {
+	for i, id := range ids {
 		next, ok := <-queue
 		if !ok {
 			return ctx.Err()
 		}
-		if err := sendDownload(stream, int32(i), <-next); err != nil {
+		if err := sendDownload(ctx, stream, r, int32(i), id, <-next); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func sendDownload(stream *connect.ServerStream[scmv1.DownloadBlobsResponse], index int32, d download) error {
+func sendDownload(ctx context.Context, stream *connect.ServerStream[scmv1.DownloadBlobsResponse], r *repo.Repo, index int32, id object.ID, d download) error {
 	if d.err != nil {
 		return d.err
 	}
-	if d.rest == nil {
+	if d.size <= smallBlob {
 		return stream.Send(&scmv1.DownloadBlobsResponse{Index: index, Size: d.size, Data: d.content, Last: true})
 	}
-	defer d.rest.Close()
-	return sendPieces(d.rest, d.size, func(piece []byte, first, last bool) error {
+	size, content, err := r.OpenBlob(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer content.Close()
+	return sendPieces(content, size, func(piece []byte, first, last bool) error {
 		msg := &scmv1.DownloadBlobsResponse{Index: index, Data: piece, Last: last}
 		if first {
-			msg.Size = d.size
+			msg.Size = size
 		}
 		return stream.Send(msg)
 	})

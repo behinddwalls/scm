@@ -17,7 +17,7 @@ import (
 // ServerService
 
 func (s *Server) GetInfo(ctx context.Context, _ *connect.Request[scmv1.GetInfoRequest]) (*connect.Response[scmv1.GetInfoResponse], error) {
-	caller := callerOf(ctx)
+	caller := callOf(ctx).caller
 	return connect.NewResponse(&scmv1.GetInfoResponse{
 		Version:     s.options.Version,
 		MaxBlobSize: s.options.MaxBlobSize,
