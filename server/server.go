@@ -85,7 +85,7 @@ func New(o Options) (*Server, error) {
 	}
 	repos, err := repo.NewService(repo.Options{
 		Blobs: measuredBlobs{o.Blobs, measure}, Refs: measuredRefs{o.Refs, measure},
-		Logger: o.Logger, Meters: o.Meters, MaxBlobSize: o.MaxBlobSize,
+		Meters: o.Meters, MaxBlobSize: o.MaxBlobSize,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("server: %w", err)
