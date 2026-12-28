@@ -27,7 +27,7 @@ config_setting(
     for platform in PLATFORMS
 ]
 
-# To run it: bazel run //tools:buf -- <arguments>
+# To run it: ./bazel run //tools:buf -- <arguments>
 native_binary(
     name = "buf",
     src = ":buf_file",

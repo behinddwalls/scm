@@ -8,13 +8,13 @@ explains how it works and why. Read the part about landing before you change
 ## Check your work
 
 ```sh
-make tidy            # formats, and updates BUILD.bazel files and generated code
-bazel test //...     # builds, vets and tests everything, with the race detector
+make tidy              # formats, and updates BUILD.bazel files and generated code
+./bazel test //...     # builds, vets and tests everything, with the race detector
 ```
 
-Use Bazel and not the `go` command, so that everyone builds with the same
-versions of everything. Tests start their own Postgres and S3 server, so nothing
-is skipped.
+Use `./bazel`, which downloads the right version of Bazel, and not the `go`
+command, so that everyone builds with the same versions of everything. Tests
+start their own Postgres and S3 server, so nothing is skipped.
 
 The end-to-end test needs Docker and is described in the README. Run it when you
 change the image, `compose.yaml`, or a command's name or output. CI runs
