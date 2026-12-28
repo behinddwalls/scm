@@ -3,9 +3,12 @@ name: release
 # Publishes scm for everyone to download. To release a commit of main:
 #
 #   git tag v1.2.3 && git push origin v1.2.3
+#
+# Other tags, such as v1.2.3-rc1, publish nothing, because the install command in
+# the README would give that version to everyone.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
 
 permissions: {}
 
