@@ -1,0 +1,34 @@
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
+
+WORKFLOWS = glob(["workflows/*.yml"])
+
+ACTIONS = glob(["actions/*/action.yml"])
+
+# Finds mistakes in the workflows that GitHub would only show when they run.
+native_test(
+    name = "actionlint_test",
+    size = "small",
+    src = "//tools:actionlint",
+    out = "actionlint",
+    args = [
+        # It would use these two programs if the machine had them.
+        "-shellcheck=",
+        "-pyflakes=",
+        # Version 1.7.12 doesn't know "$/", for an action in this repository.
+        "-ignore=specifying.action..[$$]/",
+    ] + ["$(rootpath {})".format(file) for file in WORKFLOWS],
+    data = WORKFLOWS,
+)
+
+# Finds security problems, such as an action that isn't pinned to a commit.
+native_test(
+    name = "zizmor_test",
+    size = "small",
+    src = "//tools:zizmor",
+    out = "zizmor",
+    args = [
+        "--offline",
+        "--no-progress",
+    ] + ["$(rootpath {})".format(file) for file in WORKFLOWS + ACTIONS],
+    data = WORKFLOWS + ACTIONS,
+)

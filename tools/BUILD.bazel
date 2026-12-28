@@ -36,6 +36,12 @@ native_binary(
 )
 
 for_this_platform(
+    name = "actionlint",
+    repo = "actionlint",
+    target = ":actionlint",
+)
+
+for_this_platform(
     name = "buf_file",
     repo = "buf",
     target = "file",
@@ -69,4 +75,10 @@ for_this_platform(
     name = "weed",
     repo = "seaweedfs",
     target = ":weed",
+)
+
+for_this_platform(
+    name = "zizmor",
+    repo = "zizmor",
+    target = ":zizmor",
 )
