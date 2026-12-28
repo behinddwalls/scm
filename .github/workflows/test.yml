@@ -8,9 +8,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Runs on main always finish, so every commit there has a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -18,5 +24,51 @@ jobs:
           go-version-file: go.mod
       - name: Check formatting
         run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: Check that go.mod is tidy
+        run: go mod tidy -diff
       - run: go vet ./...
-      - run: go test -race ./...
+      - name: Check that it builds for macOS
+        run: GOOS=darwin GOARCH=arm64 go vet ./...
+      - name: Start Postgres and SeaweedFS
+        run: docker compose up -d --wait --wait-timeout 120
+      - name: Test
+        run: go test -race ./...
+        env:
+          SCM_TEST_POSTGRES_URL: postgres://scm:scm@127.0.0.1:5432/scm?sslmode=disable
+          SCM_TEST_S3_URL: http://scm:scm-secret@127.0.0.1:8333
+      - name: Show service logs
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+
+  generated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # Newer than go.mod asks for, because buf needs a recent release.
+          go-version: "1.27"
+          # Keeps this job's cache, which holds the generators, apart from the
+          # test job's.
+          cache-dependency-path: |
+            go.sum
+            api/generate.go
+            api/buf.gen.yaml
+      - run: go generate ./...
+      - name: Check that the generated code is up to date
+        run: |
+          git add --all
+          git diff --cached --exit-code
+      # For a deliberate break, label the pull request "breaking-api" and push.
+      - name: Check that the API stays compatible with main
+        if: >-
+          github.event_name == 'pull_request' &&
+          !contains(github.event.pull_request.labels.*.name, 'breaking-api')
+        # Compares with a copy, because buf can't read a repository that uses
+        # SHA-256 object names.
+        run: |
+          git fetch --depth 1 origin main
+          mkdir "$RUNNER_TEMP/main"
+          git archive FETCH_HEAD api | tar -x -C "$RUNNER_TEMP/main"
+          go run github.com/bufbuild/buf/cmd/buf@v1.76.0 breaking api --against "$RUNNER_TEMP/main/api"

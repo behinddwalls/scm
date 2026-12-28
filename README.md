@@ -10,17 +10,42 @@ This is early work. What exists so far:
   reading.
 - `object`: the immutable objects (blobs, trees and changesets), their IDs and
   their encoding.
-- `extension/blobstore`: the contract for storing those objects, a local disk
-  implementation, and the tests every implementation must pass.
-- `extension/refstore`: the same for refs, with a SQLite implementation.
-- `client/gitimport`: copies a git repository's history to a server, one changeset for
-  each commit.
+- `extension/blobstore`: the contract for storing those objects, implementations
+  for local disk and S3, and the tests every implementation must pass.
+- `extension/refstore`: the same for refs, with SQLite and Postgres
+  implementations.
+- `cmd/scm` and `client`: the command line client. It can save a login, and has
+  the code that manages a checkout, but no commands that use it yet.
+- `client/gitimport`: copies a git repository's history to a server, one
+  changeset for each commit. No command uses it yet.
 
 ## Development
 
 ```sh
 go test -race ./...
 ```
+
+Tests that need Postgres or S3 are skipped unless their settings are present.
+To run everything, start both services with Docker and set:
+
+```sh
+docker compose up -d --wait
+
+export SCM_TEST_POSTGRES_URL='postgres://scm:scm@127.0.0.1:5432/scm?sslmode=disable'
+export SCM_TEST_S3_URL='http://scm:scm-secret@127.0.0.1:8333'
+go test -race ./...
+
+docker compose down      # add -v to delete the data too
+```
+
+S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
+8333 is taken, set `SCM_POSTGRES_PORT` or `SCM_S3_PORT` before starting.
+
+## Adding a command
+
+Each command is a file in `client/cli` with one function that takes the `App`
+and returns a `*cobra.Command`. Add it to the list in `New`. Keep the work
+itself in a package of its own, so that it can be tested without a terminal.
 
 ## Adding a store
 
