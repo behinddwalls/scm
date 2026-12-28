@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -23,33 +22,22 @@ import (
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/extension/blobstore"
-	"github.com/behinddwalls/scm/extension/blobstore/disk"
 	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/extension/refstore/sqlite"
 	"github.com/behinddwalls/scm/object"
 	"github.com/behinddwalls/scm/server"
+	"github.com/behinddwalls/scm/server/servertest"
 )
-
-type blobFactory func(blobstore.Config) (blobstore.Store, error)
-
-func (f blobFactory) For(c blobstore.Config) (blobstore.Store, error) { return f(c) }
 
 type refFactory func(refstore.Config) (refstore.Store, error)
 
 func (f refFactory) For(c refstore.Config) (refstore.Store, error) { return f(c) }
 
-// options returns a server's options with stores on the local disk and one
-// token for each level of access.
+// options returns a server's options with one token for each level of access.
 func options(t *testing.T) server.Options {
 	t.Helper()
-	dir := t.TempDir()
-	db, err := sqlite.Open(t.Context(), filepath.Join(dir, "refs.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	tokens, err := static.New([]static.Token{
+	o := servertest.Options(t)
+	var err error
+	o.Auth, err = static.New([]static.Token{
 		{SHA256: static.Hash("reader"), Name: "Rea", Access: auth.Read, Repos: []string{"demo"}},
 		{SHA256: static.Hash("writer"), Name: "Wri", Email: "wri@example.com", Access: auth.Write, Repos: []string{"demo"}},
 		{SHA256: static.Hash("importer"), Name: "Imp", Access: auth.Import, Repos: []string{static.AllRepos}},
@@ -57,11 +45,7 @@ func options(t *testing.T) server.Options {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return server.Options{
-		Blobs: blobFactory(func(c blobstore.Config) (blobstore.Store, error) { return disk.New(filepath.Join(dir, c.Repo)) }),
-		Refs:  refFactory(func(c refstore.Config) (refstore.Store, error) { return sqlite.New(db, c.Repo), nil }),
-		Auth:  tokens, Logger: slog.New(slog.DiscardHandler), Version: "test", MaxBlobSize: 16 << 20,
-	}
+	return o
 }
 
 // client calls a server with one token.
@@ -96,17 +80,6 @@ func connectTo(url, token string) client {
 	}
 }
 
-func start(t *testing.T, o server.Options) string {
-	t.Helper()
-	s, err := server.New(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := httptest.NewServer(s)
-	t.Cleanup(h.Close)
-	return h.URL
-}
-
 func blobID(content []byte) string { return object.Sum(object.KindBlob, content).String() }
 
 func file(path string, content []byte) *scmv1.Change {
@@ -116,7 +89,7 @@ func file(path string, content []byte) *scmv1.Change {
 // TestWorkflow does what a client does: upload, commit, land and read back.
 func TestWorkflow(t *testing.T) {
 	ctx := t.Context()
-	url := start(t, options(t))
+	url := servertest.Start(t, options(t))
 	c, reader := connectTo(url, "writer"), connectTo(url, "reader")
 
 	info, err := reader.GetInfo(ctx, connect.NewRequest(&scmv1.GetInfoRequest{}))
@@ -312,7 +285,7 @@ func download(ctx context.Context, c client, ids []string) (contents [][]byte, e
 
 func TestImport(t *testing.T) {
 	ctx := t.Context()
-	c := connectTo(start(t, options(t)), "importer")
+	c := connectTo(servertest.Start(t, options(t)), "importer")
 	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{[]byte("x")}})); err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +321,7 @@ func TestImport(t *testing.T) {
 
 func TestAccess(t *testing.T) {
 	ctx := t.Context()
-	url := start(t, options(t))
+	url := servertest.Start(t, options(t))
 	read := func(c client, repo string) error {
 		_, err := c.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: repo}))
 		return err
@@ -392,7 +365,7 @@ func TestAccess(t *testing.T) {
 
 func TestBadRequests(t *testing.T) {
 	ctx := t.Context()
-	c := connectTo(start(t, options(t)), "importer")
+	c := connectTo(servertest.Start(t, options(t)), "importer")
 	for name, call := range map[string]func() error{
 		"malformed ID": func() error {
 			_, err := c.GetTrees(ctx, connect.NewRequest(&scmv1.GetTreesRequest{Repo: "demo", Ids: []string{"sha256-1"}}))
@@ -538,7 +511,7 @@ func TestHealth(t *testing.T) {
 		}
 		return refs.For(c)
 	})
-	url := start(t, o)
+	url := servertest.Start(t, o)
 	get := func(path string, want int) {
 		t.Helper()
 		resp, err := http.Get(url + path)
