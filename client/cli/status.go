@@ -86,7 +86,8 @@ lacks the content of binary files.`,
 			if err != nil {
 				return err
 			}
-			// Git skips such files without a word when it applies the patch.
+			// If they were modified, git applies the rest without a word about them.
+			// If they were added or deleted, it refuses the whole patch.
 			for _, p := range leftOut {
 				fmt.Fprintf(app.Err, "Warning: the diff lacks the content of %s, which is binary or very large\n", printablePath(p))
 			}
