@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -18,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/semconv/v1.45.0/rpcconv"
 	"go.opentelemetry.io/otel/trace"
 
+	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
 )
@@ -28,9 +28,10 @@ const instrumentation = "github.com/behinddwalls/scm/server"
 // to a store. Metrics never name repositories, because there can be too many of
 // them. Spans do.
 type telemetry struct {
-	tracer trace.Tracer
-	calls  rpcconv.ServerCallDuration
-	stores metric.Float64Histogram
+	methods map[string]string // by path
+	tracer  trace.Tracer
+	calls   rpcconv.ServerCallDuration
+	stores  metric.Float64Histogram
 }
 
 func newTelemetry(tracers trace.TracerProvider, meters metric.MeterProvider) (*telemetry, error) {
@@ -46,14 +47,32 @@ func newTelemetry(tracers trace.TracerProvider, meters metric.MeterProvider) (*t
 	if err != nil {
 		return nil, err
 	}
-	return &telemetry{tracer: tracers.Tracer(instrumentation), calls: calls, stores: stores}, nil
+	methods := map[string]string{}
+	services := scmv1.File_scm_v1_scm_proto.Services()
+	for i := range services.Len() {
+		service := services.Get(i)
+		for j := range service.Methods().Len() {
+			method := string(service.FullName()) + "/" + string(service.Methods().Get(j).Name())
+			methods["/"+method] = method
+		}
+	}
+	return &telemetry{methods: methods, tracer: tracers.Tracer(instrumentation), calls: calls, stores: stores}, nil
+}
+
+// method returns the name of the method that a path stands for. Anyone can send
+// any path, so names that the API does not have must not end up in metrics.
+func (t *telemetry) method(path string) string {
+	if method, ok := t.methods[path]; ok {
+		return method
+	}
+	return "_OTHER"
 }
 
 // startCall starts the span of an API call. It continues the client's trace if
 // there is one.
-func (t *telemetry) startCall(ctx context.Context, header http.Header, procedure string) (context.Context, trace.Span) {
+func (t *telemetry) startCall(ctx context.Context, header http.Header, path string) (context.Context, trace.Span) {
 	ctx = propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(header))
-	method := strings.TrimPrefix(procedure, "/")
+	method := t.method(path)
 	return t.tracer.Start(ctx, method, trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(semconv.RPCSystemNameConnectrpc, semconv.RPCMethod(method)))
 }
@@ -66,13 +85,13 @@ var serverFaults = []connect.Code{
 
 // endCall ends the span of an API call and measures the call. The error is what
 // the client is told, or nil.
-func (t *telemetry) endCall(ctx context.Context, procedure, repo string, took time.Duration, told *connect.Error) {
+func (t *telemetry) endCall(ctx context.Context, path, repo string, took time.Duration, told *connect.Error) {
 	span := trace.SpanFromContext(ctx)
 	defer span.End()
 	if repo != "" {
 		span.SetAttributes(attribute.String("scm.repo", repo))
 	}
-	attrs := []attribute.KeyValue{semconv.RPCMethod(strings.TrimPrefix(procedure, "/"))}
+	attrs := []attribute.KeyValue{semconv.RPCMethod(t.method(path))}
 	if told != nil {
 		code := told.Code().String()
 		status := t.calls.AttrStatusCode(code)

@@ -94,7 +94,7 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer t.stop()
+	defer t.stop(logger)
 
 	s, err := server.New(server.Options{Blobs: blobs, Refs: refs, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
 	if err != nil {
@@ -104,7 +104,7 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore, "telemetry", c.telemetry)
+	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore, "traces", c.traces, "metrics", c.metrics)
 	err = s.Run(ctx, l)
 	logger.Info("stopped", "error", err)
 	return err

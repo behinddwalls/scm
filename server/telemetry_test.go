@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -56,6 +57,11 @@ func TestTelemetry(t *testing.T) {
 	if _, err := connectTo(h.URL, "mistyped").GetInfo(ctx, connect.NewRequest(&scmv1.GetInfoRequest{})); err == nil {
 		t.Fatal("a wrong token was accepted")
 	}
+	resp, err := http.Post(h.URL+"/scm.v1.RefService/MadeUp", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
 	h.Close() // so that every call has ended
 
 	var names []string
@@ -82,6 +88,9 @@ func TestTelemetry(t *testing.T) {
 		t.Errorf("the call's span lacks the repository: %v", call.Attributes())
 	}
 	for _, span := range spans.Ended() {
+		if strings.Contains(span.Name(), "MadeUp") {
+			t.Errorf("a made-up path became the span %s", span.Name())
+		}
 		if span.Status().Code == codes.Error {
 			t.Errorf("%s counts as failed: %v", span.Name(), span.Status())
 		}
@@ -105,6 +114,7 @@ func TestTelemetry(t *testing.T) {
 	for series, want := range map[string]uint64{
 		"rpc.server.call.duration rpc.method=scm.v1.RefService/Land,rpc.system.name=connectrpc":                                       1,
 		"rpc.server.call.duration rpc.method=scm.v1.ServerService/GetInfo,rpc.status_code=unauthenticated,rpc.system.name=connectrpc": 1,
+		"rpc.server.call.duration rpc.method=_OTHER,rpc.status_code=unauthenticated,rpc.system.name=connectrpc":                       1,
 		"scm.store.call.duration scm.store=refstore,scm.store.operation=update":                                                       1,
 		"scm.land.attempts scm.land.result=landed":                                                                                    1,
 	} {
@@ -113,7 +123,7 @@ func TestTelemetry(t *testing.T) {
 		}
 	}
 	for series := range counts {
-		if strings.Contains(series, "demo") || strings.Contains(series, "error.type") {
+		if strings.Contains(series, "demo") || strings.Contains(series, "MadeUp") || strings.Contains(series, "error.type") {
 			t.Errorf("unexpected series %s", series)
 		}
 	}

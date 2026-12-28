@@ -27,7 +27,9 @@ type config struct {
 	s3Region    string
 	s3PathStyle bool
 
-	telemetry bool // the rest of its settings are read by OpenTelemetry
+	// Whether to send these to a collector. OpenTelemetry reads where to.
+	traces  bool
+	metrics bool
 }
 
 const usage = `scmd is the scm server.
@@ -54,8 +56,10 @@ Settings, from the environment:
   SCM_S3_PATH_STYLE  "true" if that server needs the bucket in the path
 
 To send traces and metrics to an OpenTelemetry collector, set the standard
-OTEL_EXPORTER_OTLP_ENDPOINT, such as http://collector:4318. The other OTEL_
-variables work too, except that the protocol is always http/protobuf.
+OTEL_EXPORTER_OTLP_ENDPOINT, such as http://collector:4318, or
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_METRICS_ENDPOINT for
+only one of them. OTEL_TRACES_EXPORTER=none or OTEL_METRICS_EXPORTER=none turns
+one off, and OTEL_SDK_DISABLED=true both. The protocol is always http/protobuf.
 
 S3 credentials come from the usual places, such as AWS_ACCESS_KEY_ID and
 AWS_SECRET_ACCESS_KEY.
@@ -98,14 +102,11 @@ func readConfig(getenv func(string) string) (config, error) {
 			return config{}, fmt.Errorf("%s is %q, not %s", choice.name, choice.value, strings.Join(choice.allowed, " or "))
 		}
 	}
-	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"} {
-		c.telemetry = c.telemetry || getenv(name) != ""
+	if c.traces, err = exports(getenv, "TRACES"); err != nil {
+		return config{}, err
 	}
-	if strings.EqualFold(getenv("OTEL_SDK_DISABLED"), "true") {
-		c.telemetry = false
-	}
-	if p := getenv("OTEL_EXPORTER_OTLP_PROTOCOL"); c.telemetry && p != "" && p != "http/protobuf" {
-		return config{}, fmt.Errorf("OTEL_EXPORTER_OTLP_PROTOCOL is %q, but only http/protobuf is supported", p)
+	if c.metrics, err = exports(getenv, "METRICS"); err != nil {
+		return config{}, err
 	}
 	if c.refStore == "postgres" && c.postgresURL == "" {
 		return config{}, fmt.Errorf("SCM_REFSTORE is postgres, but SCM_POSTGRES_URL is empty")
@@ -114,4 +115,31 @@ func readConfig(getenv func(string) string) (config, error) {
 		return config{}, fmt.Errorf("SCM_BLOBSTORE is s3, but SCM_S3_BUCKET is empty")
 	}
 	return c, nil
+}
+
+// exports tells whether the standard OpenTelemetry variables ask for a signal,
+// TRACES or METRICS, to be sent.
+func exports(getenv func(string) string, signal string) (bool, error) {
+	if strings.EqualFold(getenv("OTEL_SDK_DISABLED"), "true") {
+		return false, nil
+	}
+	if getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && getenv("OTEL_EXPORTER_OTLP_"+signal+"_ENDPOINT") == "" {
+		return false, nil
+	}
+	name := "OTEL_" + signal + "_EXPORTER"
+	switch exporter := getenv(name); exporter {
+	case "none":
+		return false, nil
+	case "", "otlp":
+	default:
+		return false, fmt.Errorf("%s is %q, not otlp or none", name, exporter)
+	}
+	for _, name := range []string{"OTEL_EXPORTER_OTLP_" + signal + "_PROTOCOL", "OTEL_EXPORTER_OTLP_PROTOCOL"} {
+		if protocol := getenv(name); protocol == "http/protobuf" {
+			break // the signal's own setting comes first
+		} else if protocol != "" {
+			return false, fmt.Errorf("%s is %q, but only http/protobuf is supported", name, protocol)
+		}
+	}
+	return true, nil
 }
