@@ -36,7 +36,7 @@ type fakeServer struct {
 	landed     map[string]string // new head by request ID
 	copyOf     map[string]string // the original of a rebased changeset
 
-	loseReplies int // how many replies to withhold after doing the work
+	failWith connect.Code // if set, the next change to a ref gets this for a reply
 }
 
 type fakeChangeset struct {
@@ -74,11 +74,12 @@ func startServer(t *testing.T) (*fakeServer, string) {
 	return f, srv.URL
 }
 
-// loseReply makes the next change to a ref look like a failure to the client.
-func (f *fakeServer) loseReply() {
+// loseReply makes the next change to a ref look like a failure to the client,
+// though it takes effect.
+func (f *fakeServer) loseReply(as connect.Code) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.loseReplies = 1
+	f.failWith = as
 }
 
 // messages returns those of the changesets on main, newest first.
@@ -221,26 +222,6 @@ func (f *fakeServer) GetChangeset(_ context.Context, r *connect.Request[scmv1.Ge
 	return connect.NewResponse(&scmv1.GetChangesetResponse{Changeset: f.changeset(id)}), nil
 }
 
-// ListHistory returns two changesets at a time, so that callers meet a second
-// page.
-func (f *fakeServer) ListHistory(_ context.Context, r *connect.Request[scmv1.ListHistoryRequest]) (*connect.Response[scmv1.ListHistoryResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	id := r.Msg.PageToken
-	if id == "" {
-		var err error
-		if id, err = f.resolve(r.Msg.Revision); err != nil {
-			return nil, err
-		}
-	}
-	resp := &scmv1.ListHistoryResponse{}
-	for ; id != "" && len(resp.Changesets) < min(2, int(r.Msg.PageSize)); id = f.changesets[id].parent {
-		resp.Changesets = append(resp.Changesets, f.changeset(id))
-	}
-	resp.NextPageToken = id
-	return connect.NewResponse(resp), nil
-}
-
 func (f *fakeServer) GetRef(_ context.Context, r *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -249,6 +230,18 @@ func (f *fakeServer) GetRef(_ context.Context, r *connect.Request[scmv1.GetRefRe
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such ref"))
 	}
 	return connect.NewResponse(&scmv1.GetRefResponse{Ref: &scmv1.Ref{Name: r.Msg.Name, ChangesetId: id}}), nil
+}
+
+func (f *fakeServer) ListRefs(_ context.Context, r *connect.Request[scmv1.ListRefsRequest]) (*connect.Response[scmv1.ListRefsResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	resp := &scmv1.ListRefsResponse{}
+	if r.Msg.Repo == "project" {
+		for _, name := range slices.Sorted(maps.Keys(f.refs)) {
+			resp.Refs = append(resp.Refs, &scmv1.Ref{Name: name, ChangesetId: f.refs[name]})
+		}
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func (f *fakeServer) CreateRef(_ context.Context, r *connect.Request[scmv1.CreateRefRequest]) (*connect.Response[scmv1.CreateRefResponse], error) {
@@ -267,7 +260,11 @@ func (f *fakeServer) Land(_ context.Context, r *connect.Request[scmv1.LandReques
 	head, done := f.landed[r.Msg.RequestId]
 	if !done {
 		var conflicts []string
-		head, conflicts = f.rebase(r.Msg.ChangesetId, f.refs[r.Msg.Ref])
+		var err error
+		head, conflicts, err = f.rebase(r.Msg.ChangesetId, f.refs[r.Msg.Ref])
+		if err != nil {
+			return nil, err
+		}
 		if conflicts != nil {
 			return connect.NewResponse(&scmv1.LandResponse{Result: &scmv1.LandResponse_Conflict{
 				Conflict: &scmv1.LandConflict{Paths: conflicts},
@@ -280,18 +277,24 @@ func (f *fakeServer) Land(_ context.Context, r *connect.Request[scmv1.LandReques
 
 // rebase puts a changeset, and those before it that head lacks, on top of head.
 // It returns the new head, or the paths that both sides changed.
-func (f *fakeServer) rebase(id, head string) (newHead string, conflicts []string) {
+func (f *fakeServer) rebase(id, head string) (newHead string, conflicts []string, err error) {
 	has := make(map[string]bool)
 	for h := head; h != ""; h = f.changesets[h].parent {
-		has[h], has[f.copyOf[h]] = true, true
+		has[h] = true
+		if original, ok := f.copyOf[h]; ok {
+			has[original] = true
+		}
 	}
 	var missing []string // newest first
 	base := id
 	for ; !has[base]; base = f.changesets[base].parent {
+		if base == "" {
+			return "", nil, connect.NewError(connect.CodeInvalidArgument, errors.New("they share no history"))
+		}
 		missing = append(missing, base)
 	}
 	if base == head {
-		return id, nil
+		return id, nil, nil
 	}
 	for _, id := range slices.Backward(missing) {
 		c := f.changesets[id]
@@ -301,18 +304,18 @@ func (f *fakeServer) rebase(id, head string) (newHead string, conflicts []string
 			}
 		}
 		if conflicts != nil {
-			return "", conflicts
+			return "", conflicts, nil
 		}
 		head = f.addChangeset(head, c.changes, c.message)
 		f.copyOf[head] = id
 	}
-	return head, nil
+	return head, nil, nil
 }
 
 func reply[T any](f *fakeServer, msg *T) (*connect.Response[T], error) {
-	if f.loseReplies > 0 {
-		f.loseReplies--
-		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the reply was lost"))
+	if code := f.failWith; code != 0 {
+		f.failWith = 0
+		return nil, connect.NewError(code, errors.New("the reply was lost"))
 	}
 	return connect.NewResponse(msg), nil
 }

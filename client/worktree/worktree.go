@@ -38,8 +38,8 @@ var (
 
 // Worktree is an open checkout, which no other process can open until Close.
 //
-// Write and Remove may be called from several goroutines at once. The other
-// methods may not run alongside anything else.
+// Write, Remove and OpenFile may be called from several goroutines at once. The
+// other methods may not run alongside anything else.
 type Worktree struct {
 	checkout Checkout
 	record   *record

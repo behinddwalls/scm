@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"connectrpc.com/connect"
 )
 
 // user is one person at one machine, logged in to a server.
@@ -209,12 +211,57 @@ func TestLandAfterLostReply(t *testing.T) {
 	for _, content := range []string{"1", "2"} { // creates main, then moves it
 		u.write("a", content)
 		u.scm("commit", "-m", "Write "+content)
-		server.loseReply()
+		server.loseReply(connect.CodeUnavailable) // which the client tries again
 		u.scm("land")
 	}
 	want := []string{"Write 2", "Write 1"}
 	if got := server.messages(); !slices.Equal(got, want) {
 		t.Errorf("main has %q, want %q", got, want)
+	}
+}
+
+// The server creates main, but the client gives up before it hears of it. The
+// next land has more changesets, and must still work.
+func TestLandAfterUnknownCreation(t *testing.T) {
+	server, url := startServer(t)
+	u := newUser(t, url)
+	u.scm("checkout", "--create", "project")
+	u = u.in("project")
+	u.write("a", "1")
+	u.scm("commit", "-m", "A")
+	server.loseReply(connect.CodeUnknown)
+	if got := u.try("land"); got.code != ExitError {
+		t.Fatalf("land without a reply: %+v", got)
+	}
+	if got := server.messages(); !slices.Equal(got, []string{"A"}) {
+		t.Fatalf("the server has %q, want A", got)
+	}
+
+	u.write("b", "1")
+	u.scm("commit", "-m", "B")
+	u.scm("land")
+	if got := server.messages(); !slices.Equal(got, []string{"B", "A"}) {
+		t.Errorf("main has %q, want B on top of A", got)
+	}
+	u.write("c", "1")
+	u.scm("commit", "-m", "C")
+	u.scm("land")
+}
+
+func TestTwoPeopleCreateOneRepository(t *testing.T) {
+	server, url := startServer(t)
+	ada, bob := newUser(t, url), newUser(t, url)
+	for _, u := range []*user{ada, bob} {
+		u.scm("checkout", "--create", "project")
+		u.in("project").write("a", u.dir)
+		u.in("project").scm("commit", "-m", "Start")
+	}
+	ada.in("project").scm("land")
+	if got := bob.in("project").try("land"); got.code != ExitError || !strings.Contains(got.err, `"project" exists by now`) {
+		t.Errorf("the second one to land: %+v", got)
+	}
+	if got := server.messages(); len(got) != 1 {
+		t.Errorf("main has %q, want one changeset", got)
 	}
 }
 
@@ -227,6 +274,9 @@ func TestCheckoutRefusals(t *testing.T) {
 	}
 	if got := other.try("checkout", "--create", "project"); got.code != ExitError {
 		t.Errorf("creating what exists: %+v", got)
+	}
+	if got := other.try("checkout", "--create", "-b", "dev", "project"); got.code != ExitError || !strings.Contains(got.err, "already exists") {
+		t.Errorf("creating what exists, with another branch: %+v", got)
 	}
 	other.write("project/mine", "x")
 	if got := other.try("checkout", "project"); got.code != ExitError || !strings.Contains(got.err, "not empty") {

@@ -57,16 +57,18 @@ func Checkout(ctx context.Context, c *remote.Client, o CheckoutOptions) (_ Check
 // resolve finds the changeset that a checkout starts from, and lists its files.
 func resolve(ctx context.Context, c *remote.Client, o CheckoutOptions) (object.ID, map[string]remote.File, error) {
 	var none object.ID
+	if o.Create {
+		exists, err := repoExists(ctx, c, o.Repo)
+		if err == nil && exists {
+			err = fmt.Errorf("the repository %q already exists", o.Repo)
+		}
+		return none, nil, err
+	}
 	ref, err := c.Refs.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: o.Repo, Name: o.Ref}))
-	notFound := connect.CodeOf(err) == connect.CodeNotFound
-	switch {
-	case o.Create && notFound:
-		return none, nil, nil
-	case o.Create && err == nil:
-		return none, nil, fmt.Errorf("the repository %q already exists", o.Repo)
-	case notFound:
+	if connect.CodeOf(err) == connect.CodeNotFound {
 		return none, nil, fmt.Errorf("there is no repository %q with a branch %q", o.Repo, o.Ref)
-	case err != nil:
+	}
+	if err != nil {
 		return none, nil, err
 	}
 	base, err := object.ParseID(ref.Msg.Ref.GetChangesetId())
@@ -78,6 +80,19 @@ func resolve(ctx context.Context, c *remote.Client, o CheckoutOptions) (object.I
 		return none, nil, err
 	}
 	return base, files, nil
+}
+
+// repoExists reports whether a repository has any refs, which is what makes it
+// exist.
+func repoExists(ctx context.Context, c *remote.Client, repo string) (bool, error) {
+	resp, err := c.Refs.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: repo, PageSize: 1}))
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return len(resp.Msg.Refs) > 0, nil
 }
 
 // filesAt lists the files of a changeset.
@@ -220,13 +235,7 @@ func Land(ctx context.Context, c *remote.Client, w *worktree.Worktree) (LandResu
 	if at.Unlanded == nil {
 		return LandResult{}, ErrNothingToLand
 	}
-	var head object.ID
-	var err error
-	if at.Unlanded.NewRepo {
-		head, err = at.Base, createRef(ctx, c, at.Repo, at.Ref, at.Base)
-	} else {
-		head, err = land(ctx, c, at)
-	}
+	head, err := land(ctx, c, at)
 	if err != nil {
 		return LandResult{}, err
 	}
@@ -234,7 +243,34 @@ func Land(ctx context.Context, c *remote.Client, w *worktree.Worktree) (LandResu
 }
 
 // land sends the newest changeset, and the server brings along those before it.
+// It returns the changeset that the ref then points to.
 func land(ctx context.Context, c *remote.Client, at worktree.Checkout) (object.ID, error) {
+	if !at.Unlanded.NewRepo {
+		return moveRef(ctx, c, at)
+	}
+	err := createRef(ctx, c, at)
+	if connect.CodeOf(err) != connect.CodeAlreadyExists {
+		return at.Base, err
+	}
+	// Either an earlier try created the ref and its reply was lost, or someone
+	// else created the repository. In the first case the ref has our first
+	// changeset, and can take the rest like any other. In the second, the
+	// server refuses, because the two share no history.
+	head, err := moveRef(ctx, c, at)
+	if refused, ok := errors.AsType[*connect.Error](err); ok && refused.Code() == connect.CodeInvalidArgument {
+		return head, fmt.Errorf("the repository %q exists by now, and can't take your changesets: %s", at.Repo, refused.Message())
+	}
+	return head, err
+}
+
+func createRef(ctx context.Context, c *remote.Client, at worktree.Checkout) error {
+	return retry(ctx, func() error {
+		_, err := c.Refs.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: at.Repo, Name: at.Ref, ChangesetId: at.Base.String()}))
+		return err
+	})
+}
+
+func moveRef(ctx context.Context, c *remote.Client, at worktree.Checkout) (object.ID, error) {
 	var resp *connect.Response[scmv1.LandResponse]
 	err := retry(ctx, func() (err error) {
 		resp, err = c.Refs.Land(ctx, connect.NewRequest(&scmv1.LandRequest{
@@ -252,34 +288,6 @@ func land(ctx context.Context, c *remote.Client, at worktree.Checkout) (object.I
 		return object.ID{}, &ConflictError{Ref: at.Ref, Paths: r.Conflict.GetPaths()}
 	}
 	return object.ID{}, errors.New("the server gave an answer that this version of scm does not know")
-}
-
-// createRef starts a repository, which exists once it has a ref.
-func createRef(ctx context.Context, c *remote.Client, repo, ref string, id object.ID) error {
-	err := retry(ctx, func() error {
-		_, err := c.Refs.CreateRef(ctx, connect.NewRequest(&scmv1.CreateRefRequest{Repo: repo, Name: ref, ChangesetId: id.String()}))
-		return err
-	})
-	if connect.CodeOf(err) != connect.CodeAlreadyExists {
-		return err
-	}
-	// Either an earlier try worked and its reply was lost, or someone else
-	// created the repository. The ref's history tells which.
-	req := &scmv1.ListHistoryRequest{Repo: repo, Revision: ref, PageSize: 1000}
-	for {
-		resp, err := c.Changesets.ListHistory(ctx, connect.NewRequest(req))
-		if err != nil {
-			return err
-		}
-		for _, cs := range resp.Msg.Changesets {
-			if cs.Id == id.String() {
-				return nil
-			}
-		}
-		if req.PageToken = resp.Msg.NextPageToken; req.PageToken == "" {
-			return fmt.Errorf("someone else has created the repository %q in the meantime", repo)
-		}
-	}
 }
 
 // retryDelays are the pauses between tries.

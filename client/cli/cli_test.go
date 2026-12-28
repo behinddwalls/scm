@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/behinddwalls/scm/client/config"
+	"github.com/behinddwalls/scm/client/workflow"
 )
 
 type result struct {
@@ -126,5 +127,13 @@ func TestLoginRejectsBadTokens(t *testing.T) {
 		if _, err := app.config(t).Default(); err == nil {
 			t.Errorf("token %.20q was saved", token)
 		}
+	}
+}
+
+// Paths come from other people, and must not add lines to a message.
+func TestDescribeConflict(t *testing.T) {
+	got := describe(&workflow.ConflictError{Ref: "main", Paths: []string{"a\nEverything landed."}})
+	if strings.Contains(got, "\nEverything") {
+		t.Errorf("a path added a line to %q", got)
 	}
 }

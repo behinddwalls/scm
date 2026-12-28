@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/behinddwalls/scm/client/config"
+	"github.com/behinddwalls/scm/client/workflow"
 )
 
 // App is what every command gets from the outside world. Commands use it in
@@ -113,6 +114,13 @@ func describe(err error) string {
 	}
 	if errors.Is(err, context.Canceled) {
 		return "stopped"
+	}
+	if conflict, ok := errors.AsType[*workflow.ConflictError](err); ok {
+		clean := workflow.ConflictError{Ref: conflict.Ref}
+		for _, p := range conflict.Paths {
+			clean.Paths = append(clean.Paths, printablePath(p))
+		}
+		return clean.Error()
 	}
 	call, ok := errors.AsType[*connect.Error](err)
 	if !ok {
