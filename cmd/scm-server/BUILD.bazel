@@ -72,7 +72,7 @@ go_test(
 
 # Builds the image for this machine and gives it to Docker, as "scm-server":
 #
-#   bazel run //cmd/scm-server:load
+#   ./bazel run //cmd/scm-server:load
 image_load(
     name = "load",
     image = ":image",

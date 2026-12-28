@@ -1,7 +1,7 @@
 # Shortcuts for work that takes several commands. Everything else is one Bazel
-# command, such as "bazel build //..." or "bazel test //object:object_test".
+# command, such as "./bazel build //..." or "./bazel test //object:object_test".
 
-GO := bazel run --noshow_progress --ui_event_filters=-info --show_result=0 @rules_go//go --
+GO := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0 @rules_go//go --
 COMPOSE := docker compose --profile server
 
 .PHONY: help
@@ -19,7 +19,7 @@ try: start ## Start the server, make a first change on it, and open a shell to g
 # This stops the old server first, because an update of the database needs that.
 .PHONY: start
 start: .env ## Build the server, and start it with Postgres and an S3 server
-	bazel run --stamp //cmd/scm-server:load
+	./bazel run --stamp //cmd/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
 	@echo "The server is at http://localhost:$${SCM_PORT:-8080}. The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
@@ -38,21 +38,21 @@ logs: ## Follow what the server logs
 
 .PHONY: test
 test: ## Build and test everything
-	bazel test //...
+	./bazel test //...
 
 # Where "make install" puts scm.
 BIN ?= $(HOME)/.local/bin
 
 .PHONY: install
 install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
-	bazel build --stamp //cmd/scm
+	./bazel build --stamp //cmd/scm
 	mkdir -p $(BIN)
-	install -m 755 "$$(bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cmd/scm)" $(BIN)/scm
+	install -m 755 "$$(./bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cmd/scm)" $(BIN)/scm
 
 .PHONY: tidy
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
 	$(GO) fmt ./...
-	bazel mod tidy
-	bazel run //:gazelle
-	bazel run //api:generate
+	./bazel mod tidy
+	./bazel run //:gazelle
+	./bazel run //api:generate

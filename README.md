@@ -30,8 +30,7 @@ why. What exists so far:
 
 ## Trying it out
 
-You need Docker and [Bazelisk](https://github.com/bazelbuild/bazelisk#installation),
-which downloads everything else that the build needs.
+You need Docker. The build downloads everything else.
 
 ```sh
 make try      # starts a server, makes a first change on it, and opens a shell
@@ -50,7 +49,7 @@ If port 8080, 5432 or 8333 is taken, set `SCM_PORT`, `SCM_POSTGRES_PORT` or
 ## Running a server
 
 ```sh
-bazel run --stamp //cmd/scm-server:load   # builds the image for Docker
+./bazel run --stamp //cmd/scm-server:load   # builds the image for Docker
 
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
 docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
@@ -73,7 +72,7 @@ To update a server that uses Postgres, stop every server, run
 does that for the one it runs. SQLite needs no such step.
 
 `docker run --rm scm-server help` lists all settings. To run without Docker, use
-`bazel run //cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
+`./bazel run //cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
 
 The server speaks plain HTTP, so put a proxy with TLS in front of it before you
 let it listen on a network.
@@ -125,16 +124,15 @@ Otherwise a move that it lacks may not be in the log yet, and goes unnoticed.
 ## Development
 
 Everything is built and tested with [Bazel](https://bazel.build), which
-downloads the Go toolchain and all else it needs, at fixed versions. Install only
-[Bazelisk](https://github.com/bazelbuild/bazelisk#installation), which picks the
-right Bazel. On a Mac, that is `brew install bazelisk`. The first build takes a
-few minutes, and later ones only redo what changed.
+downloads the Go toolchain and all else it needs, at fixed versions. You don't
+install Bazel either: the script `./bazel` downloads the right version and runs
+it. The first build takes a few minutes, and later ones only redo what changed.
 
 ```sh
-bazel build //...                    # everything, checked as "go vet" would
-bazel test //...                     # all tests, with the race detector
-bazel test //internal/repo:repo_test # the tests of one package
-bazel run //cmd/scm -- --help        # a program, with its arguments
+./bazel build //...                    # everything, checked as "go vet" would
+./bazel test //...                     # all tests, with the race detector
+./bazel test //internal/repo:repo_test # the tests of one package
+./bazel run //cmd/scm -- --help        # a program, with its arguments
 ```
 
 Tests that need git, Postgres or S3 start one of their own, so nothing has to be
@@ -153,7 +151,7 @@ leaves your own containers alone and cleans up after itself, except that Docker'
 `scm-server` image is then the one it tested:
 
 ```sh
-bazel test //test/e2e:e2e_test
+./bazel test //test/e2e:e2e_test
 ```
 
 Editors and `go build` keep working, because `go.mod` stays the list of Go
