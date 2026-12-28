@@ -6,7 +6,8 @@ set -euo pipefail
 if [ -z "${SCM_ADMIN_TOKEN:-}" ]; then
   source ./.env
 fi
-export SCM_SERVER="http://localhost:${SCM_PORT:-8080}" SCM_TOKEN="$SCM_ADMIN_TOKEN"
+SCM_SERVER=$(make --no-print-directory url)
+export SCM_SERVER SCM_TOKEN="$SCM_ADMIN_TOKEN"
 
 dir=$(mktemp -d)
 make --no-print-directory install BIN="$dir/bin"

@@ -8,7 +8,13 @@
 # their own. Change them together.
 #
 # The passwords here are for local use only, so every port is published on
-# loopback. If one is taken, set SCM_POSTGRES_PORT, SCM_S3_PORT or SCM_PORT.
+# loopback. Docker picks free ports, and may pick others at each start. This
+# prints the one for Postgres:
+#
+#   docker compose port postgres 5432
+#
+# To choose them, set SCM_POSTGRES_PORT, SCM_S3_PORT or SCM_PORT. "make start"
+# keeps an SCM_PORT in .env.
 name: scm
 
 services:
@@ -19,7 +25,7 @@ services:
       POSTGRES_PASSWORD: scm
       POSTGRES_DB: scm
     ports:
-      - "127.0.0.1:${SCM_POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${SCM_POSTGRES_PORT:-0}:5432"
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
@@ -47,7 +53,7 @@ services:
       AWS_ACCESS_KEY_ID: scm
       AWS_SECRET_ACCESS_KEY: scm-secret
     ports:
-      - "127.0.0.1:${SCM_S3_PORT:-8333}:8333"
+      - "127.0.0.1:${SCM_S3_PORT:-0}:8333"
     volumes:
       - seaweedfs:/data
     healthcheck:
@@ -97,7 +103,7 @@ services:
       SCM_ADMIN_NAME:
       SCM_ADMIN_EMAIL:
     ports:
-      - "127.0.0.1:${SCM_PORT:-8080}:8080"
+      - "127.0.0.1:${SCM_PORT:-0}:8080"
     healthcheck:
       test: ["CMD", "/usr/local/bin/scm-server", "healthcheck"]
       interval: 10s

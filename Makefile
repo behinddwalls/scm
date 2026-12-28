@@ -13,17 +13,18 @@ help: ## List these commands
 try: start ## Start the server, make a first change on it, and open a shell to go on
 	./tools/try.sh
 
-# Compose reads this file by itself.
-.env:
-	umask 077; token=$$(openssl rand -hex 32) && echo "SCM_ADMIN_TOKEN=$$token" > .env
-
 # This stops the old server first, because an update of the database needs that.
 .PHONY: start
-start: .env ## Build the server, and start it with Postgres and an S3 server
+start: ## Build the server, and start it with Postgres and an S3 server
+	./tools/env.sh
 	./bazel run --stamp //cmd/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
-	@echo "The server is at http://localhost:$${SCM_PORT:-8080}. The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
+	@echo "The server is at $$($(MAKE) --no-print-directory url). The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
+
+.PHONY: url
+url: ## Print the address of the server
+	@address=$$($(COMPOSE) port scm-server 8080) && echo "http://$$address"
 
 .PHONY: stop
 stop: ## Stop the server, and keep its data
