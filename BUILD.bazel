@@ -1,6 +1,9 @@
 load("@gazelle//:def.bzl", "gazelle")
 
-exports_files(["compose.yaml"])
+exports_files([
+    "LICENSE",
+    "compose.yaml",
+])
 
 # Writes the Go rules in every BUILD.bazel file: ./bazel run //:gazelle
 # gazelle:prefix github.com/behinddwalls/scm

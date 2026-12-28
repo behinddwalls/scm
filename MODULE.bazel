@@ -9,6 +9,7 @@ bazel_dep(name = "llvm", version = "0.8.28")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_go", version = "0.66.0")
 bazel_dep(name = "rules_img", version = "0.3.28")
+bazel_dep(name = "tar.bzl", version = "0.10.4")
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
@@ -17,8 +18,17 @@ go_sdk.nogo(
     nogo = "//tools:nogo",
 )
 
-# The race detector needs a C compiler, so this brings one along.
-register_toolchains("@llvm//toolchain:all")
+# The race detector needs a C compiler, so this brings one along. It is only for
+# programs that run on the same kind of machine. Others are built without one,
+# because a C compiler for macOS would need Apple's SDK.
+register_toolchains(
+    "@llvm//toolchain:cc_runtimes_linux",
+    "@llvm//toolchain:cc_runtimes_macos",
+    "@llvm//toolchain:linux_aarch64_to_linux_aarch64",
+    "@llvm//toolchain:linux_x86_64_to_linux_x86_64",
+    "@llvm//toolchain:macos_aarch64_to_macos_aarch64",
+    "@llvm//toolchain:macos_x86_64_to_macos_x86_64",
+)
 
 # Go modules, at the versions in go.mod. "./bazel mod tidy" updates the list.
 go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
