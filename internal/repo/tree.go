@@ -90,9 +90,8 @@ func arrange(changes []object.Change) (*node, error) {
 }
 
 // apply makes changes to the tree at root, which is zero for an empty
-// repository. It returns the new root, and the changes that had an effect:
-// sorted, without those that change nothing, and with a deletion for each file
-// that went because its directory became a file.
+// repository. It returns the new root, and the changes that had an effect,
+// sorted.
 func (s *session) apply(ctx context.Context, root object.ID, changes []object.Change) (object.ID, []object.Change, error) {
 	arranged, err := arrange(changes)
 	if err != nil {
@@ -163,8 +162,13 @@ func (s *session) applyEntry(ctx context.Context, entry object.Entry, exists boo
 			return entry, false, &pathError{below, "is inside a path that is a file"}
 		}
 		if isDir {
-			if err := s.deleteAll(ctx, entry.ID, path, effective); err != nil {
+			// Whoever sent this may not know about all the files in there.
+			_, empty, err := s.applyNode(ctx, entry.ID, path+"/", n, effective)
+			if err != nil {
 				return entry, false, err
+			}
+			if !empty {
+				return entry, false, &pathError{path, "is a directory with files that this change does not delete"}
 			}
 		}
 		if !exists || entry.Mode != c.Mode || entry.ID != c.ID {
@@ -205,24 +209,6 @@ func firstWrite(n *node) string {
 		}
 	}
 	return ""
-}
-
-func (s *session) deleteAll(ctx context.Context, dir object.ID, path string, effective *[]object.Change) error {
-	tree, err := s.tree(ctx, dir)
-	if err != nil {
-		return err
-	}
-	for _, e := range tree.Entries {
-		below := path + "/" + e.Name
-		if e.Mode == object.ModeDir {
-			if err := s.deleteAll(ctx, e.ID, below, effective); err != nil {
-				return err
-			}
-			continue
-		}
-		*effective = append(*effective, object.Change{Path: below, Deleted: true})
-	}
-	return nil
 }
 
 // rebase applies changes made on top of base to another tree, onto. It

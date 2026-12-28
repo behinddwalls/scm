@@ -360,12 +360,12 @@ type ChangesetServiceClient interface {
 	//   - Changes may be in any order.
 	//   - Deleting a path that does not exist, and setting a path to what it
 	//     already holds, are ignored.
-	//   - Adding a file where there is a directory deletes everything in it,
-	//     whether or not those deletions are sent.
 	//
-	// These are errors: adding a file inside a path that is a file, unless that
-	// file is deleted too, deleting a directory by its own path, and a changeset
-	// on a base in which nothing changes.
+	// Nothing is deleted that the request does not name, because the client may
+	// not know about it. These are therefore errors: adding a file inside a path
+	// that is a file, or in place of a directory, unless the request deletes all
+	// that is in the way, and deleting a directory by its own path. A changeset
+	// on a base in which nothing changes is an error too.
 	CreateChangeset(context.Context, *connect.Request[v1.CreateChangesetRequest]) (*connect.Response[v1.CreateChangesetResponse], error)
 	GetChangeset(context.Context, *connect.Request[v1.GetChangesetRequest]) (*connect.Response[v1.GetChangesetResponse], error)
 	// ListHistory lists a revision and its ancestors, newest first, following
@@ -439,12 +439,12 @@ type ChangesetServiceHandler interface {
 	//   - Changes may be in any order.
 	//   - Deleting a path that does not exist, and setting a path to what it
 	//     already holds, are ignored.
-	//   - Adding a file where there is a directory deletes everything in it,
-	//     whether or not those deletions are sent.
 	//
-	// These are errors: adding a file inside a path that is a file, unless that
-	// file is deleted too, deleting a directory by its own path, and a changeset
-	// on a base in which nothing changes.
+	// Nothing is deleted that the request does not name, because the client may
+	// not know about it. These are therefore errors: adding a file inside a path
+	// that is a file, or in place of a directory, unless the request deletes all
+	// that is in the way, and deleting a directory by its own path. A changeset
+	// on a base in which nothing changes is an error too.
 	CreateChangeset(context.Context, *connect.Request[v1.CreateChangesetRequest]) (*connect.Response[v1.CreateChangesetResponse], error)
 	GetChangeset(context.Context, *connect.Request[v1.GetChangesetRequest]) (*connect.Response[v1.GetChangesetResponse], error)
 	// ListHistory lists a revision and its ancestors, newest first, following

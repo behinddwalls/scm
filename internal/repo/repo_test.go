@@ -32,11 +32,11 @@ func TestApply(t *testing.T) {
 		{name: "replace a missing file by a directory", start: []string{"a"}, changes: []object.Change{remove("d"), put("d/e", "d/e")}, want: []string{"a", "d/e"}, changed: []string{"d/e"}},
 		{name: "empty directories go", start: []string{"a", "d/e/f"}, changes: []object.Change{remove("d/e/f")}, want: []string{"a"}, changed: []string{"-d/e/f"}},
 		{name: "everything goes", start: []string{"d/e"}, changes: []object.Change{remove("d/e")}, want: nil, changed: []string{"-d/e"}},
-		{name: "directory to file", start: []string{"d/e", "d/f/g"}, changes: []object.Change{put("d", "d")}, want: []string{"d"}, changed: []string{"d", "-d/e", "-d/f/g"}},
-		{name: "directory to file, listed", start: []string{"d/e", "d/f"}, changes: []object.Change{remove("d/e"), put("d", "d")}, want: []string{"d"}, changed: []string{"d", "-d/e", "-d/f"}},
+		{name: "directory to file", start: []string{"d/e", "d/f/g"}, changes: []object.Change{remove("d/f/g"), put("d", "d"), remove("d/e")}, want: []string{"d"}, changed: []string{"d", "-d/e", "-d/f/g"}},
 		{name: "file to directory", start: []string{"d"}, changes: []object.Change{put("d/e", "d/e"), remove("d")}, want: []string{"d/e"}, changed: []string{"-d", "d/e"}},
 		{name: "sorted by path", start: []string{"x"}, changes: []object.Change{put("a/b", "a/b"), put("a-b", "a-b"), put("a.b", "a.b")}, want: []string{"a-b", "a.b", "a/b", "x"}, changed: []string{"a-b", "a.b", "a/b"}},
 
+		{name: "directory to file, not all deleted", start: []string{"d/e", "d/f/g"}, changes: []object.Change{remove("d/e"), put("d", "d")}, wantErr: "does not delete"},
 		{name: "file inside file", start: []string{"d"}, changes: []object.Change{put("d/e", "")}, wantErr: "is a file"},
 		{name: "both", start: []string{"x"}, changes: []object.Change{put("d", ""), put("d/e", "")}, wantErr: "inside a path that is a file"},
 		{name: "twice", start: []string{"x"}, changes: []object.Change{put("d", ""), remove("d")}, wantErr: "changed twice"},
@@ -115,6 +115,7 @@ func TestApplyRandomly(t *testing.T) {
 		want := maps.Clone(model)
 		var changes []object.Change
 		used := map[string]bool{}
+		leave := rng.IntN(3) == 0
 		for range 1 + rng.IntN(4) {
 			path := randomPath()
 			if used[path] {
@@ -125,6 +126,13 @@ func TestApplyRandomly(t *testing.T) {
 				changes = append(changes, remove(path))
 			} else {
 				changes = append(changes, write(t, r, path, fmt.Sprint("text ", rng.IntN(5))))
+				// If this replaces a directory, delete what is in it, or not.
+				for below := range model {
+					if strings.HasPrefix(below, path+"/") && !used[below] && !leave {
+						used[below] = true
+						changes = append(changes, remove(below))
+					}
+				}
 			}
 		}
 		for _, c := range changes {
@@ -141,12 +149,7 @@ func TestApplyRandomly(t *testing.T) {
 				continue
 			}
 			for path := range want {
-				if strings.HasPrefix(path, c.Path+"/") {
-					if used[path] {
-						valid = false // also written by this change
-					}
-					delete(want, path)
-				}
+				valid = valid && !strings.HasPrefix(path, c.Path+"/") // still there, or written too
 			}
 			want[c.Path] = c.ID.String()
 		}

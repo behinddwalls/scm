@@ -60,8 +60,8 @@ func TestLandConflicts(t *testing.T) {
 		{"neighbours", edit("d/x", "x"), edit("d/y", "y"), nil},
 		{"file over new directory", edit("n/x", "x"), edit("n", "y"), []string{"n"}},
 		{"directory over new file", edit("n", "x"), edit("n/y", "y"), []string{"n"}},
-		{"file over changed directory", edit("d/new", "x"), edit("d", "y"), []string{"d"}},
-		{"edit in replaced directory", edit("d", "x"), edit("d/e", "y"), []string{"d/e"}},
+		{"file over changed directory", edit("d/new", "x"), all(del("d/e"), edit("d", "y")), []string{"d"}},
+		{"edit in replaced directory", all(del("d/e"), edit("d", "x")), edit("d/e", "y"), []string{"d/e"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newRepo(t)
@@ -94,6 +94,15 @@ func edit(path, text string) func(*testing.T, *Repo) []object.Change {
 
 func del(path string) func(*testing.T, *Repo) []object.Change {
 	return func(*testing.T, *Repo) []object.Change { return []object.Change{remove(path)} }
+}
+
+func all(parts ...func(*testing.T, *Repo) []object.Change) func(*testing.T, *Repo) []object.Change {
+	return func(t *testing.T, r *Repo) (changes []object.Change) {
+		for _, part := range parts {
+			changes = append(changes, part(t, r)...)
+		}
+		return changes
+	}
 }
 
 func TestLandStack(t *testing.T) {
