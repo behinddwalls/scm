@@ -79,7 +79,9 @@ services:
     image: scmd
     build: .
     # The server exits if its stores don't answer when it starts, as when all
-    # of these restart at once. The limit lets a wrong setting show up.
+    # of these restart at once. The limit lets a wrong setting show up. It
+    # gives up after about half a minute, and then the same "up" command
+    # starts it again.
     restart: on-failure:8
     environment:
       <<: *stores
