@@ -3,16 +3,18 @@ package repo
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
 )
@@ -284,6 +286,55 @@ func TestLandAgain(t *testing.T) {
 	}
 }
 
+// readOnly is a blob store that nothing may write to.
+type readOnly struct {
+	blobstore.Store
+	t *testing.T
+}
+
+func (s readOnly) Put(_ context.Context, key string, _ io.Reader) error {
+	s.t.Errorf("wrote %s", key)
+	return errInjected
+}
+
+// TestLandAfterNewerServer checks that a server leaves a ref alone if a newer
+// one has moved it in a way that this one doesn't know.
+func TestLandAfterNewerServer(t *testing.T) {
+	blobs, refs := newStores(t)
+	r := openRepo(t, blobs, refs)
+	base := startMain(t, r, "a")
+	mine := commit(t, r, base, write(t, r, "a", "x"))
+	current, err := r.refs.Get(t.Context(), MainRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newer := refstore.Ref{Name: MainRef, Version: 2, Changeset: base, Entry: []byte(`{"format": 2, "version": 2}`)}
+	if err := r.refs.Update(t.Context(), newer, current.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	r.blobs = readOnly{r.blobs, t}
+	if _, err := r.Land(t.Context(), ada, LandRequest{Ref: MainRef, Changeset: mine, RequestID: "mine"}); !errors.Is(err, ErrUnknownFormat) {
+		t.Errorf("landing gave %v, want ErrUnknownFormat", err)
+	}
+	if got, err := r.refs.Get(t.Context(), MainRef); err != nil || !reflect.DeepEqual(got, newer) {
+		t.Errorf("the ref is now %+v, %v", got, err)
+	}
+}
+
+func TestParseEntry(t *testing.T) {
+	for content, want := range map[string]error{
+		`{"version": 7}`:                nil, // from before entries had a format
+		`{"format": 1, "version": 7}`:   nil,
+		`{"format": 2, "version": 7}`:   ErrUnknownFormat,
+		`{"format": 2, "version": "7"}`: ErrUnknownFormat, // which this server can't even read
+	} {
+		if entry, err := parseEntry([]byte(content)); !errors.Is(err, want) || err == nil && entry.Version != 7 {
+			t.Errorf("%s gave %+v, %v, want %v", content, entry, err, want)
+		}
+	}
+}
+
 // TestSettleAfterReading checks that settle writes all of its records, even if
 // the log entry is already stored and has been read.
 func TestSettleAfterReading(t *testing.T) {
@@ -542,8 +593,8 @@ func testConcurrentLands(t *testing.T, blobs blobFactory, refs refFactory) {
 		if err != nil {
 			t.Fatalf("log entry %d: %v", v, err)
 		}
-		var entry logEntry
-		if err := json.Unmarshal(content, &entry); err != nil {
+		entry, err := parseEntry(content)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if entry.Version != v || entry.Old != before {

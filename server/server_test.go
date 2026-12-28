@@ -23,6 +23,7 @@ import (
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
 	"github.com/behinddwalls/scm/extension/refstore"
+	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
 	"github.com/behinddwalls/scm/server"
 	"github.com/behinddwalls/scm/server/servertest"
@@ -444,6 +445,7 @@ func TestStorageFailure(t *testing.T) {
 		},
 		"writing fails":         {refs: failingRefs{update: down}, want: connect.CodeUnavailable, details: "secret"},
 		"others keep moving it": {refs: failingRefs{update: refstore.ErrVersionMismatch}, want: connect.CodeAborted, details: "too many changes"},
+		"a newer server wrote":  {refs: failingRefs{get: fmt.Errorf("format 2: %w", repo.ErrUnknownFormat)}, want: connect.CodeUnimplemented, details: "level=ERROR"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

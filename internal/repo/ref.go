@@ -25,6 +25,8 @@ const ImportPrefix = "git/"
 // entry is then copied to the blob store, and the ref can't move again until it
 // is there. See settle.
 type logEntry struct {
+	// Format is the version of this format. See parseEntry.
+	Format  int       `json:"format"`
 	Ref     string    `json:"ref"`
 	Version int64     `json:"version"`
 	Old     object.ID `json:"old"`
@@ -45,6 +47,35 @@ type logEntry struct {
 type copied struct {
 	Original object.ID `json:"original"`
 	Copy     object.ID `json:"copy"`
+}
+
+// entryFormat is the format of the log entries that this server writes.
+//
+// To change the format, first release a server that reads both, and write the
+// new one only in the release after it. Then going back one release is safe.
+const entryFormat = 1
+
+// parseEntry reads a log entry. All reading goes through here, so that a server
+// never acts on an entry whose meaning it doesn't know. A newer server wrote
+// that, and ignoring what is new in it could undo what the newer server
+// promised.
+func parseEntry(content []byte) (logEntry, error) {
+	// The rest of an unknown format need not even fit into a logEntry.
+	var header struct {
+		Format int `json:"format"`
+	}
+	if err := json.Unmarshal(content, &header); err != nil {
+		return logEntry{}, err
+	}
+	switch header.Format {
+	case 0: // from before entries had a format, and otherwise the same as 1
+	case entryFormat:
+	default:
+		return logEntry{}, fmt.Errorf("log entry has format %d, not %d: %w", header.Format, entryFormat, ErrUnknownFormat)
+	}
+	var entry logEntry
+	err := json.Unmarshal(content, &entry)
+	return entry, err
 }
 
 // A ref's name becomes part of a key as its hash, because a name can be longer
@@ -189,8 +220,8 @@ func (r *Repo) settle(ctx context.Context, ref refstore.Ref) error {
 	if _, ok := r.service.cache.get(key); ok {
 		return nil
 	}
-	var entry logEntry
-	if err := json.Unmarshal(ref.Entry, &entry); err != nil {
+	entry, err := parseEntry(ref.Entry)
+	if err != nil {
 		return fmt.Errorf("newest log entry of ref %s: %w", ref.Name, err)
 	}
 	records := map[string][]byte{logKey(ref.Name, ref.Version): ref.Entry}
@@ -214,7 +245,8 @@ func (r *Repo) settle(ctx context.Context, ref refstore.Ref) error {
 
 // next returns the row that follows current.
 func (r *Repo) next(current refstore.Ref, name string, entry logEntry) (refstore.Ref, error) {
-	entry.Ref, entry.Version, entry.Old, entry.Unix = name, current.Version+1, current.Changeset, r.service.options.Now().Unix()
+	entry.Format, entry.Unix = entryFormat, r.service.options.Now().Unix()
+	entry.Ref, entry.Version, entry.Old = name, current.Version+1, current.Changeset
 	content, err := json.Marshal(entry)
 	if err != nil {
 		return refstore.Ref{}, err

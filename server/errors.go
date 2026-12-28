@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect"
@@ -45,6 +46,8 @@ func toConnectError(ctx context.Context, err error) *connect.Error {
 		code, text = connect.CodeUnauthenticated, "the access token is missing or not valid"
 	case errors.Is(err, repo.ErrContention):
 		code, text = connect.CodeAborted, "others kept moving the ref first, so try again"
+	case errors.Is(err, repo.ErrUnknownFormat):
+		code, text = connect.CodeUnimplemented, "this server is too old for this repository"
 	// Only the request's own context counts. A store can also give up on
 	// something by itself, and that is the server's problem.
 	case errors.Is(ctx.Err(), context.Canceled):
@@ -77,7 +80,7 @@ func (i *interceptor) finish(ctx context.Context, procedure string, start time.T
 	told := toConnectError(ctx, err)
 	i.measure.endCall(ctx, procedure, c.repo, took, told)
 	level := slog.LevelInfo
-	if told.Code() == connect.CodeUnavailable {
+	if slices.Contains(serverFaults, told.Code()) {
 		level = slog.LevelError
 	}
 	i.logger.Log(ctx, level, "call", append(attrs, "code", told.Code().String(), "error", err)...)
