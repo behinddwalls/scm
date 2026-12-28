@@ -14,6 +14,8 @@ This is early work. What exists so far:
   for local disk and S3, and the tests every implementation must pass.
 - `extension/refstore`: the same for refs, with SQLite and Postgres
   implementations.
+- `cmd/scm` and `client`: the command line client. It can save a login, and has
+  the code that manages a checkout, but no commands that use it yet.
 
 ## Development
 
@@ -36,6 +38,12 @@ docker compose down      # add -v to delete the data too
 
 S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
 8333 is taken, set `SCM_POSTGRES_PORT` or `SCM_S3_PORT` before starting.
+
+## Adding a command
+
+Each command is a file in `client/cli` with one function that takes the `App`
+and returns a `*cobra.Command`. Add it to the list in `New`. Keep the work
+itself in a package of its own, so that it can be tested without a terminal.
 
 ## Adding a store
 
