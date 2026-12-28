@@ -53,8 +53,8 @@ If port 8080, 5432 or 8333 is taken, set `SCM_PORT`, `SCM_POSTGRES_PORT` or
 
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
 docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
-	-e SCM_ADMIN_TOKEN -e SCM_ADMIN_NAME='Your Name' -e SCM_ADMIN_EMAIL=you@example.com \
-	scm-server
+  -e SCM_ADMIN_TOKEN -e SCM_ADMIN_NAME='Your Name' -e SCM_ADMIN_EMAIL=you@example.com \
+  scm-server
 ```
 
 Keep the token, because clients log in with it. This server stores everything
@@ -118,7 +118,7 @@ has them:
 
    ```sh
    ./bazel run //tools:compose -- --project-directory "$PWD" \
-   	run --rm scm-server recover <repo> <ref>
+     run --rm scm-server recover <repo> <ref>
    ```
 
 4. Start the servers again.
@@ -165,8 +165,21 @@ dependencies. `go test` skips the tests that need Postgres or S3.
 
 ## Using the client
 
+This installs the [latest release](https://github.com/behinddwalls/scm/releases)
+on Linux or macOS, with an Intel, AMD or ARM processor:
+
 ```sh
-make install                      # puts scm in ~/.local/bin
+mkdir -p ~/.local/bin
+curl -fsSL "https://github.com/behinddwalls/scm/releases/latest/download/scm_$(uname -s)_$(uname -m).tar.gz" |
+  tar -xz -C ~/.local/bin scm
+```
+
+On a Mac, use this command and not a browser, because macOS blocks programs from
+a browser that Apple hasn't checked. `make install` builds scm from this
+repository instead. Both put it in `~/.local/bin`, which has to be in your
+`PATH`.
+
+```sh
 scm login http://localhost:8080   # asks for your access token
 scm checkout --create project     # or, if it exists: scm checkout project
 cd project
