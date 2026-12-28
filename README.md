@@ -18,7 +18,8 @@ This is early work. What exists so far:
   fixed list.
 - `internal/repo`: the version control itself: changesets, landing, history and
   git import.
-- `server`: serves the API on top of any stores.
+- `server`: serves the API on top of any stores. `server/servertest` runs it in
+  tests.
 - `cmd/scmd`: the server program, and the only place that picks the stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists its commands.
