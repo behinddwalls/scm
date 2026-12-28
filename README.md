@@ -16,6 +16,8 @@ This is early work. What exists so far:
   implementations.
 - `cmd/scm` and `client`: the command line client. It can save a login, and has
   the code that manages a checkout, but no commands that use it yet.
+- `client/gitimport`: copies a git repository's history to a server, one
+  changeset for each commit. No command uses it yet.
 
 ## Development
 
