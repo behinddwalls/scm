@@ -647,8 +647,8 @@ type RefServiceClient interface {
 	ListRefs(context.Context, *connect.Request[v1.ListRefsRequest]) (*connect.Response[v1.ListRefsResponse], error)
 	// CreateRef creates a ref. It fails with ALREADY_EXISTS if the ref is there,
 	// unless it points at the same changeset, so that sending the request again
-	// is safe. Creating "main" is what starts a repository. Names starting with
-	// "git/" are for importing.
+	// is safe. Creating its first ref, normally "main", is what starts a
+	// repository. Names starting with "git/" are for importing.
 	CreateRef(context.Context, *connect.Request[v1.CreateRefRequest]) (*connect.Response[v1.CreateRefResponse], error)
 	// Land moves a ref to include a changeset, and any of its ancestors that the
 	// ref does not have yet. If the ref has moved on since, the server rebases
@@ -729,8 +729,8 @@ type RefServiceHandler interface {
 	ListRefs(context.Context, *connect.Request[v1.ListRefsRequest]) (*connect.Response[v1.ListRefsResponse], error)
 	// CreateRef creates a ref. It fails with ALREADY_EXISTS if the ref is there,
 	// unless it points at the same changeset, so that sending the request again
-	// is safe. Creating "main" is what starts a repository. Names starting with
-	// "git/" are for importing.
+	// is safe. Creating its first ref, normally "main", is what starts a
+	// repository. Names starting with "git/" are for importing.
 	CreateRef(context.Context, *connect.Request[v1.CreateRefRequest]) (*connect.Response[v1.CreateRefResponse], error)
 	// Land moves a ref to include a changeset, and any of its ancestors that the
 	// ref does not have yet. If the ref has moved on since, the server rebases

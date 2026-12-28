@@ -1,6 +1,7 @@
 // Command scm-server is the server for scm. This package is the only place that
-// knows which stores there are. To use one of your own, copy it and change
-// stores.go.
+// knows which stores there are. To use one of your own, change stores.go in a
+// copy of this repository. The package can't be copied out of it, because it
+// uses an internal one.
 package main
 
 import (

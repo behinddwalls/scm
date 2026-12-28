@@ -73,20 +73,20 @@ scm land                                     # moves main
 
 There is no push. `scm commit` uploads new file contents and the server creates
 the changeset, so it is already on the server when the command returns. A
-repository exists as soon as its `main` ref does, so the server needs no
-separate table of repositories.
+repository exists as soon as it has a ref, which is normally `main`, so the
+server needs no separate table of repositories.
 
 ### Commands
 
 | Command                  | What it does                                                         |
 | ------------------------ | -------------------------------------------------------------------- |
 | `scm login`              | Saves a server address and token                                     |
-| `scm checkout`           | Writes a repository's files to a local folder                        |
+| `scm checkout`           | Writes a repository's files, or some folders of it, to your machine  |
 | `scm commit`             | Uploads changes and creates a changeset on the server                |
 | `scm land`               | Moves a ref, normally `main`, to include a changeset                 |
 | `scm log`                | Lists changesets                                                     |
 | `scm show`, `scm cat`    | Shows one changeset or one file, with no checkout                    |
-| `scm import`             | Copies a git repository in                                           |
+| `scm import`             | Copies a git repository in, or its new commits                       |
 | `scm status`, `scm diff` | Shows local changes                                                  |
 | `scm sync`               | Moves a checkout to the latest `main`, keeping local changes         |
 | `scm branch`             | Lists and creates refs, meant for releases and not for everyday work |
@@ -95,11 +95,12 @@ separate table of repositories.
 
 | Service    | Calls                                                                        |
 | ---------- | ---------------------------------------------------------------------------- |
+| Server     | Get its version and limits, and who the token belongs to                     |
 | Blobs      | Find which are missing, upload, download                                     |
 | Changesets | Create, get, list history                                                    |
 | Files      | List a directory, read a file, get many directories by ID                    |
 | Refs       | Get, list, create, land                                                      |
-| Import     | Create changesets with their original author and date, record git commit IDs |
+| Import     | Find imported commits, create changesets from commits, move refs to them     |
 
 [`scm.proto`](../api/scm/v1/scm.proto) defines the API. It is served with
 [Connect](https://connectrpc.com), so gRPC clients can use it, and so can plain
@@ -115,7 +116,7 @@ content. Any server can cache these objects without coordinating.
 | --------- | --------------------------------------------------------------------------------------- | ---------- |
 | Blob      | One file's contents, compressed with zstd                                               | Blob store |
 | Tree      | One directory: sorted names, each with a mode and the ID of a blob or another tree      | Blob store |
-| Changeset | One log entry: parents, root tree, list of changed paths, author, time, message, labels | Blob store |
+| Changeset | One log entry: parents, root tree, changed paths, author, committer, message, labels    | Blob store |
 | Ref       | A branch name, the changeset it points to, and a version number                         | Database   |
 
 - **Changed paths and a root tree.** A changeset lists the files changed against
@@ -172,9 +173,10 @@ repository you can't read.
    this is a retry, and it returns the earlier result.
 7. If the ref has moved since the base, the server rebases. For each changed
    path, it compares the entry at the base with the entry at the current head.
-   If any differ, it returns a conflict listing those paths. Otherwise it writes
-   the rebased changeset. Ancestors that the ref does not have yet are rebased
-   and landed in the same move, so a stack lands completely or not at all. An
+   If any differ, it returns a conflict listing those paths, except where the
+   head already holds the same edit. Otherwise it writes the rebased changeset.
+   Ancestors that the ref does not have yet are rebased and landed in the same
+   move, so a stack of up to 100 changesets lands completely or not at all. An
    ancestor that already landed as a rebased copy is skipped.
 8. The server moves the ref with one conditional update, which succeeds only if
    the version is unchanged. If it has changed, the server goes back to step 4,
@@ -225,8 +227,9 @@ cache them freely, and they can be rebuilt from the changesets.
   cleanly and still break the build. Scion accepts this too and relies on
   testing after merge. A client that wants more safety can ask to land only if
   the head is exactly what it tested.
-- **Same-file edits conflict.** Landing never combines two edits of one file.
-  `scm sync` does, line by line, so the client can sync, commit and land again.
+- **Same-file edits conflict.** Landing never combines two different edits of
+  one file. `scm sync` does, line by line, so the client can sync, commit and
+  land again.
 - **Nothing is deleted.** Unused objects stay until garbage collection is
   designed, because deleting safely during uploads needs its own care.
 - **One land at a time per branch.** A branch takes about 4.5 lands a second,
@@ -307,8 +310,9 @@ cmd/scm/, client/     command line client
 Each comes with a `Factory`, which returns the store for one repository.
 
 Both contracts require that a read after a successful write sees that write.
-Listing blobs is not part of the contract. It will be a separate optional
-interface, needed only for recovery and later cleanup.
+Listing blobs is not part of the contract. Recovering a ref doesn't need it,
+because the keys of its log are numbered. Deleting unused objects will, and that
+can be a separate optional interface.
 
 ### Rules for every contract
 
@@ -346,7 +350,10 @@ func main() {
 ```
 
 Nothing has to be merged into this project. `cmd/scm-server` works the same way:
-it reads the settings and picks from the bundled implementations.
+it reads the settings and picks from the bundled implementations. It also has a
+command to recover refs, which a program outside this repository can't offer yet.
+The other way is therefore to add your store to `cmd/scm-server` in a copy of
+this repository.
 
 The cost is that adding a store means building your own server binary. An
 implementation that forwards calls to a separate process over gRPC could remove
@@ -432,16 +439,18 @@ access, so the server never sees your GitHub credentials.
 2. It walks the commits of the default branch, or of the one you name, parents
    before children.
 3. For each commit, it uploads the file contents the server doesn't have.
-4. The server creates one changeset per commit. It keeps the author, date,
-   message and all parents, and labels the changeset with the git commit ID.
+4. The server creates one changeset per commit. It keeps the author, committer,
+   dates, message and all parents, and labels the changeset with the git commit
+   ID.
 5. The server records which changeset each git commit became.
 6. At the end, `main` moves to the last imported changeset, unless it holds
-   changes that were landed here.
+   changes that were landed here. A branch that you named, and that isn't the
+   default one, moves `main` only if there is none yet.
 7. The ref `git/<branch>` moves there last. So if an import stops between the
    two moves, repeating it finishes the job.
 
-**Running it again** picks up only new commits, because the walk stops at
-commits already recorded. An interrupted import resumes the same way. If `main`
+**Running it again** picks up only new commits, because the client first asks
+the server which ones it has recorded. An interrupted import resumes the same way. If `main`
 has local changes, only `git/<branch>` moves, and the command says so. A
 repository that has no history in common with the source is never replaced.
 
@@ -454,6 +463,10 @@ own permission.
 - Submodules, which are skipped and reported.
 - Large files kept in Git LFS, which arrive as their pointer files and are
   reported.
+- Files over the size limit or with a name that isn't allowed here, such as
+  `.scm`, which are skipped and reported.
+- Text that isn't valid UTF-8 and dates that make no sense, which are replaced
+  and reported.
 - GitHub pull requests and issues.
 
 Import is one-way. `git clone`, `git push` and `git pull` won't work against
@@ -487,6 +500,8 @@ it also runs every night, many times over, beside the fuzzing.
 - Deleting objects that nothing uses any more.
 - Splitting large files into chunks.
 - Landing several requests in one move.
+- Recovering a ref with a server program of your own. Only `scm-server recover`
+  can do it.
 
 ## Open decision
 
