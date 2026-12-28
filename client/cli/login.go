@@ -18,8 +18,8 @@ import (
 func newLoginCommand(app *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "login <server>",
-		Short: "Save a server address and access token",
-		Long: `Save a server address and access token.
+		Short: "Connect to a server",
+		Long: `Connect to a server, and save its address and your access token.
 
 The token is asked for, or read from standard input when that is not a
 terminal. It is never taken as an argument, because other programs on the
@@ -45,10 +45,15 @@ In CI, set SCM_SERVER and SCM_TOKEN instead of logging in.`,
 			if err != nil {
 				return err
 			}
-			if err := cfg.SaveLogin(config.Server{URL: serverURL, Token: token}); err != nil {
+			server := config.Server{URL: serverURL, Token: token}
+			info, err := app.connect(server).GetInfo(cmd.Context())
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(app.Err, "Saved the login for %s.\n", serverURL)
+			if err := cfg.SaveLogin(server); err != nil {
+				return err
+			}
+			fmt.Fprintf(app.Out, "Logged in to %s as %s.\n", serverURL, person(info.UserName, info.UserEmail))
 			return nil
 		},
 	}

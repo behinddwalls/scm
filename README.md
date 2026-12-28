@@ -20,8 +20,8 @@ This is early work. What exists so far:
   git import.
 - `server`: serves the API on top of any stores.
 - `cmd/scmd`: the server program, and the only place that picks the stores.
-- `cmd/scm` and `client`: the command line client. It can save a login, and has
-  the code that manages a checkout, but no commands that use it yet.
+- `cmd/scm` and `client`: the command line client. `scm --help`
+  lists what it can do: log in, check out a repository, commit and land.
 - `client/gitimport`: copies a git repository's history to a server, one
   changeset for each commit. No command uses it yet.
 
@@ -77,6 +77,20 @@ docker compose down      # add -v to delete the data too
 
 S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
 8333 is taken, set `SCM_POSTGRES_PORT` or `SCM_S3_PORT` before starting.
+
+## Using the client
+
+```sh
+go install ./cmd/scm
+scm login http://localhost:8080
+scm checkout --create project     # or, if it exists: scm checkout project
+cd project
+echo hello > README
+scm commit -m "Start"             # sends your edits to the server
+scm land                          # adds them to main
+```
+
+There is no server to log in to yet.
 
 ## Adding a command
 
