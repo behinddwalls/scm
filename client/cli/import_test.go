@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,54 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/client/gitimport"
 )
-
-func (f *fakeServer) FindImportedCommits(_ context.Context, r *connect.Request[scmv1.FindImportedCommitsRequest]) (*connect.Response[scmv1.FindImportedCommitsResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	resp := &scmv1.FindImportedCommitsResponse{}
-	for _, c := range r.Msg.GitCommits {
-		if id, ok := f.imported[c]; ok {
-			resp.Commits = append(resp.Commits, &scmv1.ImportedCommit{GitCommit: c, ChangesetId: id})
-		}
-	}
-	return connect.NewResponse(resp), nil
-}
-
-func (f *fakeServer) ImportCommits(_ context.Context, r *connect.Request[scmv1.ImportCommitsRequest]) (*connect.Response[scmv1.ImportCommitsResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if r.Msg.Repo != "project" {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("you may not import into "+r.Msg.Repo))
-	}
-	for _, c := range r.Msg.Commits {
-		parent := ""
-		if len(c.ParentGitCommits) > 0 {
-			parent = f.imported[c.ParentGitCommits[0]]
-		}
-		f.imported[c.GitCommit] = f.addChangeset(parent, c.Changes, c.Message)
-	}
-	return reply(f, &scmv1.ImportCommitsResponse{})
-}
-
-func (f *fakeServer) FinishImport(_ context.Context, r *connect.Request[scmv1.FinishImportRequest]) (*connect.Response[scmv1.FinishImportResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	head := f.imported[r.Msg.HeadGitCommit]
-	clean := f.refs["main"] == ""
-	for _, id := range f.imported {
-		clean = clean || id == f.refs["main"]
-	}
-	if r.Msg.UpdateMain && clean {
-		f.refs["main"] = head
-	}
-	f.refs["git/"+r.Msg.Branch] = head
-	return connect.NewResponse(&scmv1.FinishImportResponse{
-		GitRef: &scmv1.Ref{ChangesetId: head}, MainUpdated: f.refs["main"] == head,
-	}), nil
-}
 
 // git runs git in the user's folder.
 func (u *user) git(args ...string) {
@@ -84,7 +36,7 @@ func (u *user) gitCommit(name, content string) {
 // TestImport follows a git repository through an import, work on the result,
 // and an import of what changed in git meanwhile.
 func TestImport(t *testing.T) {
-	f, url := startServer(t)
+	server, url := startServer(t)
 	u := newUser(t, url)
 	repo := u.in("Project")
 	repo.write("README", "one\n")
@@ -100,7 +52,7 @@ func TestImport(t *testing.T) {
 
 	repo.gitCommit("src/b", "b\n")
 	wantAll(t, u.scm("import", "file://"+repo.dir), "1 new commits, 1 already there")
-	if f.refs["main"] != f.refs["git/trunk"] {
+	if server.ref("main") != server.ref("git/trunk") {
 		t.Error("the second import did not move main")
 	}
 
@@ -109,17 +61,17 @@ func TestImport(t *testing.T) {
 	newer.write("README", "two\n")
 	newer.scm("commit", "-m", "Edit here")
 	newer.scm("land")
-	landed := f.refs["main"]
+	landed := server.ref("main")
 	repo.gitCommit("src/c", "c\n")
 	got := u.try("import", "Project")
 	wantAll(t, got.err, "main has changes that were landed here", "git/trunk")
-	if got.code != ExitOK || f.refs["main"] != landed {
-		t.Errorf("importing over a landed change exited with %d and moved main to %s", got.code, f.refs["main"])
+	if got.code != ExitOK || server.ref("main") != landed {
+		t.Errorf("importing over a landed change exited with %d and moved main to %s", got.code, server.ref("main"))
 	}
 }
 
 func TestImportFailures(t *testing.T) {
-	f, url := startServer(t)
+	server, url := startServer(t)
 	u := newUser(t, url)
 	repo := u.in("project")
 	repo.write("a", "a\n")
@@ -135,7 +87,6 @@ func TestImportFailures(t *testing.T) {
 		{[]string{"import", "project", "Not A Name"}, ExitUsage, `"Not A Name"`},
 		{[]string{"import", "nothing-here"}, ExitError, "neither a folder nor a git URL"},
 		{[]string{"import", "project", "--branch", "gone"}, ExitError, `no branch "gone"`},
-		{[]string{"import", "project", "other"}, ExitError, "you may not import into other"},
 	} {
 		got := u.try(tt.args...)
 		if got.code != tt.code || !strings.Contains(got.err, tt.want) {
@@ -144,11 +95,15 @@ func TestImportFailures(t *testing.T) {
 	}
 
 	const advice = "Run the same command again"
-	if got := u.try("import", "project", "other"); strings.Contains(got.err, advice) {
-		t.Errorf("an import that is not allowed says to try again:\n%s", got.err)
+	writer := &user{t: t, app: newTestApp(t), dir: u.dir}
+	writer.app.runIn(t, u.dir, "writer", "login", url)
+	got := writer.try("import", "project")
+	wantAll(t, got.err, "Will may not do this in repository project")
+	if got.code != ExitError || strings.Contains(got.err, advice) {
+		t.Errorf("an import that is not allowed exited with %d and printed\n%s", got.code, got.err)
 	}
-	f.loseReply(connect.CodeUnavailable)
-	got := u.try("import", "project")
+	server.loseReply(connect.CodeUnavailable)
+	got = u.try("import", "project")
 	wantAll(t, got.err, advice)
 	if got.code != ExitError {
 		t.Errorf("an import that lost its server exited with %d", got.code)
