@@ -159,36 +159,23 @@ type stacked struct {
 // A change that has no effect any more, because someone else landed the same,
 // still lands as a changeset without changes. History then shows that it did.
 func (s *session) stackOnto(ctx context.Context, by Person, ref string, head, tip object.ID) (stacked, error) {
-	stack, fork, err := s.unlandedStack(ctx, head, tip)
+	stack, fork, err := s.unlandedStack(ctx, ref, head, tip)
 	if err != nil {
 		return stacked{}, err
 	}
-	if len(stack) == 0 || fork == head {
-		return stacked{tip: tip, already: len(stack) == 0}, nil
+	if len(stack) == 0 {
+		return stacked{tip: fork.as, already: true}, nil
 	}
-	base, err := s.changeset(ctx, fork)
+	if fork.id == head {
+		return stacked{tip: tip}, nil
+	}
+	base, err := s.changeset(ctx, fork.id)
 	if err != nil {
 		return stacked{}, err
 	}
 	onto, err := s.changeset(ctx, head)
 	if err != nil {
 		return stacked{}, err
-	}
-
-	// Someone who lands a stack one by one still has the originals of those
-	// that landed as copies.
-	for len(stack) > 0 {
-		landed, err := s.copyOf(ctx, ref, head, stack[0].id)
-		if err != nil {
-			return stacked{}, err
-		}
-		if landed.IsZero() {
-			break
-		}
-		if len(stack) == 1 {
-			return stacked{tip: landed, already: true}, nil
-		}
-		base, stack = stack[0].Changeset, stack[1:]
 	}
 
 	result := stacked{tip: head}
@@ -218,31 +205,50 @@ func (s *session) stackOnto(ctx context.Context, by Person, ref string, head, ti
 	return result, nil
 }
 
-// unlandedStack returns tip and those of its ancestors that head does not
-// have, oldest first, and the changeset they start from, which head does have.
-func (s *session) unlandedStack(ctx context.Context, head, tip object.ID) (stack []unlanded, fork object.ID, err error) {
-	for fork = tip; ; {
-		has, err := s.contains(ctx, head, fork)
+// landed is a changeset that a ref has, either as itself or as a rebased copy.
+type landed struct {
+	id, as object.ID
+}
+
+// unlandedStack returns tip and those of its ancestors that have not landed on
+// a ref, oldest first, and the changeset they start from, which has landed.
+//
+// Someone who keeps working without syncing still has the originals of all
+// that landed as copies. The search ends at the newest of those, so it does
+// not get longer with every land.
+func (s *session) unlandedStack(ctx context.Context, ref string, head, tip object.ID) ([]unlanded, landed, error) {
+	var stack []unlanded
+	for id := tip; ; {
+		as, err := s.landedAs(ctx, ref, head, id)
 		if err != nil {
-			return nil, object.ID{}, err
+			return nil, landed{}, err
 		}
-		if has {
+		if !as.IsZero() {
 			slices.Reverse(stack)
-			return stack, fork, nil
+			return stack, landed{id, as}, nil
 		}
-		c, err := s.changeset(ctx, fork)
+		c, err := s.changeset(ctx, id)
 		if err != nil {
-			return nil, object.ID{}, err
+			return nil, landed{}, err
 		}
 		if len(c.Parents) == 0 {
-			return nil, object.ID{}, invalidf("changeset %s shares no history with the ref", tip)
+			return nil, landed{}, invalidf("changeset %s shares no history with the ref", tip)
 		}
 		if len(stack) == maxStack {
-			return nil, object.ID{}, invalidf("changeset %s has more than %d ancestors that have not landed", tip, maxStack)
+			return nil, landed{}, invalidf("changeset %s has more than %d ancestors that have not landed", tip, maxStack)
 		}
-		stack = append(stack, unlanded{fork, c})
-		fork = c.Parents[0]
+		stack = append(stack, unlanded{id, c})
+		id = c.Parents[0]
 	}
+}
+
+// landedAs returns the changeset itself if a ref has it, the rebased copy if it
+// landed as one, or the zero ID. The ref is at head, and settled.
+func (s *session) landedAs(ctx context.Context, ref string, head, id object.ID) (object.ID, error) {
+	if has, err := s.contains(ctx, head, id); err != nil || has {
+		return id, err
+	}
+	return s.copyOf(ctx, ref, head, id)
 }
 
 // copyOf returns the rebased copy that a changeset landed as on a ref, or the

@@ -143,6 +143,26 @@ func TestLandStackOneByOne(t *testing.T) {
 	}
 }
 
+// TestLandWithoutSyncing keeps committing on top of the originals, long after
+// one change by someone else made every land a rebased copy.
+func TestLandWithoutSyncing(t *testing.T) {
+	r := newRepo(t)
+	tip := startMain(t, r, "a")
+	land(t, r, commit(t, r, tip, write(t, r, "x", "other")), "other")
+	const lands = maxStack + 5
+	for i := range lands {
+		text := fmt.Sprint(i)
+		tip = commit(t, r, tip, write(t, r, "a", text))
+		got := land(t, r, tip, text)
+		if got.Version != int64(i+3) {
+			t.Fatalf("land %d moved main to version %d", i, got.Version)
+		}
+		if f := files(t, r, got.Changeset); f["a"] != text || f["x"] != "other" {
+			t.Fatalf("after land %d the files are %v", i, f)
+		}
+	}
+}
+
 // TestLandStackWhole checks that a stack lands completely or not at all: when
 // one of its changesets is in conflict, and when storage fails half-way.
 func TestLandStackWhole(t *testing.T) {
