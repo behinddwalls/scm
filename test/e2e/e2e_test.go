@@ -75,8 +75,6 @@ func TestCompose(t *testing.T) {
 	port := freePort(t)
 	t.Setenv("SCM_ADMIN_TOKEN", token)
 	t.Setenv("SCM_PORT", port)
-	t.Setenv("SCM_POSTGRES_PORT", freePort(t))
-	t.Setenv("SCM_S3_PORT", freePort(t))
 	compose := func(args ...string) []string {
 		return append([]string{"-f", file, "-p", "scm-e2e", "--profile", "server"}, args...)
 	}

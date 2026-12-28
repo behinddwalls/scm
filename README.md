@@ -39,12 +39,15 @@ make stop     # stops the server, and keeps its data
 
 `make try` shows each `scm` command as it runs it. The shell it opens is in a
 checkout, where `scm` works, so you can go on from there. `make start` starts the
-server alone, `make logs` follows its log, and `make reset` deletes its data.
+server alone, `make url` prints its address, `make logs` follows its log, and
+`make reset` deletes its data.
 
 This server is like a larger one: it keeps refs in Postgres and everything else
 in S3, for which [SeaweedFS](https://github.com/seaweedfs/seaweedfs) stands in.
-If port 8080, 5432 or 8333 is taken, set `SCM_PORT`, `SCM_POSTGRES_PORT` or
-`SCM_S3_PORT` first.
+Docker picks free ports for those two. The server gets a free port the first time
+and keeps it in `.env`, so that a login keeps working. If something else has
+taken that port since, remove the `SCM_PORT` line there, and start again. To
+choose the ports, set `SCM_PORT`, `SCM_POSTGRES_PORT` or `SCM_S3_PORT`.
 
 ## Running a server
 
