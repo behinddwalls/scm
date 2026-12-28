@@ -21,9 +21,9 @@ This is early work. What exists so far:
 - `server`: serves the API on top of any stores.
 - `cmd/scmd`: the server program, and the only place that picks the stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
-  lists what it can do: log in, check out a repository, commit and land.
+  lists its commands.
 - `client/gitimport`: copies a git repository's history to a server, one
-  changeset for each commit. No command uses it yet.
+  changeset for each commit.
 
 ## Running a server
 

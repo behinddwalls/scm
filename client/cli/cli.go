@@ -57,9 +57,13 @@ func New(app *App) *cobra.Command {
 
 	root.AddCommand(
 		newLoginCommand(app),
+		newImportCommand(app),
 		newCheckoutCommand(app),
 		newCommitCommand(app),
 		newLandCommand(app),
+		newLogCommand(app),
+		newShowCommand(app),
+		newCatCommand(app),
 	)
 	return root
 }
