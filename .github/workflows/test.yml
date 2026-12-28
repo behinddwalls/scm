@@ -76,25 +76,15 @@ jobs:
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      SCM_ADMIN_TOKEN: not-a-secret
     steps:
       - uses: actions/checkout@v7
-      # Both waits end when the image's own health check passes, which means
-      # that the server can use its stores.
-      - name: Run the server alone, with SQLite and local disk
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: docker compose --profile server build
+      - name: Use the image with the scm client
         run: |
-          docker build -t scmd .
-          docker run -d --name scmd -v scm-data:/data -e SCM_ADMIN_TOKEN scmd
-          timeout 60 sh -c 'until docker inspect -f "{{.State.Health.Status}}" scmd | grep -qx healthy; do sleep 1; done'
-          docker stop scmd
-          test "$(docker inspect -f '{{.State.ExitCode}}' scmd)" = 0
-      - name: Run the server with Postgres and SeaweedFS
-        run: docker compose --profile server up -d --wait --wait-timeout 120
-      - name: Show logs
-        if: failure()
-        run: |
-          docker logs scmd
-          docker compose --profile server logs --no-color --tail 200
+          go vet -tags e2e ./test/e2e
+          go test -tags e2e ./test/e2e
       - name: Check that it builds for ARM, as in Apple silicon Macs
         run: docker build --platform linux/arm64 .

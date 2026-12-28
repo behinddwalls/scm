@@ -110,6 +110,15 @@ scm land                          # adds them to main
 
 There is no server to log in to yet.
 
+The end-to-end test starts the server's container, alone and with Compose, and
+uses `scm` against it. It cleans up after itself and leaves your own containers
+alone:
+
+```sh
+docker compose --profile server build
+go test -tags e2e ./test/e2e
+```
+
 ## Adding a command
 
 Each command is a file in `client/cli` with one function that takes the `App`
