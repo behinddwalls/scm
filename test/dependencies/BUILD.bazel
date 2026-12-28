@@ -1,0 +1,20 @@
+load("//tools:dependencies.bzl", "never_depends_on")
+
+never_depends_on(
+    name = "object_stands_alone_test",
+    packages = ".*",
+    target = "//object",
+)
+
+# This covers internal/repo too, because the server needs it.
+never_depends_on(
+    name = "server_picks_no_implementation_test",
+    packages = "extension/[^/]+/.+",
+    target = "//server",
+)
+
+never_depends_on(
+    name = "client_uses_only_the_api_test",
+    packages = "(server|extension|internal)(/.*)?",
+    target = "//cmd/scm",
+)
