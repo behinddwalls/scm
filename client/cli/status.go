@@ -27,6 +27,11 @@ landing it. This does not contact the server.`,
 			if at.Unlanded != nil {
 				fmt.Fprintf(app.Out, "Committed but not landed: %d\n", len(at.Unlanded.Changesets))
 			}
+			if !at.SyncingTo.IsZero() {
+				fmt.Fprintln(app.Out, `A sync was interrupted. Run "scm sync" to finish it before you edit anything. Until then, some of the edits below are not yours.`)
+			} else {
+				printPaths(app, "Conflicts. Choose a version in each of these files, and remove the marker lines:", workflow.Unresolved(w))
+			}
 			if len(found.Changes) == 0 {
 				fmt.Fprintln(app.Out, "No edits.")
 				return nil

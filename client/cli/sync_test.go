@@ -61,7 +61,7 @@ func TestSyncKeepsEdits(t *testing.T) {
 	must(t, os.Remove(bob.path("docs/x")))
 	bob.write("new", "bob's")
 	out := bob.scm("sync")
-	wantAll(t, out, "combined with new ones in:\n  poem\n", "Yours were kept:\n  README\n  docs/x\n")
+	wantAll(t, out, "combined with new ones in:\n  poem\n", "your next commit replaces theirs:\n  README\n  docs/x\n")
 
 	want := strings.NewReplacer("one", "ONE", "seven", "SEVEN").Replace(poem)
 	if got := bob.read("poem"); got != want {
@@ -152,8 +152,34 @@ func TestSyncInterruptedAfterConflict(t *testing.T) {
 	if got := bob.read("poem"); got != conflict {
 		t.Errorf("the file is now\n%s", got)
 	}
+	wantAll(t, bob.scm("status"), "Conflicts.", "marker lines:\n  poem\n")
 	if got := bob.try("commit", "-m", "Oops"); got.code != ExitError || !strings.Contains(got.err, "  poem\n") {
 		t.Errorf("commit with a conflict left: %+v", got)
+	}
+}
+
+// A file that was combined before the interruption must not be combined again.
+// Its repeated lines can match the old version in another way than they did the
+// first time, and then the same change is applied twice.
+func TestSyncInterruptedAfterCombining(t *testing.T) {
+	_, ada, bob := pair(t)
+	ada.write("list", "milk\neggs\n")
+	ada.land("A list")
+	bob.scm("sync")
+	ada.write("list", "milk\neggs\neggs\n")
+	ada.write("z.log", "ada's")
+	ada.land("More eggs")
+	bob.write("list", "eggs\n")
+	bob.write(".gitignore", "*.log\n")
+	bob.write("z.log", "mine") // stops the sync before it writes the list
+	if got := bob.try("sync"); got.code != ExitError {
+		t.Fatalf("sync: %+v", got)
+	}
+	bob.write("list", "eggs\neggs\n") // as if it had come that far
+	must(t, os.Remove(bob.path("z.log")))
+	wantAll(t, bob.scm("sync"), "combined with new ones in:\n  list\n")
+	if got := bob.read("list"); got != "eggs\neggs\n" {
+		t.Errorf("the list is now %q", got)
 	}
 }
 
@@ -174,9 +200,12 @@ func TestInterruptedSync(t *testing.T) {
 	if bob.read("z.log") != "mine" {
 		t.Error("the sync replaced an ignored file")
 	}
-	if got := bob.try("commit", "-m", "Too early"); got.code != ExitError || !strings.Contains(got.err, "interrupted") {
-		t.Errorf("a commit during a sync: %+v", got)
+	for _, args := range [][]string{{"commit", "-m", "Too early"}, {"land"}} {
+		if got := bob.try(args...); got.code != ExitError || !strings.Contains(got.err, "interrupted") {
+			t.Errorf("%s during a sync: %+v", args[0], got)
+		}
 	}
+	wantAll(t, bob.scm("status"), "A sync was interrupted.")
 	must(t, os.Remove(bob.path("z.log")))
 	ada.write("src/a", "3") // main moves on in the meantime
 	ada.land("Another edit")

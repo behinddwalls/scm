@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -193,7 +194,7 @@ func (w *Worktree) Checkout() Checkout {
 		u.Changesets = slices.Clone(u.Changesets)
 		c.Unlanded = &u
 	}
-	c.Conflicts = slices.Clone(c.Conflicts)
+	c.Combined = maps.Clone(c.Combined)
 	return c
 }
 
@@ -208,7 +209,7 @@ func (w *Worktree) Committed(id object.ID, changes []Change, requestID string) e
 	next.Unlanded.Changesets = append(next.Unlanded.Changesets, id)
 	next.Unlanded.RequestID = requestID
 	next.Base = id
-	next.Conflicts = nil
+	next.Combined = nil
 	// If saving fails, the old record still has to match the old base.
 	old := w.record
 	w.record = old.clone()
@@ -234,11 +235,11 @@ func (w *Worktree) Landed() error {
 }
 
 // StartSync records that the files are about to become those of another
-// changeset, and which of them will have conflicts. The caller changes them with Replace, Delete and SetBase, and then
-// calls Synced.
-func (w *Worktree) StartSync(to object.ID, conflicts []string) error {
+// changeset, and what those become that combine the changes of both sides. The
+// caller changes them with Replace, Delete and SetBase, and then calls Synced.
+func (w *Worktree) StartSync(to object.ID, combined map[string]Combined) error {
 	next := w.checkout
-	next.SyncingTo, next.Conflicts = to, conflicts
+	next.SyncingTo, next.Combined = to, combined
 	return w.saveCheckout(next)
 }
 
