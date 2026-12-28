@@ -21,6 +21,22 @@ This is early work. What exists so far:
 go test -race ./...
 ```
 
+Tests that need Postgres or S3 are skipped unless their settings are present.
+To run everything, start both services with Docker and set:
+
+```sh
+docker compose up -d --wait
+
+export SCM_TEST_POSTGRES_URL='postgres://scm:scm@127.0.0.1:5432/scm?sslmode=disable'
+export SCM_TEST_S3_URL='http://scm:scm-secret@127.0.0.1:8333'
+go test -race ./...
+
+docker compose down      # add -v to delete the data too
+```
+
+S3 here is [SeaweedFS](https://github.com/seaweedfs/seaweedfs). If port 5432 or
+8333 is taken, set `SCM_POSTGRES_PORT` or `SCM_S3_PORT` before starting.
+
 ## Adding a store
 
 Implement `blobstore.Store` or `refstore.Store` in a package of your own, then
