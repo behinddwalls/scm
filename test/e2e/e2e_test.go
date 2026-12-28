@@ -2,7 +2,7 @@
 
 // Package e2e runs the released parts together: the server's container image
 // and the scm program, as someone would use them. It needs Docker and the
-// scmd image:
+// scm-server image:
 //
 //	docker compose --profile server build
 //	go test -tags e2e ./test/e2e
@@ -34,7 +34,7 @@ func TestSingleContainer(t *testing.T) {
 	t.Cleanup(remove)
 
 	command(t, "docker", "run", "-d", "--name", name, "-p", "127.0.0.1:"+port+":8080",
-		"-v", name+":/data", "-e", "SCM_ADMIN_TOKEN="+token, "scmd")
+		"-v", name+":/data", "-e", "SCM_ADMIN_TOKEN="+token, "scm-server")
 	use(t, port, func() { command(t, "docker", "restart", name) })
 
 	// Docker kills a server that takes too long to stop, and then the code is

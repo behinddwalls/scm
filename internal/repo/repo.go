@@ -36,7 +36,7 @@ var (
 	ErrUnknownFormat = errors.New("written by a newer server")
 	// ErrBehind means that a ref's log has moves that the database lacks. The
 	// ref can't move until someone calls Recover.
-	ErrBehind = errors.New("the database is older than the log, and scmd recover can repair it")
+	ErrBehind = errors.New("the database is older than the log, and scm-server recover can repair it")
 	// ErrDamaged means that stored data is not what was written, or that
 	// something stored refers to an object that is not there. Trying again does
 	// not help. Someone has to look at the storage.

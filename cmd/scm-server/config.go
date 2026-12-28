@@ -32,16 +32,16 @@ type config struct {
 	metrics bool
 }
 
-const usage = `scmd is the scm server.
+const usage = `scm-server is the server for scm.
 
 Usage:
-  scmd [serve]       run the server
-  scmd migrate       prepare the Postgres database, before serving
-  scmd healthcheck   ask a server on this machine whether it is ready
-  scmd recover <repo> <ref>
-                     bring back what a ref lost when its database was restored
-                     from a backup
-  scmd version       print the version
+  scm-server [serve]       run the server
+  scm-server migrate       prepare the Postgres database, before serving
+  scm-server healthcheck   ask a server on this machine whether it is ready
+  scm-server recover <repo> <ref>
+                           bring back what a ref lost when its database was
+                           restored from a backup
+  scm-server version       print the version
 
 Settings, from the environment:
   SCM_ADMIN_TOKEN    access token that may do everything (required to serve)

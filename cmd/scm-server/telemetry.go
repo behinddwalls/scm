@@ -46,7 +46,7 @@ func startTelemetry(ctx context.Context, c config, logger *slog.Logger) (*teleme
 	// What the environment says comes last, so that it wins.
 	res, err := resource.New(ctx,
 		resource.WithTelemetrySDK(),
-		resource.WithAttributes(semconv.ServiceName("scmd"), semconv.ServiceVersion(buildVersion()), semconv.ServiceInstanceID(rand.Text())),
+		resource.WithAttributes(semconv.ServiceName("scm-server"), semconv.ServiceVersion(buildVersion()), semconv.ServiceInstanceID(rand.Text())),
 		resource.WithFromEnv())
 	if err != nil {
 		return nil, fmt.Errorf("telemetry: %w", err)

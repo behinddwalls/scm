@@ -1,7 +1,7 @@
 // Package server serves the scm API over HTTP.
 //
-// It is what a main package builds on: cmd/scmd wires the stores that come with
-// scm into it, and a program with stores of its own can do the same.
+// It is what a main package builds on: cmd/scm-server wires the stores that come
+// with scm into it, and a program with stores of its own can do the same.
 package server
 
 import (
