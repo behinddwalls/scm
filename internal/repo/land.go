@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -148,8 +147,8 @@ func (r *Repo) landRecord(ctx context.Context, req LandRequest) (*logEntry, erro
 	if err != nil {
 		return nil, err
 	}
-	var entry logEntry
-	if err := json.Unmarshal(content, &entry); err != nil {
+	entry, err := parseEntry(content)
+	if err != nil {
 		return nil, fmt.Errorf("land record %s: %w", req.RequestID, err)
 	}
 	if entry.Requested != req.Changeset {

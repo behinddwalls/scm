@@ -32,6 +32,9 @@ var (
 	// ErrContention means that others kept moving the ref first. Trying again
 	// is safe.
 	ErrContention = errors.New("too many changes to the ref at once")
+	// ErrUnknownFormat means that a newer server has written to the repository
+	// in a way that this one does not know. Only upgrading this one helps.
+	ErrUnknownFormat = errors.New("written by a newer server")
 )
 
 func invalidf(format string, args ...any) error {
