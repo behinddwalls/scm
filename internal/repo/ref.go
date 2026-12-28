@@ -67,6 +67,9 @@ func (r *Repo) Ref(ctx context.Context, name string) (refstore.Ref, error) {
 // ListRefs lists refs by name, starting after a given one. It also returns
 // where to continue, which is empty at the end.
 func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (refs []refstore.Ref, next string, err error) {
+	if err := refstore.ValidateList(prefix, after, limit); err != nil {
+		return nil, "", fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 	for {
 		page, err := r.refs.List(ctx, prefix, after, limit)
 		if err != nil {

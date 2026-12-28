@@ -277,6 +277,9 @@ func TestCreateRef(t *testing.T) {
 	if err != nil || len(page) != 1 || page[0].Name != "release/2" || next != "" {
 		t.Errorf("second page is %+v, %q, %v", page, next, err)
 	}
+	if _, _, err := r.ListRefs(t.Context(), "\x00", "", 5); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a bad prefix gave %v, want ErrInvalid", err)
+	}
 }
 
 // TestConcurrentLands is the guarantee that everything else rests on. Several
