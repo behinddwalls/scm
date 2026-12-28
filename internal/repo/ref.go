@@ -69,7 +69,7 @@ func (r *Repo) Ref(ctx context.Context, name string) (refstore.Ref, error) {
 	ref, err := r.refs.Get(ctx, name)
 	switch {
 	case errors.Is(err, refstore.ErrInvalidName):
-		return refstore.Ref{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return refstore.Ref{}, invalid(err)
 	case errors.Is(err, refstore.ErrNotFound), err == nil && ref.Deleted:
 		return refstore.Ref{}, fmt.Errorf("ref %s: %w", name, ErrNotFound)
 	}
@@ -80,7 +80,7 @@ func (r *Repo) Ref(ctx context.Context, name string) (refstore.Ref, error) {
 // where to continue, which is empty at the end.
 func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (refs []refstore.Ref, next string, err error) {
 	if err := refstore.ValidateList(prefix, after, limit); err != nil {
-		return nil, "", fmt.Errorf("%w: %w", ErrInvalid, err)
+		return nil, "", invalid(err)
 	}
 	for {
 		page, err := r.refs.List(ctx, prefix, after, limit)
@@ -105,7 +105,7 @@ func (r *Repo) ListRefs(ctx context.Context, prefix, after string, limit int) (r
 // CreateRef creates a ref that points at an existing changeset.
 func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.ID) (refstore.Ref, error) {
 	if err := refstore.ValidateName(name); err != nil {
-		return refstore.Ref{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return refstore.Ref{}, invalid(err)
 	}
 	if strings.HasPrefix(name, ImportPrefix) {
 		return refstore.Ref{}, invalidf("refs starting with %q can only be made by importing", ImportPrefix)

@@ -41,7 +41,7 @@ type LandResult struct {
 // are rebased first.
 func (r *Repo) Land(ctx context.Context, by Person, req LandRequest) (LandResult, error) {
 	if err := refstore.ValidateName(req.Ref); err != nil {
-		return LandResult{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return LandResult{}, invalid(err)
 	}
 	if strings.HasPrefix(req.Ref, ImportPrefix) {
 		return LandResult{}, invalidf("refs starting with %q can only be moved by importing", ImportPrefix)

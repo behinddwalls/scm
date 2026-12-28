@@ -59,7 +59,7 @@ func arrange(changes []object.Change) (*node, error) {
 	root := &node{}
 	for _, c := range changes {
 		if err := object.ValidatePath(c.Path); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+			return nil, invalid(err)
 		}
 		switch {
 		case c.Deleted && (c.Mode != 0 || !c.ID.IsZero()):

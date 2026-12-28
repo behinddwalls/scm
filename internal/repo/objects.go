@@ -225,7 +225,7 @@ func (s *session) saveTree(t object.Tree) (object.ID, error) {
 func (s *session) saveChangeset(ctx context.Context, c object.Changeset) (object.ID, error) {
 	id, content, err := c.Encode()
 	if err != nil {
-		return object.ID{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return object.ID{}, invalid(err)
 	}
 	if err := s.saveAncestry(ctx, id, c.Parents); err != nil {
 		return object.ID{}, err

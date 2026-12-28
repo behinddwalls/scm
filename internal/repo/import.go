@@ -176,7 +176,7 @@ func (r *Repo) FinishImport(ctx context.Context, by Person, branch, commit strin
 
 	name := ImportPrefix + branch
 	if err := refstore.ValidateName(name); err != nil {
-		return fail(fmt.Errorf("%w: %w", ErrInvalid, err))
+		return fail(invalid(err))
 	}
 	ids, err := r.ImportedCommits(ctx, []string{commit})
 	if err != nil {
