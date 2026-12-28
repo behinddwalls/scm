@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
-	"io"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
@@ -115,42 +113,12 @@ relative to the top of the repository.`,
 					return usageError{err}
 				}
 			}
-			stream, err := src.client.Files.ReadFile(cmd.Context(), connect.NewRequest(&scmv1.ReadFileRequest{
-				Repo: src.repo, Revision: src.revision, Path: path,
-			}))
-			if err != nil {
-				return err
-			}
-			defer stream.Close()
-			return copyFile(app.Out, stream)
+			return src.client.CopyFile(cmd.Context(), src.repo, src.revision, path, app.Out)
 		},
 	}
 	addRepoFlag(cmd, &repo)
 	cmd.Flags().StringVar(&revision, "revision", "", "a changeset ID or a branch name (default: what you have checked out)")
 	return cmd
-}
-
-// copyFile writes a file out, and notices if part of it is missing.
-func copyFile(w io.Writer, stream *connect.ServerStreamForClient[scmv1.ReadFileResponse]) error {
-	var size, written int64
-	for first := true; stream.Receive(); first = false {
-		msg := stream.Msg()
-		if first {
-			size = msg.Size
-		}
-		n, err := w.Write(msg.Data)
-		if err != nil {
-			return err
-		}
-		written += int64(n)
-	}
-	if err := stream.Err(); err != nil {
-		return err
-	}
-	if written != size {
-		return errors.New("the server sent only part of the file")
-	}
-	return nil
 }
 
 // firstOf returns the first argument, or "" if there is none.

@@ -258,7 +258,7 @@ func (f *fakeServer) ReadFile(_ context.Context, r *connect.Request[scmv1.ReadFi
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("there is no file %q", r.Msg.Path))
 	}
 	b := f.blobs[file.BlobId]
-	return s.Send(&scmv1.ReadFileResponse{Size: int64(len(b)), Data: b})
+	return s.Send(&scmv1.ReadFileResponse{BlobId: file.BlobId, Size: int64(len(b)), Data: b})
 }
 
 func (f *fakeServer) GetRef(_ context.Context, r *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {

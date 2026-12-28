@@ -37,6 +37,10 @@ type Change struct {
 	Mode object.Mode
 	ID   object.ID
 	Size int64
+	// BaseMode and BaseID describe the file in the base changeset. They are
+	// zero if Kind is Added.
+	BaseMode object.Mode
+	BaseID   object.ID
 
 	stat *stat
 }
@@ -77,7 +81,8 @@ func (w *Worktree) Scan(ctx context.Context, extraIgnore []byte) (Result, error)
 	}
 	for _, p := range s.tracked {
 		if !s.seen[p] {
-			s.result.Changes = append(s.result.Changes, Change{Path: p, Kind: Deleted})
+			base, _ := w.record.get(p)
+			s.result.Changes = append(s.result.Changes, Change{Path: p, Kind: Deleted, BaseMode: base.Mode, BaseID: base.ID})
 		}
 	}
 	slices.SortFunc(s.result.Changes, func(a, b Change) int { return cmp.Compare(a.Path, b.Path) })
@@ -274,6 +279,7 @@ func (s *scanner) read(ctx context.Context, c candidate) (*Change, error) {
 		change.Kind = Added
 	case base.ID != id || base.Mode != mode:
 		change.Kind = Modified
+		change.BaseMode, change.BaseID = base.Mode, base.ID
 	default:
 		base.Stat = st
 		s.w.record.set(c.path, base)
