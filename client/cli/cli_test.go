@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/behinddwalls/scm/client/config"
+	"github.com/behinddwalls/scm/client/workflow"
 )
 
 type result struct {
@@ -25,12 +26,17 @@ func newTestApp(t *testing.T) *testApp {
 
 func (a *testApp) run(t *testing.T, stdin string, args ...string) result {
 	t.Helper()
+	return a.runIn(t, t.TempDir(), stdin, args...)
+}
+
+func (a *testApp) runIn(t *testing.T, dir, stdin string, args ...string) result {
+	t.Helper()
 	var out, errOut bytes.Buffer
 	code := Run(t.Context(), &App{
 		In:        strings.NewReader(stdin),
 		Out:       &out,
 		Err:       &errOut,
-		Dir:       t.TempDir(),
+		Dir:       dir,
 		ConfigDir: a.configDir,
 		Getenv:    func(k string) string { return a.env[k] },
 		Version:   "test",
@@ -73,32 +79,41 @@ func TestExitCodes(t *testing.T) {
 }
 
 func TestLogin(t *testing.T) {
+	_, url := startServer(t)
 	app := newTestApp(t)
-	got := app.run(t, "secret\n", "login", "http://LOCALHOST:8080/")
-	if got.code != ExitOK {
-		t.Fatalf("login failed: %s", got.err)
+	got := app.run(t, "secret\n", "login", url+"/")
+	if got.code != ExitOK || !strings.Contains(got.out, "as Ada <ada@example.com>") {
+		t.Fatalf("login: %+v", got)
 	}
 	if strings.Contains(got.out+got.err, "secret") {
 		t.Error("login printed the token")
 	}
-	want := config.Server{URL: "http://localhost:8080", Token: "secret"}
+	want := config.Server{URL: url, Token: "secret"}
 	if s, err := app.config(t).Default(); err != nil || s != want {
 		t.Errorf("saved %v, %v; want %v", s, err, want)
 	}
+
+	// A token that does not work is not saved over one that does.
+	got = app.run(t, "wrong", "login", url)
+	if got.code != ExitError || !strings.Contains(got.err, "did not accept your token") {
+		t.Errorf("login with a wrong token: %+v", got)
+	}
+	if s, err := app.config(t).Default(); err != nil || s != want {
+		t.Errorf("after a failed login the settings hold %v, %v", s, err)
+	}
 }
 
-func TestLoginWarnsAboutPlainHTTP(t *testing.T) {
+func TestIsPrivate(t *testing.T) {
 	for server, want := range map[string]bool{
-		"http://localhost:8080": false,
-		"http://127.0.0.1:8080": false,
-		"http://[::1]:8080":     false,
-		"https://example.com":   false,
-		"http://example.com":    true,
-		"http://10.0.0.1":       true,
+		"http://localhost:8080": true,
+		"http://127.0.0.1:8080": true,
+		"http://[::1]:8080":     true,
+		"https://example.com":   true,
+		"http://example.com":    false,
+		"http://10.0.0.1":       false,
 	} {
-		got := newTestApp(t).run(t, "secret", "login", server)
-		if got.code != ExitOK || strings.Contains(got.err, "Warning") != want {
-			t.Errorf("login %s: exit %d, printed %q; want a warning: %v", server, got.code, got.err, want)
+		if got := isPrivate(server); got != want {
+			t.Errorf("isPrivate(%q) = %v, want %v", server, got, want)
 		}
 	}
 }
@@ -112,5 +127,13 @@ func TestLoginRejectsBadTokens(t *testing.T) {
 		if _, err := app.config(t).Default(); err == nil {
 			t.Errorf("token %.20q was saved", token)
 		}
+	}
+}
+
+// Paths come from other people, and must not add lines to a message.
+func TestDescribeConflict(t *testing.T) {
+	got := describe(&workflow.ConflictError{Ref: "main", Paths: []string{"a\nEverything landed."}})
+	if strings.Contains(got, "\nEverything") {
+		t.Errorf("a path added a line to %q", got)
 	}
 }

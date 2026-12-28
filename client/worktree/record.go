@@ -66,6 +66,12 @@ func newRecord() *record {
 	return &record{files: make(map[string]file), changed: true}
 }
 
+func (r *record) clone() *record {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return &record{files: maps.Clone(r.files), changed: r.changed}
+}
+
 func (r *record) get(p string) (file, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
