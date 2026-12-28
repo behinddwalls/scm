@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
@@ -14,6 +15,10 @@ import (
 
 // MainRef is the ref that holds a repository's trunk.
 const MainRef = "main"
+
+// commitsPerFlush is how many commits are imported before their objects are
+// written out. Until then, every directory they touch is held in memory.
+const commitsPerFlush = 50
 
 // GitCommit is a commit to import.
 type GitCommit struct {
@@ -62,7 +67,8 @@ func (r *Repo) ImportedCommits(ctx context.Context, commits []string) ([]object.
 // Parents must come before their children, or have been imported before.
 //
 // A commit always becomes the same changeset, so importing it again, even at
-// the same time, is harmless.
+// the same time, is harmless. If this fails, some of the commits may have been
+// imported.
 func (r *Repo) ImportCommits(ctx context.Context, commits []GitCommit) ([]object.ID, error) {
 	// Look up the commits and all their parents at once.
 	var names []string
@@ -92,29 +98,42 @@ func (r *Repo) ImportCommits(ctx context.Context, commits []GitCommit) ([]object
 		return nil, err
 	}
 
-	objects := r.writer(ctx)
+	for batch := range slices.Chunk(commits, commitsPerFlush) {
+		if err := r.importBatch(ctx, batch, known); err != nil {
+			return nil, err
+		}
+	}
 	ids := make([]object.ID, len(commits))
-	var created []int
 	for i, c := range commits {
-		if id := known[c.ID]; !id.IsZero() {
-			ids[i] = id
+		ids[i] = known[c.ID]
+	}
+	return ids, nil
+}
+
+// importBatch imports the commits that are not in known yet, and adds them.
+func (r *Repo) importBatch(ctx context.Context, commits []GitCommit, known map[string]object.ID) error {
+	objects := r.writer(ctx)
+	var created []string
+	for _, c := range commits {
+		if !known[c.ID].IsZero() {
 			continue
 		}
-		if ids[i], err = objects.importCommit(ctx, c, known); err != nil {
-			return nil, fmt.Errorf("git commit %s: %w", c.ID, err)
+		id, err := objects.importCommit(ctx, c, known)
+		if err != nil {
+			return fmt.Errorf("git commit %s: %w", c.ID, err)
 		}
-		known[c.ID] = ids[i]
-		created = append(created, i)
+		known[c.ID] = id
+		created = append(created, c.ID)
 	}
 	// A record promises that its changeset is complete, so it comes last.
 	if err := objects.flush(); err != nil {
-		return nil, err
+		return err
 	}
 	records := r.writer(ctx)
-	for _, i := range created {
-		records.save(gitCommitKey(commits[i].ID), []byte(ids[i].String()))
+	for _, commit := range created {
+		records.save(gitCommitKey(commit), []byte(known[commit].String()))
 	}
-	return ids, records.flush()
+	return records.flush()
 }
 
 func (s *session) importCommit(ctx context.Context, g GitCommit, known map[string]object.ID) (object.ID, error) {

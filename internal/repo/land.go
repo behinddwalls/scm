@@ -259,7 +259,9 @@ func (s *session) copyOf(ctx context.Context, ref string, head, original object.
 	if err != nil {
 		return object.ID{}, fmt.Errorf("copy of %s: %w", original, err)
 	}
-	// The ref may have been deleted and made again since.
+	// The ref may have been deleted and made again since. Nothing deletes refs
+	// yet. Whatever does must also make the key differ between the two lives of
+	// a ref, because a record under a key never changes.
 	if has, err := s.contains(ctx, head, id); err != nil || !has {
 		return object.ID{}, err
 	}
