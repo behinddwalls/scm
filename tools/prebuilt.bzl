@@ -10,6 +10,7 @@ PLATFORMS = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"]
 
 _BUF = "https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-"
 _GIT = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-"
+# compose.yaml has the versions of these two as well. Change them together.
 _POSTGRES = "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/"
 _SEAWEEDFS = "https://github.com/seaweedfs/seaweedfs/releases/download/4.59/"
 

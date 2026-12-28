@@ -1,11 +1,8 @@
-//go:build e2e
-
 // Package e2e runs the released parts together: the server's container image
-// and the scm program, as someone would use them. It needs Docker and the
-// scm-server image:
+// and the scm program, as someone would use them. It needs Docker, so Bazel
+// runs it only when it is named:
 //
-//	docker compose --profile server build
-//	go test -tags e2e ./test/e2e
+//	bazel test //test/e2e:e2e_test
 package e2e
 
 import (
@@ -18,12 +15,33 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/behinddwalls/scm/internal/testtools"
+	"github.com/behinddwalls/scm/internal/testtools/testgit"
 )
 
 const token = "e2e-token"
 
+// Where Bazel put what is tested. BUILD.bazel sets these.
+var composePath, loadPath, scmPath string
+
+// find returns one of those files. This test only works with Bazel, and
+// "go test" skips it.
+func find(t *testing.T, path string) string {
+	t.Helper()
+	file := testtools.Find(t, path)
+	if file == "" {
+		t.Skip("run this test with bazel test")
+	}
+	return file
+}
+
+// loadImage gives the server's image to Docker.
+func loadImage(t *testing.T) { command(t, find(t, loadPath)) }
+
 // TestSingleContainer runs the server alone, with SQLite and local disk.
 func TestSingleContainer(t *testing.T) {
+	loadImage(t)
 	name := "scm-e2e-single"
 	port := freePort(t)
 	remove := func() {
@@ -51,13 +69,15 @@ func TestSingleContainer(t *testing.T) {
 
 // TestCompose runs the server with Postgres and an S3-compatible store.
 func TestCompose(t *testing.T) {
+	loadImage(t)
+	file := find(t, composePath)
 	port := freePort(t)
 	t.Setenv("SCM_ADMIN_TOKEN", token)
 	t.Setenv("SCM_PORT", port)
 	t.Setenv("SCM_POSTGRES_PORT", freePort(t))
 	t.Setenv("SCM_S3_PORT", freePort(t))
 	compose := func(args ...string) []string {
-		return append([]string{"compose", "-f", "../../compose.yaml", "-p", "scm-e2e", "--profile", "server"}, args...)
+		return append([]string{"compose", "-f", file, "-p", "scm-e2e", "--profile", "server"}, args...)
 	}
 	remove := func() { exec.Command("docker", compose("down", "-v")...).Run() }
 	remove()
@@ -77,8 +97,8 @@ func TestCompose(t *testing.T) {
 func use(t *testing.T, port string, restart func()) {
 	waitReady(t, port)
 	server := "http://127.0.0.1:" + port
-	bin := filepath.Join(t.TempDir(), "scm")
-	command(t, "go", "build", "-o", bin, "github.com/behinddwalls/scm/cmd/scm")
+	testgit.Use(t)
+	bin := find(t, scmPath)
 	ada, ben := newUser(t, bin, server), newUser(t, bin, server)
 
 	share(ada, ben, func() {

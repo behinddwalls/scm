@@ -83,6 +83,7 @@ func StartPostgres(t *testing.T) string {
 	if running.postgresURL != "" {
 		return running.postgresURL
 	}
+	var url string
 	start(t, func(dir string) (*exec.Cmd, func(context.Context) error) {
 		initdb := exec.Command(filepath.Join(filepath.Dir(postgres), "initdb"),
 			"--pgdata="+dir, "--username=scm", "--auth=trust", "--encoding=UTF8", "--no-locale", "--no-sync")
@@ -90,8 +91,7 @@ func StartPostgres(t *testing.T) string {
 			t.Fatalf("initdb: %v\n%s", err, out)
 		}
 		port := freePorts(t, 1)[0]
-		url := "postgres://scm@127.0.0.1:" + port + "/postgres?sslmode=disable"
-		running.postgresURL = url
+		url = "postgres://scm@127.0.0.1:" + port + "/postgres?sslmode=disable"
 		cmd := exec.Command(postgres, "-D", dir, "-p", port, "-c", "listen_addresses=127.0.0.1",
 			// The path of a Unix socket can't be as long as those in Bazel are.
 			"-c", "unix_socket_directories=", "-c", "fsync=off")
@@ -103,7 +103,8 @@ func StartPostgres(t *testing.T) string {
 			return db.Close(ctx)
 		}
 	})
-	return running.postgresURL
+	running.postgresURL = url
+	return url
 }
 
 // StartS3 returns an S3 server, which is SeaweedFS. Like Amazon's, it checks
@@ -114,10 +115,10 @@ func StartS3(t *testing.T) S3 {
 	if running.s3 != nil {
 		return *running.s3
 	}
+	var s S3
 	start(t, func(dir string) (*exec.Cmd, func(context.Context) error) {
 		p := freePorts(t, 10)
-		s := &S3{Endpoint: "http://127.0.0.1:" + p[0], AccessKey: "scm", SecretKey: "scm-secret", Bucket: "scm"}
-		running.s3 = s
+		s = S3{Endpoint: "http://127.0.0.1:" + p[0], AccessKey: "scm", SecretKey: "scm-secret", Bucket: "scm"}
 		cmd := exec.Command(weed, "mini", "-dir=.", "-ip=127.0.0.1", "-ip.bind=127.0.0.1", "-bucket="+s.Bucket,
 			"-s3.port="+p[0], "-s3.port.grpc="+p[1], "-master.port="+p[2], "-master.port.grpc="+p[3],
 			"-filer.port="+p[4], "-filer.port.grpc="+p[5], "-volume.port="+p[6], "-volume.port.grpc="+p[7],
@@ -132,7 +133,8 @@ func StartS3(t *testing.T) S3 {
 			return err
 		}
 	})
-	return *running.s3
+	running.s3 = &s
+	return s
 }
 
 func find(t *testing.T, path string) string {
