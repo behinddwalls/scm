@@ -50,6 +50,8 @@ func toConnectError(ctx context.Context, err error) *connect.Error {
 		code, text = connect.CodeUnimplemented, "this server is too old for this repository"
 	case errors.Is(err, repo.ErrBehind):
 		code, text = connect.CodeInternal, "the server's database needs recovery, so nothing was changed"
+	case errors.Is(err, repo.ErrDamaged):
+		code, text = connect.CodeDataLoss, "the server has damaged data"
 	// Only the request's own context counts. A store can also give up on
 	// something by itself, and that is the server's problem.
 	case errors.Is(ctx.Err(), context.Canceled):

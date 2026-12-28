@@ -3,7 +3,7 @@ package repo
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 
 	"github.com/behinddwalls/scm/object"
 )
@@ -31,12 +31,15 @@ func ancestryKey(id object.ID) string {
 
 func (s *session) ancestry(ctx context.Context, id object.ID) (ancestry, error) {
 	content, err := s.load(ctx, ancestryKey(id))
+	if errors.Is(err, ErrNotFound) {
+		return ancestry{}, damagedf("ancestry of %s is missing", id)
+	}
 	if err != nil {
 		return ancestry{}, err
 	}
 	var a ancestry
 	if err := json.Unmarshal(content, &a); err != nil {
-		return ancestry{}, fmt.Errorf("ancestry of %s: %w", id, err)
+		return ancestry{}, damagedf("ancestry of %s: %v", id, err)
 	}
 	return a, nil
 }

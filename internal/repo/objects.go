@@ -134,7 +134,7 @@ func (s *session) load(ctx context.Context, key string) ([]byte, error) {
 		return nil, fmt.Errorf("read %s: %w", key, err)
 	}
 	if content, err = unpack(stored); err != nil {
-		return nil, fmt.Errorf("read %s: %w", key, err)
+		return nil, damagedf("%s: %v", key, err)
 	}
 	s.repo.service.cache.add(s.cacheKey(key), content)
 	return content, nil
@@ -169,16 +169,27 @@ func (s *session) flush() error {
 	return nil
 }
 
+// requested checks that a tree or changeset exists whose ID came from the
+// client. All other IDs come from something stored, so if there is no such
+// object, that is the client's mistake only here, and damage everywhere else.
+func (s *session) requested(ctx context.Context, kind object.Kind, id object.ID) error {
+	_, err := s.load(ctx, objectKey(kind, id))
+	if errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("%s %s: %w", kind, id, ErrNotFound)
+	}
+	return err
+}
+
 func (s *session) loadObject(ctx context.Context, kind object.Kind, id object.ID) ([]byte, error) {
 	content, err := s.load(ctx, objectKey(kind, id))
 	if errors.Is(err, ErrNotFound) {
-		return nil, fmt.Errorf("%s %s: %w", kind, id, ErrNotFound)
+		return nil, damagedf("%s %s is missing", kind, id)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if object.Sum(kind, content) != id {
-		return nil, fmt.Errorf("%s %s is damaged in storage", kind, id)
+		return nil, damagedf("%s %s has other content", kind, id)
 	}
 	return content, nil
 }
@@ -196,7 +207,7 @@ func (s *session) tree(ctx context.Context, id object.ID) (object.Tree, error) {
 		return object.Tree{}, err
 	}
 	if t, err = object.DecodeTree(content); err != nil {
-		return object.Tree{}, err
+		return object.Tree{}, damagedf("tree %s: %v", id, err)
 	}
 	s.mu.Lock()
 	s.trees[id] = t
@@ -209,7 +220,11 @@ func (s *session) changeset(ctx context.Context, id object.ID) (object.Changeset
 	if err != nil {
 		return object.Changeset{}, err
 	}
-	return object.DecodeChangeset(content)
+	c, err := object.DecodeChangeset(content)
+	if err != nil {
+		return object.Changeset{}, damagedf("changeset %s: %v", id, err)
+	}
+	return c, nil
 }
 
 func (s *session) saveTree(t object.Tree) (object.ID, error) {
@@ -325,8 +340,8 @@ func packStream(w io.Writer, id object.ID, size int64, content io.Reader) error 
 	return nil
 }
 
-// OpenBlob returns a blob's size and content. Reading fails at the end if the
-// content turns out to be damaged.
+// OpenBlob returns a blob's size and content. Reading fails at the latest at the
+// end if the content turns out to be damaged.
 func (r *Repo) OpenBlob(ctx context.Context, id object.ID) (int64, io.ReadCloser, error) {
 	rc, err := r.blobs.Get(ctx, objectKey(object.KindBlob, id))
 	if errors.Is(err, blobstore.ErrNotFound) {
@@ -335,28 +350,44 @@ func (r *Repo) OpenBlob(ctx context.Context, id object.ID) (int64, io.ReadCloser
 	if err != nil {
 		return 0, nil, err
 	}
-	b := &blobReader{id: id, stored: rc, hasher: object.NewHasher(object.KindBlob)}
-	br := &byteReader{r: rc}
-	if b.left, err = readHeader(br); err == nil {
-		b.z, err = zstd.NewReader(rc, zstd.WithDecoderConcurrency(1))
+	return openStored(id, rc)
+}
+
+// openStored returns the size and content of a blob that is stored in rc.
+func openStored(id object.ID, rc io.ReadCloser) (size int64, content io.ReadCloser, err error) {
+	b := &blobReader{id: id, stored: &storedReader{ReadCloser: rc}, hasher: object.NewHasher(object.KindBlob)}
+	if b.left, err = readHeader(b.stored); err == nil {
+		b.z, err = zstd.NewReader(b.stored, zstd.WithDecoderConcurrency(1))
 	}
 	if err != nil {
-		return 0, nil, errors.Join(err, rc.Close())
+		return 0, nil, errors.Join(b.explain(err), rc.Close())
 	}
 	return b.left, b, nil
 }
 
-type byteReader struct{ r io.Reader }
+// storedReader reads a blob as it is stored, and remembers how that failed.
+type storedReader struct {
+	io.ReadCloser
+	err error // other than io.EOF
+}
 
-func (b *byteReader) ReadByte() (byte, error) {
+func (s *storedReader) Read(p []byte) (int, error) {
+	n, err := s.ReadCloser.Read(p)
+	if err != nil && err != io.EOF {
+		s.err = err
+	}
+	return n, err
+}
+
+func (s *storedReader) ReadByte() (byte, error) {
 	var p [1]byte
-	_, err := io.ReadFull(b.r, p[:])
+	_, err := io.ReadFull(s, p[:])
 	return p[0], err
 }
 
 type blobReader struct {
 	id     object.ID
-	stored io.ReadCloser
+	stored *storedReader
 	z      *zstd.Decoder
 	hasher *object.Hasher
 	left   int64
@@ -366,10 +397,22 @@ func (b *blobReader) Read(p []byte) (int, error) {
 	n, err := b.z.Read(p)
 	b.hasher.Write(p[:n])
 	b.left -= int64(n)
-	if err == io.EOF && (b.left != 0 || b.hasher.ID() != b.id) {
-		err = fmt.Errorf("file content %s is damaged in storage", b.id)
+	switch {
+	case err == io.EOF && (b.left != 0 || b.hasher.ID() != b.id):
+		err = damagedf("file content %s has other content", b.id)
+	case err != nil && err != io.EOF:
+		err = b.explain(err)
 	}
 	return n, err
+}
+
+// explain tells whether reading failed because of the store, which may work
+// again later, or because of what is stored.
+func (b *blobReader) explain(err error) error {
+	if b.stored.err != nil {
+		return fmt.Errorf("read file content %s: %w", b.id, b.stored.err)
+	}
+	return damagedf("file content %s: %v", b.id, err)
 }
 
 func (b *blobReader) Close() error {

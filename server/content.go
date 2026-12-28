@@ -190,14 +190,7 @@ func (s *Server) ReadFile(ctx context.Context, req *connect.Request[scmv1.ReadFi
 	if err != nil {
 		return err
 	}
-	entry, err := r.Lookup(ctx, c, req.Msg.Path)
-	if err != nil {
-		return err
-	}
-	if entry.Mode == object.ModeDir {
-		return invalidf("%q is a directory", req.Msg.Path)
-	}
-	size, content, err := r.OpenBlob(ctx, entry.ID)
+	entry, size, content, err := r.OpenFile(ctx, c, req.Msg.Path)
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,9 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 
 	"golang.org/x/sync/errgroup"
 
@@ -35,6 +37,9 @@ func (r *Repo) CreateChangeset(ctx context.Context, by Person, n NewChange) (obj
 	c.Author = c.Committer
 	var root object.ID
 	if !n.Base.IsZero() {
+		if err := w.requested(ctx, object.KindChangeset, n.Base); err != nil {
+			return fail(err)
+		}
 		base, err := w.changeset(ctx, n.Base)
 		if err != nil {
 			return fail(err)
@@ -85,6 +90,9 @@ func (r *Repo) History(ctx context.Context, id object.ID, limit int) (ids []obje
 		return nil, nil, object.ID{}, invalidf("limit must be at least 1, not %d", limit)
 	}
 	s := r.reader()
+	if err := s.requested(ctx, object.KindChangeset, id); err != nil {
+		return nil, nil, object.ID{}, err
+	}
 	ids = append(ids, id)
 	for len(ids) <= limit { // one more than asked for, to know where to continue
 		a, err := s.ancestry(ctx, ids[len(ids)-1])
@@ -113,11 +121,48 @@ func (r *Repo) History(ctx context.Context, id object.ID, limit int) (ids []obje
 
 // Tree reads one directory by its ID.
 func (r *Repo) Tree(ctx context.Context, id object.ID) (object.Tree, error) {
-	return r.reader().tree(ctx, id)
+	s := r.reader()
+	if err := s.requested(ctx, object.KindTree, id); err != nil {
+		return object.Tree{}, err
+	}
+	return s.tree(ctx, id)
 }
 
-// Lookup finds what is at a path in a changeset.
-func (r *Repo) Lookup(ctx context.Context, c object.Changeset, path string) (object.Entry, error) {
+// Directory reads the directory at a path in a changeset, and returns its ID
+// too. The empty path is the root.
+func (r *Repo) Directory(ctx context.Context, c object.Changeset, path string) (object.ID, object.Tree, error) {
+	entry, err := r.find(ctx, c, path)
+	if err != nil {
+		return object.ID{}, object.Tree{}, err
+	}
+	if entry.Mode != object.ModeDir {
+		return object.ID{}, object.Tree{}, invalidf("%s is a file", path)
+	}
+	tree, err := r.reader().tree(ctx, entry.ID)
+	return entry.ID, tree, err
+}
+
+// OpenFile opens the file at a path in a changeset. See OpenBlob.
+func (r *Repo) OpenFile(ctx context.Context, c object.Changeset, path string) (entry object.Entry, size int64, content io.ReadCloser, err error) {
+	fail := func(err error) (object.Entry, int64, io.ReadCloser, error) { return object.Entry{}, 0, nil, err }
+	if entry, err = r.find(ctx, c, path); err != nil {
+		return fail(err)
+	}
+	if entry.Mode == object.ModeDir {
+		return fail(invalidf("%q is a directory", path))
+	}
+	size, content, err = r.OpenBlob(ctx, entry.ID)
+	if errors.Is(err, ErrNotFound) {
+		return fail(damagedf("content %s of file %s is missing", entry.ID, path))
+	}
+	if err != nil {
+		return fail(err)
+	}
+	return entry, size, content, nil
+}
+
+// find returns what is at a path in a changeset.
+func (r *Repo) find(ctx context.Context, c object.Changeset, path string) (object.Entry, error) {
 	if path != "" {
 		if err := object.ValidatePath(path); err != nil {
 			return object.Entry{}, invalid(err)

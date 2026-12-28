@@ -51,7 +51,7 @@ func (r *Repo) Land(ctx context.Context, by Person, req LandRequest) (LandResult
 	if !validRequestID(req.RequestID) {
 		return LandResult{}, invalidf("request ID %q must be 1 to 64 lower-case letters, digits or '-'", req.RequestID)
 	}
-	if _, err := r.reader().changeset(ctx, req.Changeset); err != nil {
+	if err := r.reader().requested(ctx, object.KindChangeset, req.Changeset); err != nil {
 		return LandResult{}, err
 	}
 	var result LandResult
@@ -285,7 +285,7 @@ func (s *session) copyOf(ctx context.Context, ref string, head, original object.
 	}
 	id, err := object.ParseID(string(content))
 	if err != nil {
-		return object.ID{}, fmt.Errorf("copy of %s: %w", original, err)
+		return object.ID{}, damagedf("copy of %s: %v", original, err)
 	}
 	// The ref may have been deleted and made again since. Nothing deletes refs
 	// yet. Whatever does must also make the key differ between the two lives of

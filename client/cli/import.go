@@ -111,7 +111,7 @@ func (a *App) importGit(ctx context.Context, source, branch, repo string) error 
 // canContinue reports whether running an import again could get further.
 func canContinue(err error) bool {
 	switch connect.CodeOf(err) {
-	case connect.CodePermissionDenied, connect.CodeUnauthenticated, connect.CodeInvalidArgument:
+	case connect.CodePermissionDenied, connect.CodeUnauthenticated, connect.CodeInvalidArgument, connect.CodeDataLoss:
 		return false
 	}
 	return true
