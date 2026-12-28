@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -386,6 +387,49 @@ func TestCreateRefLosesReply(t *testing.T) {
 	ref, err := r.CreateRef(t.Context(), ada, MainRef, id)
 	if err != nil || ref.Version != 1 || ref.Changeset != id {
 		t.Errorf("CreateRef returned %+v, %v", ref, err)
+	}
+}
+
+// hangingLog is a blob store that never answers when the first log entry is
+// written after it is armed.
+type hangingLog struct {
+	blobstore.Store
+	armed *atomic.Bool
+	hangs chan struct{} // closed when it does
+}
+
+func (h hangingLog) Put(ctx context.Context, key string, r io.Reader) error {
+	if strings.HasPrefix(key, "reflog/") && h.armed.CompareAndSwap(true, false) {
+		close(h.hangs)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return h.Store.Put(ctx, key, r)
+}
+
+// TestStorageHangs checks that a land whose storage call hangs gives up in
+// time, that others can then land, and that it can be repeated.
+func TestStorageHangs(t *testing.T) {
+	r := newRepo(t)
+	r.service.maxMoveTime = time.Second
+	hanging := hangingLog{r.blobs, new(atomic.Bool), make(chan struct{})}
+	r.blobs = hanging
+	first := startMain(t, r, "a", "b")
+	mine, theirs := commit(t, r, first, write(t, r, "a", "x")), commit(t, r, first, write(t, r, "b", "x"))
+
+	hanging.armed.Store(true)
+	stuck := make(chan error)
+	go func() {
+		_, err := r.Land(t.Context(), ada, LandRequest{Ref: MainRef, Changeset: mine, RequestID: "mine"})
+		stuck <- err
+	}()
+	<-hanging.hangs
+	land(t, r, theirs, "theirs") // which first waits for its turn
+	if err := <-stuck; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the land that hangs gave %v, want DeadlineExceeded", err)
+	}
+	if got := land(t, r, mine, "mine"); got.Version != 2 || got.Changeset != mine {
+		t.Errorf("repeating it gave %+v, want %s at version 2", got, mine)
 	}
 }
 

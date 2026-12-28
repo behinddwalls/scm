@@ -161,7 +161,7 @@ func (r *Repo) CreateRef(ctx context.Context, by Person, name string, id object.
 // write took effect but its reply was lost. If it returns the current changeset,
 // nothing changes.
 func (r *Repo) moveRef(ctx context.Context, by Person, name, action string, choose func(current refstore.Ref) (object.ID, error)) (result refstore.Ref, err error) {
-	err = r.retry(ctx, name, func() (done bool, err error) {
+	err = r.retry(ctx, name, func(ctx context.Context) (done bool, err error) {
 		current, err := r.settled(ctx, name)
 		if err != nil {
 			return false, err
@@ -319,20 +319,38 @@ type unknownOutcome struct{ err error }
 func (e *unknownOutcome) Error() string { return e.err.Error() }
 func (e *unknownOutcome) Unwrap() error { return e.err }
 
-const maxAttempts = 20
+const (
+	maxAttempts = 20
+	// maxMoveTime is how long one request may keep others from moving a ref.
+	maxMoveTime = 30 * time.Second
+)
 
-// retry runs one attempt at moving a ref until it is done. An attempt starts
-// over when the ref moved first, or when a write failed in a way that leaves
-// its outcome unknown. The next attempt then reads what happened.
-func (r *Repo) retry(ctx context.Context, ref string, attempt func() (done bool, err error)) error {
+// retry moves a ref by running attempt until it is done. Requests that go
+// through the same server take turns, which saves them from getting in each
+// other's way. A turn has a time limit, so that a storage call that hangs does
+// not hold up everyone else. The request can then be sent again.
+func (r *Repo) retry(ctx context.Context, ref string, attempt func(ctx context.Context) (done bool, err error)) error {
 	unlock, err := r.service.landing.lock(ctx, r.name+"/"+ref)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	turn, cancel := context.WithTimeout(ctx, r.service.maxMoveTime)
+	defer cancel()
+	err = runAttempts(turn, ref, attempt)
+	if err != nil && turn.Err() != nil && ctx.Err() == nil {
+		return fmt.Errorf("moving ref %s took over %v: %w", ref, r.service.maxMoveTime, err)
+	}
+	return err
+}
+
+// runAttempts runs attempt until it is done. It starts over when the ref moved
+// first, or when a write failed in a way that leaves its outcome unknown. The
+// next attempt then reads what happened.
+func runAttempts(ctx context.Context, ref string, attempt func(ctx context.Context) (done bool, err error)) error {
 	var last error
 	for i := range maxAttempts {
-		done, err := attempt()
+		done, err := attempt(ctx)
 		if done {
 			return nil
 		}

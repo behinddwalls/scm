@@ -77,6 +77,8 @@ type Service struct {
 	cache   *cache
 	landing keyedLock
 	lands   metric.Int64Histogram
+	// maxMoveTime is the constant of that name, except in tests.
+	maxMoveTime time.Duration
 }
 
 // NewService returns a Service.
@@ -94,7 +96,7 @@ func NewService(o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{options: o, cache: newCache(cacheBytes), lands: lands}, nil
+	return &Service{options: o, cache: newCache(cacheBytes), lands: lands, maxMoveTime: maxMoveTime}, nil
 }
 
 // Repo is one repository.
