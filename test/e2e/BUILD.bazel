@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+go_test(
+    name = "e2e_test",
+    srcs = ["e2e_test.go"],
+    data = [
+        "//:compose.yaml",
+        "//cmd/scm",
+        "//cmd/scm-server:load",
+    ],
+    # The docker command needs these to find its plugins and the daemon.
+    env_inherit = [
+        "DOCKER_CONFIG",
+        "DOCKER_CONTEXT",
+        "DOCKER_HOST",
+        "HOME",
+        "PATH",
+    ],
+    tags = [
+        "external",  # Bazel doesn't see changes in Docker, so always run it.
+        "local",
+        "manual",
+    ],
+    x_defs = {
+        "composePath": "$(rlocationpath //:compose.yaml)",
+        "loadPath": "$(rlocationpath //cmd/scm-server:load)",
+        "scmPath": "$(rlocationpath //cmd/scm)",
+    },
+    deps = [
+        "//internal/testtools",
+        "//internal/testtools/testgit",
+    ],
+)

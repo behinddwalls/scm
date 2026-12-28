@@ -2,10 +2,39 @@
 # command, such as "bazel build //..." or "bazel test //object:object_test".
 
 GO := bazel run --noshow_progress --ui_event_filters=-info --show_result=0 @rules_go//go --
+COMPOSE := docker compose --profile server
 
 .PHONY: help
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "make %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+.PHONY: try
+try: start ## Start the server, make a first change on it, and open a shell to go on
+	./tools/try.sh
+
+# Compose reads this file by itself.
+.env:
+	(umask 077; echo "SCM_ADMIN_TOKEN=$$(openssl rand -hex 32)" > .env)
+
+# This stops the old server first, because an update of the database needs that.
+.PHONY: start
+start: .env ## Build the server, and start it with Postgres and an S3 server
+	bazel run --stamp //cmd/scm-server:load
+	$(COMPOSE) down
+	$(COMPOSE) up -d --wait
+	@echo "The server is at http://localhost:$${SCM_PORT:-8080}. The token to log in with is in .env."
+
+.PHONY: stop
+stop: ## Stop the server, and keep its data
+	$(COMPOSE) down
+
+.PHONY: reset
+reset: ## Stop the server, and delete its data
+	$(COMPOSE) down --volumes
+
+.PHONY: logs
+logs: ## Follow what the server logs
+	$(COMPOSE) logs --follow scm-server
 
 .PHONY: test
 test: ## Build and test everything

@@ -8,6 +8,7 @@ bazel_dep(name = "gazelle", version = "0.55.0")
 bazel_dep(name = "llvm", version = "0.8.28")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_go", version = "0.66.0")
+bazel_dep(name = "rules_img", version = "0.3.28")
 
 go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
@@ -27,3 +28,15 @@ use_repo(go_deps, "com_connectrpc_connect", "com_github_aws_aws_sdk_go_v2", "com
 # Programs that builds and tests run. Their versions are in tools/prebuilt.bzl.
 prebuilt = use_extension("//tools:prebuilt.bzl", "prebuilt")
 use_repo(prebuilt, "buf_darwin_amd64", "buf_darwin_arm64", "buf_linux_amd64", "buf_linux_arm64", "git_darwin_amd64", "git_darwin_arm64", "git_linux_amd64", "git_linux_arm64", "postgres_darwin_amd64", "postgres_darwin_arm64", "postgres_linux_amd64", "postgres_linux_arm64", "seaweedfs_darwin_amd64", "seaweedfs_darwin_arm64", "seaweedfs_linux_amd64", "seaweedfs_linux_arm64")
+
+# What the server's image is built on.
+images = use_extension("@rules_img//img:extensions.bzl", "images")
+images.pull(
+    name = "distroless",
+    digest = "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+    layer_handling = "eager",
+    registry = "gcr.io",
+    repository = "distroless/static-debian13",
+    tag = "nonroot",
+)
+use_repo(images, "rules_img_images.bzl")

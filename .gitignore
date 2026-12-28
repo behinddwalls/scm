@@ -1,1 +1,3 @@
 /bazel-*
+# The access token that "make start" made up for this machine.
+/.env

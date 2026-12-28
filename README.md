@@ -28,10 +28,29 @@ why. What exists so far:
 - `client/gitimport`: copies a git repository's history to a server, one
   changeset for each commit.
 
+## Trying it out
+
+You need Docker and [Bazelisk](https://github.com/bazelbuild/bazelisk#installation),
+which downloads everything else that the build needs.
+
+```sh
+make try      # starts a server, makes a first change on it, and opens a shell
+make stop     # stops the server, and keeps its data
+```
+
+`make try` shows each `scm` command as it runs it. The shell it opens is in a
+checkout, where `scm` works, so you can go on from there. `make start` starts the
+server alone, `make logs` follows its log, and `make reset` deletes its data.
+
+This server is like a larger one: it keeps refs in Postgres and everything else
+in S3, for which [SeaweedFS](https://github.com/seaweedfs/seaweedfs) stands in.
+If port 8080, 5432 or 8333 is taken, set `SCM_PORT`, `SCM_POSTGRES_PORT` or
+`SCM_S3_PORT` first.
+
 ## Running a server
 
 ```sh
-docker build -t scm-server .
+bazel run --stamp //cmd/scm-server:load   # builds the image for Docker
 
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
 docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
@@ -44,18 +63,14 @@ in the `scm-data` volume, using SQLite and plain files. It runs as user 65532,
 so if you mount a folder in place of the volume, that user must be able to write
 to it.
 
-To store refs in Postgres and everything else in S3, as a larger server would,
-use Docker Compose. It starts Postgres, SeaweedFS as the S3 server, and
-scm-server:
-
-```sh
-docker compose --profile server up -d --build --wait
-docker compose --profile server down      # add -v to delete the data too
-```
+`GET /readyz` answers 200 while the server and its stores work. Inside the
+container, `scm-server healthcheck` asks the same. The image itself doesn't name
+a health check, because its format, OCI, has no place for one.
+[compose.yaml](compose.yaml) shows how to set it.
 
 To update a server that uses Postgres, stop every server, run
-`scm-server migrate` with the new version, and start them again. With Compose,
-the `down` and `up` commands above do that. SQLite needs no such step.
+`scm-server migrate` with the new version, and start them again. `make start`
+does that for the one it runs. SQLite needs no such step.
 
 `docker run --rm scm-server help` lists all settings. To run without Docker, use
 `bazel run //cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
@@ -132,9 +147,13 @@ the `BUILD.bazel` files after you add a file or an import, `go.mod`, and the Go
 code for the API. Run it before you commit. `make help` lists the other
 shortcuts.
 
-To have Postgres and SeaweedFS to work with by hand, start them with
-`docker compose up -d --wait`. If port 5432 or 8333 is taken, set
-`SCM_POSTGRES_PORT` or `SCM_S3_PORT` first.
+The end-to-end test starts the server's container, alone and with Compose, and
+uses `scm` against it. It needs Docker, so it only runs when you name it. It
+cleans up after itself and leaves your own containers alone:
+
+```sh
+bazel test //test/e2e:e2e_test
+```
 
 Editors and `go build` keep working, because `go.mod` stays the list of Go
 dependencies. `go test` skips the tests that need Postgres or S3.
@@ -151,16 +170,8 @@ scm commit -m "Start"             # sends your edits to the server
 scm land                          # adds them to main
 ```
 
-The token to log in with is the server's `SCM_ADMIN_TOKEN`.
-
-The end-to-end test starts the server's container, alone and with Compose, and
-uses `scm` against it. It cleans up after itself and leaves your own containers
-alone:
-
-```sh
-docker compose --profile server build
-go test -tags e2e ./test/e2e
-```
+The token to log in with is the server's `SCM_ADMIN_TOKEN`. `make start` keeps
+its own in the file `.env`.
 
 ## Adding a command
 

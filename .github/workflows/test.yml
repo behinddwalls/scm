@@ -64,16 +64,19 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: bazel-contrib/setup-bazel@0.19.2
         with:
-          go-version-file: go.mod
-      - run: docker compose --profile server build
+          bazelisk-cache: true
+          repository-cache: true
+          disk-cache: image
+          # Runs of pull requests read what those on main saved.
+          cache-save: ${{ github.event_name != 'pull_request' }}
       - name: Use the image with the scm client
+        run: bazel test //test/e2e:e2e_test
+      - name: Check that "make try" works
         run: |
-          go vet -tags e2e ./test/e2e
-          go test -tags e2e ./test/e2e
-      - name: Check that it builds for ARM, as in Apple silicon Macs
-        run: docker build --platform linux/arm64 .
+          make try
+          make reset

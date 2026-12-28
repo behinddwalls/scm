@@ -388,7 +388,7 @@ The server ships as one container image that runs in two ways.
   [SeaweedFS](https://raw.githubusercontent.com/chrislusf/seaweedfs/master/README.md)
   is Apache 2.0 and starts an S3 endpoint from one container.
 - **Image.** A static Go binary on a minimal base, running as a non-root user.
-  It builds for amd64 and arm64, and is not published anywhere yet.
+  Bazel builds it for amd64 and arm64. It is not published anywhere yet.
 - **Settings.** Environment variables, and a mounted file for access tokens.
   Secrets are never baked into the image.
 - **Database changes.** Schema migrations run as a separate `migrate` command,

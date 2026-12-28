@@ -1,4 +1,8 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+load("@rules_img//img:image.bzl", "image_index", "image_manifest")
+load("@rules_img//img:layer.bzl", "file_metadata", "image_layer")
+load("@rules_img//img:load.bzl", "image_load")
+load("@rules_img_images.bzl", "image")
 
 go_library(
     name = "scm-server_lib",
@@ -64,4 +68,53 @@ go_test(
         "//internal/testtools/testservers",
         "@com_connectrpc_connect//:connect",
     ],
+)
+
+# Builds the image for this machine and gives it to Docker, as "scm-server":
+#
+#   bazel run //cmd/scm-server:load
+image_load(
+    name = "load",
+    image = ":image",
+    # Docker's full name for "scm-server".
+    tag = "docker.io/library/scm-server:latest",
+    visibility = ["//:__subpackages__"],
+)
+
+image_manifest(
+    name = "image",
+    base = image("distroless"),
+    # Settings that this rule has no attributes for.
+    config_fragment = "image.json",
+    entrypoint = ["/usr/local/bin/scm-server"],
+    layers = [":layer"],
+    # Containers run Linux, also on a Mac.
+    platform = select({
+        "@platforms//cpu:aarch64": "@rules_go//go/toolchain:linux_arm64",
+        "@platforms//cpu:x86_64": "@rules_go//go/toolchain:linux_amd64",
+    }),
+)
+
+# The image for every kind of machine, for publishing.
+image_index(
+    name = "image_for_all",
+    manifests = [":image"],
+    platforms = [
+        "@rules_go//go/toolchain:linux_amd64",
+        "@rules_go//go/toolchain:linux_arm64",
+    ],
+)
+
+image_layer(
+    name = "layer",
+    srcs = {"/usr/local/bin/scm-server": ":scm-server"},
+    # A new named volume copies the ownership of the directory it is mounted
+    # on, so this is what lets the server write to /data.
+    empty_dirs = ["/data"],
+    file_metadata = {"/data": file_metadata(
+        gid = 65532,
+        mode = "0755",
+        uid = 65532,
+    )},
+    include_runfiles = False,
 )
