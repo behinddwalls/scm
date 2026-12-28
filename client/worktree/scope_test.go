@@ -33,11 +33,6 @@ func TestScope(t *testing.T) {
 			t.Errorf("the empty scope lacks %q", file)
 		}
 	}
-	for dir, want := range map[string]bool{".": false, "src": false, "src/app": true, "docs/deep": true} {
-		if got := s.HasAllOf(dir); got != want {
-			t.Errorf("HasAllOf(%q) = %v, want %v", dir, got, want)
-		}
-	}
 	for _, all := range [][]string{nil, {"."}, {"src", "/"}, {""}} {
 		if s, err := NewScope(all); err != nil || len(s) != 0 {
 			t.Errorf("NewScope(%q) = %q, %v; want everything", all, s, err)

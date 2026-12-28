@@ -62,7 +62,7 @@ func TestPartialCheckout(t *testing.T) {
 
 	// A file named like a folder that is not here would delete that folder.
 	bob.write("media", "bob's")
-	if got := bob.try("commit", "-m", "Oops"); got.code != ExitError || !strings.Contains(got.err, "a folder media") {
+	if got := bob.try("commit", "-m", "Oops"); got.code != ExitError || !strings.Contains(got.err, "media: is a directory") || !strings.Contains(got.err, "rename the file") {
 		t.Errorf("a file in place of a hidden folder: %+v", got)
 	}
 	must(t, os.Remove(bob.path("media")))
