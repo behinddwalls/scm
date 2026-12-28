@@ -7,23 +7,16 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
-	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
+	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/object"
 )
-
-// Server holds the parts of the API that an import uses.
-type Server struct {
-	Info    scmv1connect.ServerServiceClient
-	Blobs   scmv1connect.BlobServiceClient
-	Refs    scmv1connect.RefServiceClient
-	Imports scmv1connect.ImportServiceClient
-}
 
 // Report says what an import did.
 type Report struct {
@@ -75,17 +68,22 @@ const (
 	// keeps a request well under the server's limit of 64 MiB.
 	maxCommits     = 200
 	maxCommitsSize = 16 << 20
+	// Files up to maxBuffered stay in memory between hashing and upload. Larger
+	// ones are read from git a second time.
+	maxBuffered = 1 << 20
+	// maxPending is how much waits in memory before it is uploaded.
+	maxPending = 16 << 20
 )
 
 // Import copies to repo every commit on the branch that the server does not
 // have yet. After an interruption, running it again continues where it stopped.
 //
 // Progress may be nil. Otherwise it is called as commits are recorded.
-func Import(ctx context.Context, src *Source, dst Server, repo string, progress func(done, total int)) (Report, error) {
+func Import(ctx context.Context, src *Source, dst *remote.Client, repo string, progress func(done, total int)) (Report, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	info, err := dst.Info.GetInfo(ctx, connect.NewRequest(&scmv1.GetInfoRequest{}))
+	info, err := dst.GetInfo(ctx)
 	if err != nil {
 		return Report{}, err
 	}
@@ -94,10 +92,9 @@ func Import(ctx context.Context, src *Source, dst Server, repo string, progress 
 		return Report{}, err
 	}
 	im := &importer{
-		dst: dst, repo: repo, git: src.git, maxBlobSize: info.Msg.MaxBlobSize,
+		dst: dst, repo: repo, git: src.git, maxBlobSize: info.MaxBlobSize,
 		progress: progress, total: len(refs),
-		upload: &uploader{client: dst.Blobs, repo: repo, git: src.git},
-		blobs:  make(map[string]blob), noticed: make(map[Notice]bool),
+		blobs: make(map[string]blob), noticed: make(map[Notice]bool),
 	}
 	todo, err := im.notImported(ctx, refs)
 	if err != nil {
@@ -115,7 +112,7 @@ func Import(ctx context.Context, src *Source, dst Server, repo string, progress 
 }
 
 type importer struct {
-	dst         Server
+	dst         *remote.Client
 	repo        string
 	git         gitDir
 	objects     *objects
@@ -125,10 +122,12 @@ type importer struct {
 	report      Report
 	noticed     map[Notice]bool // with an empty GitCommit
 
-	blobs  map[string]blob // by git ID
-	upload *uploader
+	blobs map[string]blob // by git ID
 
-	// commits wait here until their files are uploaded.
+	// pending holds the files that wait for upload, and commits those that wait
+	// for their files.
+	pending     []remote.Blob
+	pendingSize int64
 	commits     []*scmv1.GitCommit
 	commitsSize int
 }
@@ -147,7 +146,7 @@ func (im *importer) notImported(ctx context.Context, refs []commitRef) ([]commit
 		for _, r := range batch {
 			req.GitCommits = append(req.GitCommits, r.id)
 		}
-		resp, err := im.dst.Imports.FindImportedCommits(ctx, connect.NewRequest(req))
+		resp, err := im.dst.Import.FindImportedCommits(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +177,7 @@ func (im *importer) finish(ctx context.Context, src *Source) error {
 		}
 		updateMain = err != nil
 	}
-	resp, err := im.dst.Imports.FinishImport(ctx, connect.NewRequest(&scmv1.FinishImportRequest{
+	resp, err := im.dst.Import.FinishImport(ctx, connect.NewRequest(&scmv1.FinishImportRequest{
 		Repo: im.repo, Branch: src.Branch, HeadGitCommit: src.tip, UpdateMain: updateMain,
 	}))
 	if err != nil {
@@ -237,111 +236,132 @@ func (im *importer) add(ctx context.Context, c commit, files []fileChange) error
 	}
 	var changes []*scmv1.Change
 	for _, f := range files {
-		// A file that was left out of the parent does not exist there, so both
-		// sides are judged by the same rules. This relies on the server's size
-		// limit staying the same between imports.
-		oldMode, _, err := im.convert(ctx, f.path, f.oldMode, f.oldBlob, "")
+		change, err := im.change(ctx, f, c.id)
 		if err != nil {
 			return err
 		}
-		newMode, id, err := im.convert(ctx, f.path, f.newMode, f.newBlob, c.id)
-		if err != nil {
-			return err
-		}
-		switch {
-		case newMode == 0 && oldMode == 0:
-		case newMode == 0:
-			changes = append(changes, &scmv1.Change{Path: f.path, Deleted: true})
-		case newMode == oldMode && f.newBlob == f.oldBlob:
-			// Git records some permissions that make no difference here.
-		default:
-			changes = append(changes, &scmv1.Change{Path: f.path, Mode: newMode, BlobId: id})
+		if change != nil {
+			changes = append(changes, change)
 		}
 	}
 	gc := &scmv1.GitCommit{
 		GitCommit: c.id, ParentGitCommits: c.parents, Changes: changes,
-		Author: c.author, Committer: c.committer, Message: c.message,
+		Author: apiSignature(c.author), Committer: apiSignature(c.committer), Message: c.message,
 	}
 	im.commits = append(im.commits, gc)
 	im.commitsSize += proto.Size(gc)
 	return nil
 }
 
-// convert returns the mode that a path has here, which is zero if there is
-// nothing at the path in git or it is left out. For the new side of a change,
-// commit names the commit; then the file is also hashed, queued for upload and
-// reported if it needs to be.
-func (im *importer) convert(ctx context.Context, path string, gitMode uint32, gitBlob, commit string) (scmv1.Mode, string, error) {
-	isNew := commit != ""
-	skip := func(reason Reason) (scmv1.Mode, string, error) {
-		if isNew {
-			im.notice(reason, path, commit)
-		}
-		return 0, "", nil
+func apiSignature(s signature) *scmv1.Signature {
+	return &scmv1.Signature{
+		Name: s.name, Email: s.email,
+		UnixSeconds: s.unixSeconds, OffsetMinutes: int32(s.offsetMinutes),
 	}
-	var mode scmv1.Mode
+}
+
+// change returns what a changed path means here, or nil if it means nothing.
+//
+// It looks only at what the path is now. What is there on the server may differ
+// from git's old side, because an earlier version may have been left out. The
+// server knows, and ignores changes that have no effect.
+func (im *importer) change(ctx context.Context, f fileChange, commit string) (*scmv1.Change, error) {
+	mode, skip, err := convertMode(f.path, f.newMode)
+	if err != nil {
+		return nil, err
+	}
+	if mode != 0 {
+		b, err := im.content(ctx, f.newBlob)
+		if err != nil {
+			return nil, err
+		}
+		if b.lfs && mode != scmv1.Mode_MODE_SYMLINK {
+			im.notice(LFSPointer, f.path, commit)
+		}
+		if b.id != "" {
+			return &scmv1.Change{Path: f.path, Mode: mode, BlobId: b.id}, nil
+		}
+		skip = SkippedSize
+	}
+	if skip != "" && f.newMode != 0 {
+		im.notice(skip, f.path, commit)
+	}
+	if skip == SkippedPath || f.oldMode == 0 {
+		return nil, nil // it was never there
+	}
+	return &scmv1.Change{Path: f.path, Deleted: true}, nil
+}
+
+// convertMode returns the mode that a path gets here. It is zero if the path
+// was deleted in git, or has to be left out for the reason returned.
+func convertMode(path string, gitMode uint32) (scmv1.Mode, Reason, error) {
+	if object.ValidatePath(path) != nil {
+		return 0, SkippedPath, nil
+	}
 	switch gitMode & gitTypeMask {
 	case 0:
 		return 0, "", nil
 	case gitRegular:
-		mode = scmv1.Mode_MODE_FILE
 		if gitMode&0o100 != 0 {
-			mode = scmv1.Mode_MODE_EXECUTABLE
+			return scmv1.Mode_MODE_EXECUTABLE, "", nil
 		}
+		return scmv1.Mode_MODE_FILE, "", nil
 	case gitSymlink:
-		mode = scmv1.Mode_MODE_SYMLINK
+		return scmv1.Mode_MODE_SYMLINK, "", nil
 	case gitSubmodule:
-		return skip(SkippedSubmodule)
-	default:
-		return 0, "", fmt.Errorf("%q has unknown git mode %o", path, gitMode)
+		return 0, SkippedSubmodule, nil
 	}
-	if object.ValidatePath(path) != nil {
-		return skip(SkippedPath)
-	}
+	return 0, "", fmt.Errorf("%q has unknown git mode %o", path, gitMode)
+}
 
-	b, known := im.blobs[gitBlob]
-	if !known {
-		size, err := im.objects.size(gitBlob)
-		if err != nil {
-			return 0, "", err
-		}
-		switch {
-		case size > im.maxBlobSize:
-			im.blobs[gitBlob] = b // without an ID
-		case isNew:
-			if b, err = im.queue(ctx, gitBlob, size); err != nil {
-				return 0, "", err
-			}
-			im.blobs[gitBlob] = b
-		default:
-			return mode, "", nil // the old side's ID is not needed
+// content looks up a git blob, and queues it for upload the first time.
+func (im *importer) content(ctx context.Context, gitBlob string) (blob, error) {
+	if b, ok := im.blobs[gitBlob]; ok {
+		return b, nil
+	}
+	size, err := im.objects.size(gitBlob)
+	if err != nil {
+		return blob{}, err
+	}
+	var b blob
+	if size <= im.maxBlobSize {
+		if b, err = im.queue(ctx, gitBlob, size); err != nil {
+			return blob{}, err
 		}
 	}
-	if b.id == "" {
-		return skip(SkippedSize)
-	}
-	if isNew && b.lfs && mode != scmv1.Mode_MODE_SYMLINK {
-		im.notice(LFSPointer, path, commit)
-	}
-	return mode, b.id, nil
+	im.blobs[gitBlob] = b
+	return b, nil
 }
 
 // queue hashes a git blob and lines it up for upload.
 func (im *importer) queue(ctx context.Context, gitBlob string, size int64) (blob, error) {
 	hash := object.NewHasher(object.KindBlob)
-	p := pendingBlob{git: gitBlob, size: size}
-	if size <= maxSmallBlob {
-		var buf bytes.Buffer
-		if err := im.objects.copy(&buf, gitBlob); err != nil {
-			return blob{}, err
-		}
-		p.content = buf.Bytes()
-		hash.Write(p.content)
-	} else if err := im.objects.copy(hash, gitBlob); err != nil {
+	var content bytes.Buffer // stays empty for a large blob
+	open := func() (io.ReadCloser, error) { return im.git.open(ctx, gitBlob) }
+	var w io.Writer = hash
+	if size <= maxBuffered {
+		w = io.MultiWriter(hash, &content)
+		open = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(content.Bytes())), nil }
+	}
+	if err := im.objects.copy(w, gitBlob); err != nil {
 		return blob{}, err
 	}
-	p.id = hash.ID().String()
-	return blob{id: p.id, lfs: isLFSPointer(p.content)}, im.upload.add(ctx, p)
+	id := hash.ID()
+	im.pending = append(im.pending, remote.Blob{ID: id, Size: size, Name: "git blob " + gitBlob, Open: open})
+	im.pendingSize += int64(content.Len())
+	b := blob{id: id.String(), lfs: isLFSPointer(content.Bytes())}
+	if len(im.pending) == maxItems || im.pendingSize > maxPending {
+		return b, im.upload(ctx)
+	}
+	return b, nil
+}
+
+func (im *importer) upload(ctx context.Context) error {
+	if err := im.dst.Upload(ctx, im.repo, im.pending); err != nil {
+		return fmt.Errorf("uploading files: %w", err)
+	}
+	im.pending, im.pendingSize = nil, 0
+	return nil
 }
 
 func isLFSPointer(content []byte) bool {
@@ -354,10 +374,10 @@ func (im *importer) record(ctx context.Context) error {
 	if len(im.commits) == 0 {
 		return nil
 	}
-	if err := im.upload.flush(ctx); err != nil {
+	if err := im.upload(ctx); err != nil {
 		return err
 	}
-	_, err := im.dst.Imports.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{
+	_, err := im.dst.Import.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{
 		Repo: im.repo, Commits: im.commits,
 	}))
 	if err != nil {

@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 )
 
 // commitRef is a commit's place in the history.
@@ -16,10 +14,17 @@ type commitRef struct {
 	parents []string
 }
 
+// signature says who did something, and when.
+type signature struct {
+	name, email   string
+	unixSeconds   int64
+	offsetMinutes int // east of UTC
+}
+
 // commit is what a changeset takes from a git commit, apart from its files.
 type commit struct {
 	commitRef
-	author, committer *scmv1.Signature
+	author, committer signature
 	message           string
 	// altered means that some text was not valid, or a date was not usable,
 	// and had to be replaced.
@@ -146,22 +151,22 @@ func (c *commit) text(s string) string {
 
 // signature reads a date such as "1700000000 +0530". Old tools wrote some dates
 // that make no sense, and a history should not be impossible to import for it.
-func (c *commit) signature(name, email, date string) *scmv1.Signature {
-	s := &scmv1.Signature{Name: c.text(name), Email: c.text(email)}
+func (c *commit) signature(name, email, date string) signature {
+	s := signature{name: c.text(name), email: c.text(email)}
 	seconds, zone, _ := strings.Cut(date, " ")
 	unix, err := strconv.ParseInt(seconds, 10, 64)
 	if err != nil {
 		c.altered = true
 		return s
 	}
-	s.UnixSeconds = unix
+	s.unixSeconds = unix
 	offset, err := strconv.Atoi(zone)
 	minutes := offset/100*60 + offset%100 // both parts carry the sign
 	if err != nil || minutes <= -100*60 || minutes >= 100*60 {
 		c.altered = true
 		return s
 	}
-	s.OffsetMinutes = int32(minutes)
+	s.offsetMinutes = minutes
 	return s
 }
 

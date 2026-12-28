@@ -81,7 +81,7 @@ func (r *repo) importTo(s *server, branch string) (Report, error) {
 		r.t.Fatal(err)
 	}
 	defer src.Close()
-	return Import(r.t.Context(), src, s.Server, testRepo, nil)
+	return Import(r.t.Context(), src, s.client, testRepo, nil)
 }
 
 func (r *repo) mustImport(s *server, branch string) Report {
@@ -340,7 +340,7 @@ func TestImportManyCommitsAndFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	tmp := src.tmp
-	_, err = Import(t.Context(), src, s.Server, testRepo, func(done, total int) { last = [2]int{done, total} })
+	_, err = Import(t.Context(), src, s.client, testRepo, func(done, total int) { last = [2]int{done, total} })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestImportFailures(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Import(ctx, src, newServer(t).Server, testRepo, nil); connect.CodeOf(err) != connect.CodeCanceled {
+	if _, err := Import(ctx, src, newServer(t).client, testRepo, nil); connect.CodeOf(err) != connect.CodeCanceled {
 		t.Errorf("got %v after cancelling", err)
 	}
 
@@ -439,5 +439,31 @@ func TestOpen(t *testing.T) {
 	r.git("checkout", "-q", "--detach")
 	if _, err := open(r.dir, ""); err == nil || !strings.Contains(err.Error(), "no default branch") {
 		t.Errorf("got %v with no branch checked out", err)
+	}
+}
+
+func TestConvertMode(t *testing.T) {
+	for _, tt := range []struct {
+		path    string
+		gitMode uint32
+		mode    scmv1.Mode
+		reason  Reason
+	}{
+		{"a", 0o100644, scmv1.Mode_MODE_FILE, ""},
+		{"a", 0o100664, scmv1.Mode_MODE_FILE, ""},
+		{"a", 0o100755, scmv1.Mode_MODE_EXECUTABLE, ""},
+		{"a", 0o120000, scmv1.Mode_MODE_SYMLINK, ""},
+		{"a", 0o160000, 0, SkippedSubmodule},
+		{"a", 0, 0, ""},
+		{"a/.scm/b", 0o100644, 0, SkippedPath},
+		{"a\xff", 0, 0, SkippedPath},
+	} {
+		mode, reason, err := convertMode(tt.path, tt.gitMode)
+		if mode != tt.mode || reason != tt.reason || err != nil {
+			t.Errorf("convertMode(%q, %o) returned %v, %q, %v", tt.path, tt.gitMode, mode, reason, err)
+		}
+	}
+	if _, _, err := convertMode("a", 0o040000); err == nil {
+		t.Error("convertMode accepted a directory")
 	}
 }

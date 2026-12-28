@@ -16,6 +16,7 @@ import (
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
+	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -31,14 +32,15 @@ type file struct {
 }
 
 // server implements the calls an import makes and keeps everything in memory.
-// It is stricter than the real server, so that a sloppy import fails here.
+// It is stricter than the real server where it can be, so that a sloppy import
+// fails here.
 type server struct {
 	scmv1connect.UnimplementedServerServiceHandler
 	scmv1connect.UnimplementedBlobServiceHandler
 	scmv1connect.UnimplementedRefServiceHandler
 	scmv1connect.UnimplementedImportServiceHandler
 
-	Server // clients that call this server
+	client *remote.Client
 
 	mu      sync.Mutex
 	blobs   map[string]bool
@@ -65,12 +67,7 @@ func newServer(t *testing.T) *server {
 	mux.Handle(scmv1connect.NewImportServiceHandler(s))
 	h := httptest.NewServer(mux)
 	t.Cleanup(h.Close)
-	s.Server = Server{
-		Info:    scmv1connect.NewServerServiceClient(h.Client(), h.URL),
-		Blobs:   scmv1connect.NewBlobServiceClient(h.Client(), h.URL),
-		Refs:    scmv1connect.NewRefServiceClient(h.Client(), h.URL),
-		Imports: scmv1connect.NewImportServiceClient(h.Client(), h.URL),
-	}
+	s.client = remote.New(h.Client(), h.URL, "token")
 	return s
 }
 
@@ -190,19 +187,15 @@ func (s *server) importCommit(c *scmv1.GitCommit) error {
 		}
 	}
 	for _, ch := range c.Changes {
-		before, existed := files[ch.Path]
-		after := file{ch.Mode, ch.BlobId}
 		switch {
-		case ch.Deleted && !existed:
-			return invalid("%q is deleted but does not exist", ch.Path)
+		case object.ValidatePath(ch.Path) != nil:
+			return invalid("%q is not allowed", ch.Path)
 		case ch.Deleted:
-			delete(files, ch.Path)
+			delete(files, ch.Path) // it need not exist
 		case !s.blobs[ch.BlobId]:
 			return invalid("%q names a missing blob", ch.Path)
-		case before == after:
-			return invalid("%q did not change", ch.Path)
 		default:
-			files[ch.Path] = after
+			files[ch.Path] = file{ch.Mode, ch.BlobId}
 		}
 	}
 	for path := range files {
