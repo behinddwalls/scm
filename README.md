@@ -50,6 +50,10 @@ docker compose --profile server up -d --build --wait
 docker compose --profile server down      # add -v to delete the data too
 ```
 
+To update a server that uses Postgres, stop every server, run `scmd migrate`
+with the new version, and start them again. With Compose, the `down` and `up`
+commands above do that. SQLite needs no such step.
+
 `docker run --rm scmd help` lists all settings. To run without Docker, use
 `go run ./cmd/scmd` and set `SCM_DATA_DIR` to a folder of yours.
 
@@ -89,7 +93,8 @@ the server refuses to land until they are back. The log in the blob store still
 has them:
 
 1. Stop every server that uses the database.
-2. Restore the database.
+2. Restore the database. With Postgres, run `scmd migrate` next, because the
+   backup may come from an older version.
 3. For every ref you know of, run `scmd recover <repo> <ref>` with the server's
    settings. That includes refs made after the backup, and the `git/` ones that
    importing makes. With Compose, that is `docker compose run --rm scmd recover
