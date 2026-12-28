@@ -55,7 +55,7 @@ func Checkout(ctx context.Context, c *remote.Client, o CheckoutOptions) (_ Check
 }
 
 // resolve finds the changeset that a checkout starts from, and lists its files.
-func resolve(ctx context.Context, c *remote.Client, o CheckoutOptions) (object.ID, map[string]remote.File, error) {
+func resolve(ctx context.Context, c *remote.Client, o CheckoutOptions) (object.ID, map[string]worktree.File, error) {
 	var none object.ID
 	if o.Create {
 		exists, err := repoExists(ctx, c, o.Repo)
@@ -95,20 +95,7 @@ func repoExists(ctx context.Context, c *remote.Client, repo string) (bool, error
 	return len(resp.Msg.Refs) > 0, nil
 }
 
-// filesAt lists the files of a changeset.
-func filesAt(ctx context.Context, c *remote.Client, repo string, id object.ID) (map[string]remote.File, error) {
-	resp, err := c.Changesets.GetChangeset(ctx, connect.NewRequest(&scmv1.GetChangesetRequest{Repo: repo, Revision: id.String()}))
-	if err != nil {
-		return nil, err
-	}
-	tree, err := object.ParseID(resp.Msg.Changeset.GetTreeId())
-	if err != nil {
-		return nil, err
-	}
-	return c.ListFiles(ctx, repo, tree)
-}
-
-func fill(ctx context.Context, c *remote.Client, repo string, w *worktree.Worktree, files map[string]remote.File) error {
+func fill(ctx context.Context, c *remote.Client, repo string, w *worktree.Worktree, files map[string]worktree.File) error {
 	paths := slices.Sorted(maps.Keys(files))
 	if err := w.CheckPaths(paths); err != nil {
 		return err
@@ -124,7 +111,7 @@ func fill(ctx context.Context, c *remote.Client, repo string, w *worktree.Worktr
 
 // download gets the content of files and passes it to write, which must put it
 // on disk. Files with the same content are fetched once, and then copied.
-func download(ctx context.Context, c *remote.Client, w *worktree.Worktree, repo string, paths []string, files map[string]remote.File, write func(path string, content io.Reader) error) error {
+func download(ctx context.Context, c *remote.Client, w *worktree.Worktree, repo string, paths []string, files map[string]worktree.File, write func(path string, content io.Reader) error) error {
 	pathsByID := make(map[object.ID][]string)
 	var ids []object.ID
 	for _, p := range paths {
@@ -166,6 +153,12 @@ type CommitResult struct {
 // Commit records every local change as a changeset on the server. The checkout
 // then has it as its base. No ref includes the changeset until Land.
 func Commit(ctx context.Context, c *remote.Client, w *worktree.Worktree, message string, extraIgnore []byte) (CommitResult, error) {
+	if !w.Checkout().SyncingTo.IsZero() {
+		return CommitResult{}, errors.New("a sync was interrupted: run \"scm sync\" to finish it first")
+	}
+	if err := checkResolved(w); err != nil {
+		return CommitResult{}, err
+	}
 	found, err := w.Scan(ctx, extraIgnore)
 	if err != nil {
 		return CommitResult{}, err
@@ -217,7 +210,7 @@ type ConflictError struct {
 }
 
 func (e *ConflictError) Error() string {
-	return fmt.Sprintf("nothing landed, because these files also changed on %s since your checkout:\n  %s", e.Ref, strings.Join(e.Paths, "\n  "))
+	return fmt.Sprintf("nothing landed, because these files also changed on %s since your checkout:\n  %s\nRun \"scm sync\" to bring them together, then commit and land again.", e.Ref, strings.Join(e.Paths, "\n  "))
 }
 
 // LandResult describes changesets that are now part of the checkout's ref.
@@ -245,7 +238,7 @@ func Land(ctx context.Context, c *remote.Client, w *worktree.Worktree) (LandResu
 // land sends the newest changeset, and the server brings along those before it.
 // It returns the changeset that the ref then points to.
 func land(ctx context.Context, c *remote.Client, at worktree.Checkout) (object.ID, error) {
-	if !at.Unlanded.NewRepo {
+	if !at.Unlanded.NewRepo() {
 		return moveRef(ctx, c, at)
 	}
 	err := createRef(ctx, c, at)

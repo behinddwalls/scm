@@ -193,6 +193,7 @@ func (w *Worktree) Checkout() Checkout {
 		u.Changesets = slices.Clone(u.Changesets)
 		c.Unlanded = &u
 	}
+	c.Conflicts = slices.Clone(c.Conflicts)
 	return c
 }
 
@@ -202,11 +203,12 @@ func (w *Worktree) Checkout() Checkout {
 func (w *Worktree) Committed(id object.ID, changes []Change, requestID string) error {
 	next := w.Checkout()
 	if next.Unlanded == nil {
-		next.Unlanded = &Unlanded{NewRepo: next.Base.IsZero()}
+		next.Unlanded = &Unlanded{From: next.Base}
 	}
 	next.Unlanded.Changesets = append(next.Unlanded.Changesets, id)
 	next.Unlanded.RequestID = requestID
 	next.Base = id
+	next.Conflicts = nil
 	// If saving fails, the old record still has to match the old base.
 	old := w.record
 	w.record = old.clone()
@@ -214,7 +216,7 @@ func (w *Worktree) Committed(id object.ID, changes []Change, requestID string) e
 		if c.Kind == Deleted {
 			w.record.delete(c.Path)
 		} else {
-			w.record.set(c.Path, file{Mode: c.Mode, ID: c.ID, Stat: c.stat})
+			w.record.set(c.Path, file{File: File{Mode: c.Mode, ID: c.ID}, Stat: c.stat})
 		}
 	}
 	if err := w.save(next); err != nil {
@@ -229,6 +231,25 @@ func (w *Worktree) Landed() error {
 	next := w.checkout
 	next.Unlanded = nil
 	return w.saveCheckout(next)
+}
+
+// StartSync records that the files are about to become those of another
+// changeset, and which of them will have conflicts. The caller changes them with Replace, Delete and SetBase, and then
+// calls Synced.
+func (w *Worktree) StartSync(to object.ID, conflicts []string) error {
+	next := w.checkout
+	next.SyncingTo, next.Conflicts = to, conflicts
+	return w.saveCheckout(next)
+}
+
+// Synced makes the changeset given to StartSync the base. Changesets that were
+// committed here but have not landed are forgotten, so the caller must have
+// turned them into local changes.
+func (w *Worktree) Synced() error {
+	next := w.checkout
+	next.Base, next.SyncingTo = next.SyncingTo, object.ID{}
+	next.Unlanded = nil
+	return w.save(next)
 }
 
 // save stores the record of files, and then the settings that point to it.
