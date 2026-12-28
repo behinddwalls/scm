@@ -8,22 +8,32 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file"
 
 PLATFORMS = ["darwin_amd64", "darwin_arm64", "linux_amd64", "linux_arm64"]
 
+_ACTIONLINT = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_"
 _BUF = "https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-"
 _GIT = "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-"
 # compose.yaml has the versions of these two as well. Change them together.
 _POSTGRES = "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.7.0/"
 _SEAWEEDFS = "https://github.com/seaweedfs/seaweedfs/releases/download/4.59/"
+_ZIZMOR = "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-"
 
 # The files of each archive that are used. An archive's top folder, if it has
 # one, is left out of the paths.
 _FILES = {
+    "actionlint": ["actionlint"],
     "git": ["bin/git", "libexec/git-core/**", "share/git-core/templates/**"],
     "postgres": ["bin/initdb", "bin/postgres", "lib/*.so*", "lib/*.dylib", "share/**"],
     "seaweedfs": ["weed"],
+    "zizmor": ["zizmor"],
 }
 
 # For each platform: the rest of the URL, and the SHA-256 of the file.
 _DOWNLOADS = {
+    "actionlint": (_ACTIONLINT, {
+        "darwin_amd64": ("darwin_amd64.tar.gz", "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644"),
+        "darwin_arm64": ("darwin_arm64.tar.gz", "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f"),
+        "linux_amd64": ("linux_amd64.tar.gz", "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"),
+        "linux_arm64": ("linux_arm64.tar.gz", "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6"),
+    }),
     "buf": (_BUF, {
         "darwin_amd64": ("Darwin-x86_64", "53ebb24b13a1d9073c1b0880d4becf506409188d5a7292c1b093c5fc51e2c4a6"),
         "darwin_arm64": ("Darwin-arm64", "e911a56bc976944429e4435e754a7bcd2431354e797be622eeed891611f2664c"),
@@ -48,12 +58,18 @@ _DOWNLOADS = {
         "linux_amd64": ("linux_amd64.tar.gz", "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab"),
         "linux_arm64": ("linux_arm64.tar.gz", "671fec214cf7ffcd92be414524790d726f77676e874d12f7d0f58d504456bf08"),
     }),
+    "zizmor": (_ZIZMOR, {
+        "darwin_amd64": ("x86_64-apple-darwin.tar.gz", "8b609d38243c6dd6ddd29bf93d02d886eb507383fe4735b1cde73e66e4de4f29"),
+        "darwin_arm64": ("aarch64-apple-darwin.tar.gz", "68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011"),
+        "linux_amd64": ("x86_64-unknown-linux-gnu.tar.gz", "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"),
+        "linux_arm64": ("aarch64-unknown-linux-gnu.tar.gz", "aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35"),
+    }),
 }
 
 _BUILD_FILE = """
 package(default_visibility = ["//visibility:public"])
 
-exports_files(glob(["bin/*", "weed"], allow_empty = True))
+exports_files(glob(["bin/*", "actionlint", "weed", "zizmor"], allow_empty = True))
 
 filegroup(name = "files", srcs = glob({files}, exclude = ["share/doc/**"], allow_empty = True))
 """

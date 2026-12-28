@@ -1,0 +1,18 @@
+name: setup
+description: Installs Bazel, and brings back what earlier runs downloaded and built.
+
+inputs:
+  build-cache:
+    description: Which build results to keep between runs. Each job needs a name of its own.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+      with:
+        bazelisk-cache: true
+        repository-cache: true
+        disk-cache: ${{ inputs.build-cache }}
+        # Runs of pull requests read what those on main saved.
+        cache-save: ${{ github.event_name != 'pull_request' }}

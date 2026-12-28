@@ -22,28 +22,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: bazel-contrib/setup-bazel@0.19.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          bazelisk-cache: true
-          repository-cache: true
-          disk-cache: test
-          # Runs of pull requests read what those on main saved.
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          build-cache: test
       - run: bazel test //...
 
   tidy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: bazel-contrib/setup-bazel@0.19.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          bazelisk-cache: true
-          repository-cache: true
-          disk-cache: tidy
-          # Runs of pull requests read what those on main saved.
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          build-cache: tidy
       - name: Check that "make tidy" changes nothing
         run: |
           make tidy
@@ -54,26 +50,24 @@ jobs:
         if: >-
           github.event_name == 'pull_request' &&
           !contains(github.event.pull_request.labels.*.name, 'breaking-api')
-        # Compares with a copy, because buf can't read a repository that uses
-        # SHA-256 object names.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch --depth 1 origin main
           mkdir "$RUNNER_TEMP/main"
-          git archive FETCH_HEAD api | tar -x -C "$RUNNER_TEMP/main"
+          gh api "repos/$GITHUB_REPOSITORY/tarball/main" |
+            tar -xz --strip-components 1 -C "$RUNNER_TEMP/main"
           bazel run //tools:buf -- breaking "$PWD/api" --against "$RUNNER_TEMP/main/api"
 
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: bazel-contrib/setup-bazel@0.19.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          bazelisk-cache: true
-          repository-cache: true
-          disk-cache: image
-          # Runs of pull requests read what those on main saved.
-          cache-save: ${{ github.event_name != 'pull_request' }}
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          build-cache: image
       - name: Use the image with the scm client
         run: bazel test //test/e2e:e2e_test
       - name: Check that "make try" works
