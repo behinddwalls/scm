@@ -16,5 +16,6 @@ concurrency:
 jobs:
   ci:
     # The jobs come from main, so that a pull request is not checked by its own
-    # version of them. A review still has to look at any change to this file.
+    # version of them. It can still weaken the checks, by changing the workflows
+    # here or what the jobs run, so a review has to look for that.
     uses: behinddwalls/scm/.github/workflows/ci-jobs.yml@main # zizmor: ignore[unpinned-uses]

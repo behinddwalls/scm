@@ -1,8 +1,17 @@
 name: ci-jobs
 
 # Everything that is checked on a pull request and on main. ci.yml starts it.
-# A change to this file, or to the setup action, takes effect only after it is
-# merged, because ci.yml takes both from main.
+#
+# ci.yml takes this file and the setup action from main, so a change to either
+# takes effect only after it is merged.
+#
+# - To repair jobs that are broken on main, the pull request with the repair also
+#   has to change ci.yml, or the broken jobs would refuse it:
+#     uses: ./.github/workflows/ci-jobs.yml # zizmor: ignore[self-repository]
+#   The next pull request changes it back. The same line lets you try a change to
+#   the jobs before you merge it.
+# - To rename something that a job runs, such as "make reset", keep the old name
+#   until the jobs on main use the new one.
 on:
   workflow_call:
 
