@@ -11,25 +11,31 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/behinddwalls/scm/object"
 )
 
 // CheckPaths reports whether this disk can hold all of these files. It catches
-// names that the operating system does not allow, and names that differ only
-// by case on a disk that treats them as one.
+// names that the operating system does not allow, and different names that the
+// disk treats as one.
 func (w *Worktree) CheckPaths(paths []string) error {
 	spelling := make(map[string]string)
 	for _, p := range paths {
 		if err := checkPath(p); err != nil {
 			return err
 		}
-		if !w.foldsCase {
+		if !w.foldsCase && !w.foldsForm {
 			continue
 		}
 		for part := p; part != "."; part = path.Dir(part) {
-			folded := strings.ToLower(part)
+			folded := w.fold(part)
 			other, seen := spelling[folded]
 			if seen && other != part {
+				if norm.NFD.String(other) == norm.NFD.String(part) {
+					// The two look the same, so this also shows their characters by number.
+					return fmt.Errorf("this disk can't hold two spellings of %q, because it treats them as one name: %+q and %+q", part, other, part)
+				}
 				return fmt.Errorf("this disk can't hold both %q and %q, because it ignores case", other, part)
 			}
 			if seen {
@@ -39,6 +45,17 @@ func (w *Worktree) CheckPaths(paths []string) error {
 		}
 	}
 	return nil
+}
+
+// fold returns the same text for all paths that the disk treats as one.
+func (w *Worktree) fold(p string) string {
+	if w.foldsForm {
+		p = norm.NFD.String(p)
+	}
+	if w.foldsCase {
+		p = strings.ToLower(p)
+	}
+	return p
 }
 
 // checkPath refuses paths that are not safe to write. The server checks them
