@@ -115,6 +115,9 @@ is not such an ask.
 works through the issues one at a time. It builds those labelled `ready`, bugs first,
 and writes an RFC for those labelled `needs-design`.
 
+`/find-gaps`, in [.claude/skills](.claude/skills/find-gaps/SKILL.md), looks for what scm
+lacks and proposes issues. Only what a person picks from its list is filed.
+
 ## Changing a storage contract
 
 Keep the contracts in `extension` small, because other people implement them. A
