@@ -207,7 +207,9 @@ func TestRefusesToStart(t *testing.T) {
 		"telemetry exporter":  {env: env{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://x", "OTEL_METRICS_EXPORTER": "prometheus"}, want: "OTEL_METRICS_EXPORTER"},
 		"unknown command":     {args: []string{"start"}, want: "unknown command"},
 		"nothing to recover":  {args: []string{"recover", "demo", "main"}, env: env{"SCM_DATA_DIR": t.TempDir()}, want: "no ref main"},
-		"recover what":        {args: []string{"recover", "demo"}, want: "a repository and a ref"},
+		"no refs to recover":  {args: []string{"recover", "demo"}, env: env{"SCM_DATA_DIR": t.TempDir()}, want: "no refs of repository demo"},
+		"empty ref":           {args: []string{"recover", "demo", ""}, want: "leave it out"},
+		"recover what":        {args: []string{"recover"}, want: "takes a repository"},
 		"extra argument":      {args: []string{"serve", "now"}, want: "no arguments"},
 	} {
 		err := run(t.Context(), tt.args, tt.env.get)

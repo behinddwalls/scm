@@ -1,4 +1,4 @@
-package server
+package handler
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/extension/auth"
-	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/repo"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	readAhead = 32
 )
 
-func (s *Server) FindMissingBlobs(ctx context.Context, req *connect.Request[scmv1.FindMissingBlobsRequest]) (*connect.Response[scmv1.FindMissingBlobsResponse], error) {
+func (s *service) FindMissingBlobs(ctx context.Context, req *connect.Request[scmv1.FindMissingBlobsRequest]) (*connect.Response[scmv1.FindMissingBlobsResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Write)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func (s *Server) FindMissingBlobs(ctx context.Context, req *connect.Request[scmv
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) UploadBlobs(ctx context.Context, req *connect.Request[scmv1.UploadBlobsRequest]) (*connect.Response[scmv1.UploadBlobsResponse], error) {
+func (s *service) UploadBlobs(ctx context.Context, req *connect.Request[scmv1.UploadBlobsRequest]) (*connect.Response[scmv1.UploadBlobsResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Write)
 	if err != nil {
 		return nil, err
@@ -56,7 +56,7 @@ func (s *Server) UploadBlobs(ctx context.Context, req *connect.Request[scmv1.Upl
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) UploadBlob(ctx context.Context, stream *connect.ClientStream[scmv1.UploadBlobRequest]) (*connect.Response[scmv1.UploadBlobResponse], error) {
+func (s *service) UploadBlob(ctx context.Context, stream *connect.ClientStream[scmv1.UploadBlobRequest]) (*connect.Response[scmv1.UploadBlobResponse], error) {
 	if !stream.Receive() {
 		if err := stream.Err(); err != nil {
 			return nil, err
@@ -121,7 +121,7 @@ func startDownload(ctx context.Context, r *repo.Repo, id object.ID) download {
 	return download{size: size, content: content, err: err}
 }
 
-func (s *Server) DownloadBlobs(ctx context.Context, req *connect.Request[scmv1.DownloadBlobsRequest], stream *connect.ServerStream[scmv1.DownloadBlobsResponse]) error {
+func (s *service) DownloadBlobs(ctx context.Context, req *connect.Request[scmv1.DownloadBlobsRequest], stream *connect.ServerStream[scmv1.DownloadBlobsResponse]) error {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func sendDownload(ctx context.Context, stream *connect.ServerStream[scmv1.Downlo
 	})
 }
 
-func (s *Server) ReadFile(ctx context.Context, req *connect.Request[scmv1.ReadFileRequest], stream *connect.ServerStream[scmv1.ReadFileResponse]) error {
+func (s *service) ReadFile(ctx context.Context, req *connect.Request[scmv1.ReadFileRequest], stream *connect.ServerStream[scmv1.ReadFileResponse]) error {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return err

@@ -15,6 +15,7 @@ import (
 	"testing/iotest"
 
 	"github.com/behinddwalls/scm/extension/blobstore"
+	"github.com/behinddwalls/scm/extension/refstore"
 	"github.com/behinddwalls/scm/object"
 )
 
@@ -515,5 +516,42 @@ func TestRepoNames(t *testing.T) {
 		if err := ValidateRepoName(name); (err == nil) != ok {
 			t.Errorf("ValidateRepoName(%q) returned %v", name, err)
 		}
+	}
+}
+
+// TestReady checks that a repository need not exist, and that both stores count.
+func TestReady(t *testing.T) {
+	blobs, refs := newStores(t)
+	down := errors.New("down")
+	for name, tt := range map[string]struct {
+		blobs blobFactory
+		refs  refFactory
+		want  error
+	}{
+		"both answer": {blobs, refs, nil},
+		"no blobs":    {func(string) (blobstore.Store, error) { return nil, down }, refs, down},
+		"no refs":     {blobs, func(string) (refstore.Store, error) { return nil, down }, down},
+	} {
+		s, err := NewService(Options{Blobs: tt.blobs, Refs: tt.refs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Ready(t.Context(), "nothing-here"); !errors.Is(err, tt.want) {
+			t.Errorf("%s: got %v, want %v", name, err, tt.want)
+		}
+	}
+}
+
+func TestNewServiceDefaults(t *testing.T) {
+	blobs, refs := newStores(t)
+	if _, err := NewService(Options{Blobs: blobs}); err == nil {
+		t.Error("NewService accepted no ref stores")
+	}
+	s, err := NewService(Options{Blobs: blobs, Refs: refs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.MaxBlobSize(); got != 2<<30 {
+		t.Errorf("the largest file is %d bytes, want 2 GiB", got)
 	}
 }

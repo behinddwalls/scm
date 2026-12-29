@@ -14,8 +14,7 @@ import (
 	"github.com/behinddwalls/scm/client/remote"
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/server"
-	"github.com/behinddwalls/scm/server/servertest"
+	"github.com/behinddwalls/scm/handler/handlertest"
 )
 
 // testServer is a real server that can lose its replies.
@@ -39,22 +38,19 @@ func startServer(t *testing.T) (*testServer, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := servertest.Options(t)
-	options.Auth = tokens
-	handler, err := server.New(options)
-	if err != nil {
-		t.Fatal(err)
-	}
+	options := handlertest.NewOptions(t)
+	options.Handler.Auth = tokens
+	api := handlertest.New(t, options)
 	s := &testServer{t: t}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if code := s.lost(r.URL.Path); code != 0 {
-			handler.ServeHTTP(httptest.NewRecorder(), r)
+			api.ServeHTTP(httptest.NewRecorder(), r)
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			fmt.Fprintf(w, `{"code":%q,"message":"the reply was lost"}`, code)
 			return
 		}
-		handler.ServeHTTP(w, r)
+		api.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	s.url = srv.URL

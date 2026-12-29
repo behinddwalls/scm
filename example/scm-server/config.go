@@ -32,15 +32,15 @@ type config struct {
 	metrics bool
 }
 
-const usage = `scm-server is the server for scm.
+const usage = `scm-server is an example of a server for scm.
 
 Usage:
   scm-server [serve]       run the server
   scm-server migrate       prepare the Postgres database, before serving
   scm-server healthcheck   ask a server on this machine whether it is ready
-  scm-server recover <repo> <ref>
-                           bring back what a ref lost when its database was
-                           restored from a backup
+  scm-server recover <repo> [<ref>]
+                           bring back what a ref, or every ref, lost when their
+                           database was restored from a backup
   scm-server version       print the version
 
 Settings, from the environment:

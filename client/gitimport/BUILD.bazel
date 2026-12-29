@@ -30,9 +30,9 @@ go_test(
     deps = [
         "//api/scm/v1:scm",
         "//client/remote",
+        "//handler/handlertest",
         "//internal/testtools/testgit",
         "//object",
-        "//server/servertest",
         "@com_connectrpc_connect//:connect",
         "@org_golang_google_protobuf//proto",
     ],

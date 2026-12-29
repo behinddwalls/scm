@@ -1,6 +1,11 @@
 // Package repo implements version control on top of the storage extensions:
 // creating changesets, landing them on refs, and reading them back.
 //
+// A program gives NewService its stores, and then uses it directly or gives it to
+// the handler package, which serves it over HTTP. This package does not ask who
+// is calling. Its errors can hold addresses and keys from storage, so only those
+// about the request itself are fit for a client.
+//
 // Everything is written so that a crash at any point leaves a repository that
 // works. Objects are written before anything points at them, and the only
 // change made in place is a conditional write to one ref.
@@ -14,7 +19,9 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/metric/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
@@ -36,7 +43,7 @@ var (
 	ErrUnknownFormat = errors.New("written by a newer server")
 	// ErrBehind means that a ref's log has moves that the database lacks. The
 	// ref can't move until someone calls Recover.
-	ErrBehind = errors.New("the database is older than the log, and scm-server recover can repair it")
+	ErrBehind = errors.New("the database is older than the ref's log, and Recover can repair it")
 	// ErrDamaged means that stored data is not what was written, or that
 	// something stored refers to an object that is not there. Trying again does
 	// not help. Someone has to look at the storage.
@@ -69,14 +76,18 @@ const GitCommitLabel = "git-commit"
 // landing sets it, so it also shows which changesets have landed as a copy.
 const RebasedFromLabel = "rebased-from"
 
-// Options configures a Service.
+const defaultMaxBlobSize = 2 << 30
+
+// Options are what a Service needs from the program that it is part of.
 type Options struct {
 	Blobs blobstore.Factory
 	Refs  refstore.Factory
-	// MaxBlobSize is the largest file accepted, in bytes.
+	// MaxBlobSize is the largest file accepted, in bytes. It defaults to 2 GiB.
 	MaxBlobSize int64
-	// Meters receives metrics. Without it, there are none.
-	Meters metric.MeterProvider
+	// Tracers and Meters receive spans and metrics. Without them, there are
+	// none.
+	Tracers trace.TracerProvider
+	Meters  metric.MeterProvider
 	// Now is the clock. It defaults to time.Now.
 	Now func() time.Time
 }
@@ -84,29 +95,70 @@ type Options struct {
 // Service gives access to repositories. It is safe for concurrent use.
 type Service struct {
 	options Options
+	measure *telemetry
 	cache   *cache
 	landing keyedLock
-	lands   metric.Int64Histogram
 	// maxMoveTime is the constant of that name, except in tests.
 	maxMoveTime time.Duration
 }
 
 // NewService returns a Service.
 func NewService(o Options) (*Service, error) {
+	if o.Blobs == nil || o.Refs == nil {
+		return nil, errors.New("repo: Blobs and Refs are required")
+	}
+	if o.MaxBlobSize == 0 {
+		o.MaxBlobSize = defaultMaxBlobSize
+	}
+	if o.Tracers == nil {
+		o.Tracers = tracenoop.NewTracerProvider()
+	}
+	if o.Meters == nil {
+		o.Meters = metricnoop.NewMeterProvider()
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	if o.Meters == nil {
-		o.Meters = noop.NewMeterProvider()
-	}
-	lands, err := o.Meters.Meter("github.com/behinddwalls/scm/internal/repo").Int64Histogram("scm.land.attempts",
-		metric.WithDescription("How many attempts each land took, by result. More than one means that others moved the ref first, or that a write failed."),
-		metric.WithUnit("{attempt}"),
-		metric.WithExplicitBucketBoundaries(1, 2, 3, 5, 10, maxAttempts))
+	measure, err := newTelemetry(o.Tracers, o.Meters)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("repo: %w", err)
 	}
-	return &Service{options: o, cache: newCache(cacheBytes), lands: lands, maxMoveTime: maxMoveTime}, nil
+	return &Service{options: o, measure: measure, cache: newCache(cacheBytes), maxMoveTime: maxMoveTime}, nil
+}
+
+// MaxBlobSize returns the size of the largest file accepted, in bytes.
+func (s *Service) MaxBlobSize() int64 { return s.options.MaxBlobSize }
+
+// Ready checks that the stores of a repository answer, for a health check. The
+// repository need not exist, so any name will do if all use the same stores. The
+// caller sets the time limit. These calls are not measured.
+func (s *Service) Ready(ctx context.Context, repoName string) error {
+	blobs, refs, err := s.stores(repoName)
+	if err != nil {
+		return err
+	}
+	if _, err := blobs.Stat(ctx, "ready"); err != nil && !errors.Is(err, blobstore.ErrNotFound) {
+		return fmt.Errorf("blob store: %w", err)
+	}
+	if _, err := refs.Get(ctx, "ready"); err != nil && !errors.Is(err, refstore.ErrNotFound) {
+		return fmt.Errorf("ref store: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) stores(repoName string) (blobstore.Store, refstore.Store, error) {
+	if err := ValidateRepoName(repoName); err != nil {
+		return nil, nil, err
+	}
+	blobs, err := s.options.Blobs.For(blobstore.Config{Repo: repoName})
+	if err != nil {
+		return nil, nil, fmt.Errorf("open blob store of %s: %w", repoName, err)
+	}
+	refs, err := s.options.Refs.For(refstore.Config{Repo: repoName})
+	if err != nil {
+		return nil, nil, fmt.Errorf("open ref store of %s: %w", repoName, err)
+	}
+	return blobs, refs, nil
 }
 
 // Repo is one repository.
@@ -119,18 +171,11 @@ type Repo struct {
 
 // Repo opens a repository. It need not hold anything yet.
 func (s *Service) Repo(name string) (*Repo, error) {
-	if err := ValidateRepoName(name); err != nil {
+	blobs, refs, err := s.stores(name)
+	if err != nil {
 		return nil, err
 	}
-	blobs, err := s.options.Blobs.For(blobstore.Config{Repo: name})
-	if err != nil {
-		return nil, fmt.Errorf("open blob store of %s: %w", name, err)
-	}
-	refs, err := s.options.Refs.For(refstore.Config{Repo: name})
-	if err != nil {
-		return nil, fmt.Errorf("open ref store of %s: %w", name, err)
-	}
-	return &Repo{service: s, name: name, blobs: blobs, refs: refs}, nil
+	return &Repo{service: s, name: name, blobs: measuredBlobs{blobs, s.measure}, refs: measuredRefs{refs, s.measure}}, nil
 }
 
 // ValidateRepoName checks a repository name.

@@ -3,7 +3,7 @@
 
 RUN := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0
 GO := $(RUN) @rules_go//go --
-COMPOSE := $(RUN) //tools:compose -- --project-directory "$(CURDIR)" --profile server
+COMPOSE := $(RUN) //tools:compose -- --file example/scm-server/compose.yaml --project-directory "$(CURDIR)" --profile server
 
 .PHONY: help
 help: ## List these commands
@@ -17,7 +17,7 @@ try: start ## Start the server, make a first change on it, and open a shell to g
 .PHONY: start
 start: ## Build the server, and start it with Postgres and an S3 server
 	./tools/env.sh
-	./bazel run --stamp //cmd/scm-server:load
+	./bazel run --stamp //example/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
 	@echo "The server is at $$($(MAKE) --no-print-directory url). The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
