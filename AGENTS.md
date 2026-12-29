@@ -116,7 +116,7 @@ works through the issues one at a time. It builds those labelled `ready`, bugs f
 and writes an RFC for those labelled `needs-design`.
 
 `/find-gaps`, in [.claude/skills](.claude/skills/find-gaps/SKILL.md), looks for what scm
-lacks and proposes issues. Only what a person picks from its list is filed.
+lacks and proposes issues. Only what the owner picks from its list is filed.
 
 ## Changing a storage contract
 
