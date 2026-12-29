@@ -24,10 +24,14 @@ The `server` package gets two functions:
 // ref was at and is at now, which are the same if nothing was lost. Version 0
 // means that the database did not have the ref. It is an error if there is no log
 // of it either.
+//
+// Stop every server before the database is restored, and start them after this.
+// One that runs through the restore can lose changes that it reports as landed.
 func Recover(ctx context.Context, blobs blobstore.Factory, refs refstore.Factory, repoName, ref string) (from, to int64, err error)
 
 // RecoverAll does the same for every ref of a repository that the database has.
-// If some fail, it still recovers the others, and returns an error as well.
+// If some fail, it still recovers the others, and returns an error as well. It
+// can't find refs made after the backup. Recover brings those back by name.
 func RecoverAll(ctx context.Context, blobs blobstore.Factory, refs refstore.Factory, repoName string) ([]Recovery, error)
 
 // Recovery is what happened to one ref. If Err is set, From and To mean nothing.
@@ -44,7 +48,8 @@ ref is an error, because its name is probably misspelled.
 
 `scm-server recover <repo> <ref>` calls `Recover`, and its output stays the same.
 `scm-server recover <repo>` calls `RecoverAll`, prints a line for each ref, and
-exits with an error if any of them failed.
+exits with an error if any of them failed. It also says that refs made after the
+backup are not among them, and how to recover those.
 
 Two kinds of refs still have to be named one at a time:
 
@@ -81,7 +86,12 @@ server left behind would block recovery when it is needed most.
 This matters, because recovery can't make up for a server that ran through the
 restore. The conditional update keeps recovery from overwriting a move that the
 database has. But a server that moved the ref before the restore may write its log
-entry only after recovery has read the log. It then tells its client that the
-change landed, although the ref doesn't have it. The comments on both functions
-say so. Servers that start after the restore are no danger, because they refuse to
-move a ref whose log goes on.
+entry only after recovery has read the log. Two things can then go wrong:
+
+- It tells its client that the change landed, although the ref doesn't have it.
+- If another change has landed at that version since, the late entry can replace
+  that change's entry in the log. The next recovery then finds a log that doesn't
+  fit together, and refuses.
+
+Servers that start after the restore are no danger, because they refuse to move a
+ref whose log goes on.
