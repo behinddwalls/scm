@@ -84,7 +84,7 @@ server needs no separate table of repositories.
 | `scm checkout`           | Writes a repository's files, or some folders of it, to your machine  |
 | `scm commit`             | Uploads changes and creates a changeset on the server                |
 | `scm land`               | Moves a ref, normally `main`, to include a changeset                 |
-| `scm log`                | Lists changesets                                                     |
+| `scm log`                | Lists changesets, or only those that changed one file                |
 | `scm show`, `scm cat`    | Shows one changeset or one file, with no checkout                    |
 | `scm import`             | Copies a git repository in, or its new commits                       |
 | `scm status`, `scm diff` | Shows local changes                                                  |
@@ -97,7 +97,7 @@ server needs no separate table of repositories.
 | ---------- | ---------------------------------------------------------------------------- |
 | Server     | Get its version and largest file size, and who the token belongs to          |
 | Blobs      | Find which are missing, upload, download                                     |
-| Changesets | Create, get, list history                                                    |
+| Changesets | Create, get, list history, list one file's history                           |
 | Files      | List a directory, read a file, get many directories by ID                    |
 | Refs       | Get, list, create, land                                                      |
 | Import     | Find imported commits, create changesets from commits, move refs to them     |
@@ -220,6 +220,15 @@ and one much further back, so listing history needs few reads, and asking
 whether one changeset contains another takes a number of steps that grows only
 with the logarithm of the distance. The records are immutable, so servers can
 cache them freely, and they can be rebuilt from the changesets.
+
+`scm log --file` lists the changesets that changed one file. Nothing extra is
+stored for it. The server walks the history and looks for the path in each
+changeset's list of changed paths, so the time it takes grows with the length of
+the history, and not with how often the file changed. It searches about 500
+changesets a second, measured with 30 ms added to each blob store call and
+nothing cached. One call searches a limited number of changesets and says where
+to continue. A page can therefore be empty without being the last. An index of
+paths would make this faster. It can come later, as another derived record.
 
 ### Limits accepted for now
 
@@ -497,7 +506,6 @@ it also runs every night, many times over, beside the fuzzing.
 
 ## Not built yet
 
-- The history of a single file. `scm log` lists whole changesets.
 - Deleting objects that nothing uses any more.
 - Splitting large files into chunks.
 - Landing several requests in one move.

@@ -326,6 +326,84 @@ func TestImport(t *testing.T) {
 	}
 }
 
+// TestFileHistory reads the history of a file that changed only at the start of
+// a long history, while the ref moves.
+func TestFileHistory(t *testing.T) {
+	ctx := t.Context()
+	url := servertest.Start(t, options(t))
+	c, reader := connectTo(url, "importer"), connectTo(url, "reader")
+	contents := [][]byte{[]byte("0"), []byte("1")}
+	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: contents})); err != nil {
+		t.Fatal(err)
+	}
+	commits := []*scmv1.GitCommit{
+		{GitCommit: fmt.Sprintf("%040x", 0), Message: "add", Changes: []*scmv1.Change{file("rare", contents[0]), file("busy", contents[0])}},
+		{GitCommit: fmt.Sprintf("%040x", 1), Message: "delete", Changes: []*scmv1.Change{{Path: "rare", Deleted: true}, file("busy", contents[1])}},
+	}
+	for i := 2; i < 1000; i++ {
+		commits = append(commits, &scmv1.GitCommit{GitCommit: fmt.Sprintf("%040x", i), Changes: []*scmv1.Change{file("busy", contents[i%2])}})
+	}
+	for i, commit := range commits[1:] {
+		commit.ParentGitCommits = []string{commits[i].GitCommit}
+	}
+	if _, err := c.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{Repo: "demo", Commits: commits})); err != nil {
+		t.Fatal(err)
+	}
+	finished, err := c.FinishImport(ctx, connect.NewRequest(&scmv1.FinishImportRequest{Repo: "demo", Branch: "trunk", HeadGitCommit: commits[999].GitCommit, UpdateMain: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := &scmv1.ListFileHistoryRequest{Repo: "demo", Revision: "main", Path: "rare", PageSize: 10}
+	page, err := reader.ListFileHistory(ctx, connect.NewRequest(req))
+	if err != nil || len(page.Msg.Changesets) != 0 || page.Msg.NextPageToken == "" {
+		t.Fatalf("the first page is %v, %v, want no changesets and a token", page, err)
+	}
+
+	created, err := c.CreateChangeset(ctx, connect.NewRequest(&scmv1.CreateChangesetRequest{
+		Repo: "demo", BaseId: finished.Msg.Main.ChangesetId, Message: "add again", Changes: []*scmv1.Change{file("rare", contents[1])},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: created.Msg.Changeset.Id, RequestId: "r"})); err != nil {
+		t.Fatal(err)
+	}
+	read := func(token string) (messages []string) {
+		t.Helper()
+		for {
+			req.PageToken = token
+			page, err := reader.ListFileHistory(ctx, connect.NewRequest(req))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range page.Msg.Changesets {
+				if len(c.Changes) != 0 {
+					t.Errorf("%q comes with its changes", c.Message)
+				}
+				messages = append(messages, c.Message)
+			}
+			if token = page.Msg.NextPageToken; token == "" {
+				return messages
+			}
+		}
+	}
+	if got, want := read(page.Msg.NextPageToken), []string{"delete", "add"}; !slices.Equal(got, want) {
+		t.Errorf("the pages after the ref moved have %q, want %q", got, want)
+	}
+	if got, want := read(""), []string{"add again", "delete", "add"}; !slices.Equal(got, want) {
+		t.Errorf("history is %q, want %q", got, want)
+	}
+	req.Path = "never"
+	if got := read(""); len(got) != 0 {
+		t.Errorf("the history of a file that never was is %q", got)
+	}
+	req.Path = ""
+	if _, err := reader.ListFileHistory(ctx, connect.NewRequest(req)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("the history of no file gave %v, want INVALID_ARGUMENT", err)
+	}
+}
+
 func TestAccess(t *testing.T) {
 	ctx := t.Context()
 	url := servertest.Start(t, options(t))

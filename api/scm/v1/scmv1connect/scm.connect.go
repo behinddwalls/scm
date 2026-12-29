@@ -95,6 +95,9 @@ const (
 	// ChangesetServiceListHistoryProcedure is the fully-qualified name of the ChangesetService's
 	// ListHistory RPC.
 	ChangesetServiceListHistoryProcedure = "/scm.v1.ChangesetService/ListHistory"
+	// ChangesetServiceListFileHistoryProcedure is the fully-qualified name of the ChangesetService's
+	// ListFileHistory RPC.
+	ChangesetServiceListFileHistoryProcedure = "/scm.v1.ChangesetService/ListFileHistory"
 	// FileServiceGetTreesProcedure is the fully-qualified name of the FileService's GetTrees RPC.
 	FileServiceGetTreesProcedure = "/scm.v1.FileService/GetTrees"
 	// FileServiceListDirectoryProcedure is the fully-qualified name of the FileService's ListDirectory
@@ -376,6 +379,15 @@ type ChangesetServiceClient interface {
 	// ListHistory lists a revision and its ancestors, newest first, following
 	// first parents.
 	ListHistory(context.Context, *connect.Request[v1.ListHistoryRequest]) (*connect.Response[v1.ListHistoryResponse], error)
+	// ListFileHistory lists only those changesets of ListHistory that added,
+	// changed or deleted one file, also newest first. A merge that was imported
+	// from git is listed if the file differs from the merge's first parent.
+	//
+	// One call searches a limited number of changesets. A page can therefore hold
+	// fewer changesets than asked for, or none, and still not be the last one. The
+	// caller goes on until next_page_token is empty. A path that nothing changed
+	// is not an error, because one call can't tell.
+	ListFileHistory(context.Context, *connect.Request[v1.ListFileHistoryRequest]) (*connect.Response[v1.ListFileHistoryResponse], error)
 }
 
 // NewChangesetServiceClient constructs a client for the scm.v1.ChangesetService service. By
@@ -407,6 +419,12 @@ func NewChangesetServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(changesetServiceMethods.ByName("ListHistory")),
 			connect.WithClientOptions(opts...),
 		),
+		listFileHistory: connect.NewClient[v1.ListFileHistoryRequest, v1.ListFileHistoryResponse](
+			httpClient,
+			baseURL+ChangesetServiceListFileHistoryProcedure,
+			connect.WithSchema(changesetServiceMethods.ByName("ListFileHistory")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -415,6 +433,7 @@ type changesetServiceClient struct {
 	createChangeset *connect.Client[v1.CreateChangesetRequest, v1.CreateChangesetResponse]
 	getChangeset    *connect.Client[v1.GetChangesetRequest, v1.GetChangesetResponse]
 	listHistory     *connect.Client[v1.ListHistoryRequest, v1.ListHistoryResponse]
+	listFileHistory *connect.Client[v1.ListFileHistoryRequest, v1.ListFileHistoryResponse]
 }
 
 // CreateChangeset calls scm.v1.ChangesetService.CreateChangeset.
@@ -430,6 +449,11 @@ func (c *changesetServiceClient) GetChangeset(ctx context.Context, req *connect.
 // ListHistory calls scm.v1.ChangesetService.ListHistory.
 func (c *changesetServiceClient) ListHistory(ctx context.Context, req *connect.Request[v1.ListHistoryRequest]) (*connect.Response[v1.ListHistoryResponse], error) {
 	return c.listHistory.CallUnary(ctx, req)
+}
+
+// ListFileHistory calls scm.v1.ChangesetService.ListFileHistory.
+func (c *changesetServiceClient) ListFileHistory(ctx context.Context, req *connect.Request[v1.ListFileHistoryRequest]) (*connect.Response[v1.ListFileHistoryResponse], error) {
+	return c.listFileHistory.CallUnary(ctx, req)
 }
 
 // ChangesetServiceHandler is an implementation of the scm.v1.ChangesetService service.
@@ -455,6 +479,15 @@ type ChangesetServiceHandler interface {
 	// ListHistory lists a revision and its ancestors, newest first, following
 	// first parents.
 	ListHistory(context.Context, *connect.Request[v1.ListHistoryRequest]) (*connect.Response[v1.ListHistoryResponse], error)
+	// ListFileHistory lists only those changesets of ListHistory that added,
+	// changed or deleted one file, also newest first. A merge that was imported
+	// from git is listed if the file differs from the merge's first parent.
+	//
+	// One call searches a limited number of changesets. A page can therefore hold
+	// fewer changesets than asked for, or none, and still not be the last one. The
+	// caller goes on until next_page_token is empty. A path that nothing changed
+	// is not an error, because one call can't tell.
+	ListFileHistory(context.Context, *connect.Request[v1.ListFileHistoryRequest]) (*connect.Response[v1.ListFileHistoryResponse], error)
 }
 
 // NewChangesetServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -482,6 +515,12 @@ func NewChangesetServiceHandler(svc ChangesetServiceHandler, opts ...connect.Han
 		connect.WithSchema(changesetServiceMethods.ByName("ListHistory")),
 		connect.WithHandlerOptions(opts...),
 	)
+	changesetServiceListFileHistoryHandler := connect.NewUnaryHandler(
+		ChangesetServiceListFileHistoryProcedure,
+		svc.ListFileHistory,
+		connect.WithSchema(changesetServiceMethods.ByName("ListFileHistory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/scm.v1.ChangesetService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ChangesetServiceCreateChangesetProcedure:
@@ -490,6 +529,8 @@ func NewChangesetServiceHandler(svc ChangesetServiceHandler, opts ...connect.Han
 			changesetServiceGetChangesetHandler.ServeHTTP(w, r)
 		case ChangesetServiceListHistoryProcedure:
 			changesetServiceListHistoryHandler.ServeHTTP(w, r)
+		case ChangesetServiceListFileHistoryProcedure:
+			changesetServiceListFileHistoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -509,6 +550,10 @@ func (UnimplementedChangesetServiceHandler) GetChangeset(context.Context, *conne
 
 func (UnimplementedChangesetServiceHandler) ListHistory(context.Context, *connect.Request[v1.ListHistoryRequest]) (*connect.Response[v1.ListHistoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("scm.v1.ChangesetService.ListHistory is not implemented"))
+}
+
+func (UnimplementedChangesetServiceHandler) ListFileHistory(context.Context, *connect.Request[v1.ListFileHistoryRequest]) (*connect.Response[v1.ListFileHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("scm.v1.ChangesetService.ListFileHistory is not implemented"))
 }
 
 // FileServiceClient is a client for the scm.v1.FileService service.

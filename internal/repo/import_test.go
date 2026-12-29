@@ -53,6 +53,12 @@ func TestImport(t *testing.T) {
 	if f := files(t, r, ids[4]); len(f) != 2 || f["a"] != "2" || f["b"] != "3" {
 		t.Errorf("files are %v", f)
 	}
+	// The merge changed b, but a is as in its first parent.
+	for path, want := range map[string][]object.ID{"a": {ids[1], ids[0]}, "b": {ids[3]}} {
+		if got, _ := fileHistory(t, r, ids[4], path, 10); !slices.Equal(got, want) {
+			t.Errorf("history of %s is %v, want %v", path, got, want)
+		}
+	}
 	found, err := r.ImportedCommits(t.Context(), []string{gitID(9), gitID(4)})
 	if err != nil || !found[0].IsZero() || found[1] != ids[3] {
 		t.Errorf("ImportedCommits returned %v, %v", found, err)
