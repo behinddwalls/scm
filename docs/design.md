@@ -506,11 +506,44 @@ it also runs every night, many times over, beside the fuzzing.
 
 ## Not built yet
 
-- Deleting objects that nothing uses any more.
-- Splitting large files into chunks.
-- Landing several requests in one move.
-- Recovering a ref with a server program of your own. Only `scm-server recover`
-  can do it.
+[The issues](https://github.com/behinddwalls/scm/issues) list what is planned,
+with what each part still has to settle. These are designed and can be built.
+
+### Recovering refs with a server program of your own
+
+Only `scm-server recover` can bring back what a ref lost when its database was
+restored. The `server` package will offer the same to any program:
+
+```go
+// Recovery says what happened to one ref. From and To are the versions that it
+// was at and is at now, and 0 stands for a ref that does not exist.
+type Recovery struct {
+    Ref      string
+    From, To int64
+    Err      error
+}
+
+func Recover(ctx context.Context, blobs blobstore.Factory, refs refstore.Factory, repo, ref string) (from, to int64, err error)
+func RecoverAll(ctx context.Context, blobs blobstore.Factory, refs refstore.Factory, repo string) ([]Recovery, error)
+```
+
+- **Functions, and not methods of `Server`.** A server needs access tokens, and
+  recovery has no use for them. It only needs the two stores.
+- **Errors are for the person who runs it.** A program prints them and stops, so
+  there are none to tell apart. They can hold addresses and keys, and must not
+  reach a client of the API.
+- **All refs of one repository.** `RecoverAll` goes through every ref that the
+  database still has. One that fails has its error in its `Recovery` and doesn't
+  stop the others. The function itself fails if it can't list the refs. It can't
+  find a ref that was made after the backup, because that would need a list of
+  blobs. `Recover` can, once someone names it.
+- **Servers have to be stopped first,** as the README says. Nothing checks this,
+  because the stores can't tell who uses them. A mistake is not fatal: recovery
+  moves a ref with the same conditional update as a land, so it fails if the ref
+  has moved in the meantime.
+
+`scm-server recover <repo> <ref>` will call `Recover`, and `scm-server recover
+<repo>` will call `RecoverAll`, so there is one way to do it.
 
 ## Open decision
 
