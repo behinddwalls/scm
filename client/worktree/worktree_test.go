@@ -336,6 +336,62 @@ func TestCheckPaths(t *testing.T) {
 	}
 }
 
+func TestCheckPathsWithAccents(t *testing.T) {
+	const composed, decomposed = "caf\u00e9", "cafe\u0301"
+	clashes := [][]string{
+		{composed, decomposed},
+		{composed + "/a", decomposed + "/b"},
+		{"x/" + composed + "/a", "x/" + decomposed},
+	}
+	w := checkout(t, nil)
+	w.foldsForm = false
+	for _, w.foldsCase = range []bool{false, true} {
+		for _, paths := range clashes {
+			must(t, w.CheckPaths(paths))
+		}
+	}
+
+	w.foldsForm = true
+	for _, w.foldsCase = range []bool{false, true} {
+		for _, name := range []string{composed, decomposed} {
+			must(t, w.CheckPaths([]string{"cafe", name + "/a", name + "/b"}))
+		}
+		for _, paths := range clashes {
+			err := w.CheckPaths(paths)
+			if err == nil {
+				t.Errorf("%+q were accepted on a disk that treats them as one", paths)
+			} else if !strings.Contains(err.Error(), `caf\u00e9`) || !strings.Contains(err.Error(), `cafe\u0301`) {
+				t.Errorf("the message does not tell the names apart: %v", err)
+			}
+		}
+	}
+
+	upper := []string{"CAF\u00c9", decomposed}
+	w.foldsCase = false
+	must(t, w.CheckPaths(upper))
+	w.foldsCase = true
+	if err := w.CheckPaths(upper); err == nil {
+		t.Errorf("%+q were accepted on a disk that ignores case and spelling", upper)
+	}
+}
+
+// The check is only as good as what the checkout found out about the disk.
+func TestWhatTheDiskTreatsAsOne(t *testing.T) {
+	w := checkout(t, nil)
+	same := func(a, b string) bool {
+		dir := t.TempDir()
+		must(t, os.WriteFile(filepath.Join(dir, a), nil, 0o644))
+		_, err := os.Lstat(filepath.Join(dir, b))
+		return err == nil
+	}
+	if want := same("readme", "README"); w.foldsCase != want {
+		t.Errorf("foldsCase = %t, want %t", w.foldsCase, want)
+	}
+	if want := same("caf\u00e9", "cafe\u0301"); w.foldsForm != want {
+		t.Errorf("foldsForm = %t, want %t", w.foldsForm, want)
+	}
+}
+
 func TestCreateNeedsAnEmptyFolder(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(dir, "mine"), nil, 0o644))

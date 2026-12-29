@@ -493,7 +493,8 @@ Three kinds of tests matter most:
 - **Fuzzing.** The decoders for trees and changesets take arbitrary bytes, and
   must never crash or accept two encodings of one object.
 - **Path safety.** Names such as `..` and `.git`, absolute paths, and names that
-  differ only by case are tested on the server or in checkout.
+  differ only by case or in how an accent is written are tested on the server or
+  in checkout.
 
 Every store also has to pass the contract tests, and an end-to-end test uses the
 client against the container image.

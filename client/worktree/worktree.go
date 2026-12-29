@@ -49,6 +49,7 @@ type Worktree struct {
 	lock *os.File
 
 	foldsCase  bool // the disk treats "a" and "A" as one name
+	foldsForm  bool // the disk treats the two ways to write "é" as one name
 	createdDir bool
 	tmpCount   atomic.Int64
 }
@@ -177,13 +178,22 @@ func (w *Worktree) prepare() error {
 		return err
 	}
 
-	const lower, upper = tmpDir + "/case", tmpDir + "/CASE"
-	if err := w.root.Mkdir(lower, 0o777); err != nil {
+	if w.foldsCase, err = w.sameName("case", "CASE"); err != nil {
 		return err
 	}
-	_, err = w.root.Lstat(upper)
-	w.foldsCase = err == nil
-	return w.root.Remove(lower)
+	// One character, or an "e" followed by an accent.
+	w.foldsForm, err = w.sameName("\u00e9", "e\u0301")
+	return err
+}
+
+// sameName tries out whether the disk treats two names as one.
+func (w *Worktree) sameName(a, b string) (bool, error) {
+	a, b = tmpDir+"/"+a, tmpDir+"/"+b
+	if err := w.root.Mkdir(a, 0o777); err != nil {
+		return false, err
+	}
+	_, err := w.root.Lstat(b)
+	return err == nil, w.root.Remove(a)
 }
 
 // Checkout returns what the checkout knows about itself.
