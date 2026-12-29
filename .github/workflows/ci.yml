@@ -18,5 +18,5 @@ jobs:
     # The jobs come from main, so that a pull request is not checked by its own
     # version of them. It can still weaken the checks, by changing the workflows
     # here or what the jobs run, so a review has to look for that.
-    # The name of the branch is in full, because "@main" would prefer a tag.
-    uses: behinddwalls/scm/.github/workflows/ci-jobs.yml@refs/heads/main # zizmor: ignore[unpinned-uses]
+    # A tag called main would replace the branch here, so a ruleset forbids one.
+    uses: behinddwalls/scm/.github/workflows/ci-jobs.yml@main # zizmor: ignore[unpinned-uses]
