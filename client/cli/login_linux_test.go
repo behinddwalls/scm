@@ -48,22 +48,23 @@ func TestLoginOnATerminal(t *testing.T) {
 	_, url := startServer(t)
 	app := newTestApp(t)
 
+	run := func(ctx context.Context, program *os.File) result {
+		var out, errOut bytes.Buffer
+		code := Run(ctx, &App{
+			In:        program,
+			Out:       &out,
+			Err:       &errOut,
+			Dir:       t.TempDir(),
+			ConfigDir: app.configDir,
+			Getenv:    func(string) string { return "" },
+		}, []string{"login", url})
+		return result{code: code, out: out.String(), err: errOut.String()}
+	}
 	// login starts the command, and returns once it hides what is typed.
 	login := func(ctx context.Context) (person, program *os.File, done <-chan result) {
 		person, program = newTerminal(t)
 		ended := make(chan result, 1)
-		go func() {
-			var out, errOut bytes.Buffer
-			code := Run(ctx, &App{
-				In:        program,
-				Out:       &out,
-				Err:       &errOut,
-				Dir:       t.TempDir(),
-				ConfigDir: app.configDir,
-				Getenv:    func(string) string { return "" },
-			}, []string{"login", url})
-			ended <- result{code: code, out: out.String(), err: errOut.String()}
-		}()
+		go func() { ended <- run(ctx, program) }()
 		for deadline := time.Now().Add(10 * time.Second); echoes(t, program); time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatal("the terminal still shows what is typed")
@@ -107,5 +108,14 @@ func TestLoginOnATerminal(t *testing.T) {
 	}
 	if s, err := app.config(t).Default(); err != nil || s != saved {
 		t.Errorf("after an interrupt the settings hold %v, %v; want %v", s, err, saved)
+	}
+
+	// The interrupt can also come before the prompt.
+	_, program = newTerminal(t)
+	if got := run(ctx, program); got.code != ExitError || !strings.HasSuffix(got.err, "\nscm: stopped\n") {
+		t.Errorf("login after an interrupt: %+v", got)
+	}
+	if !echoes(t, program) {
+		t.Error("after an early interrupt the terminal does not show what is typed")
 	}
 }

@@ -103,6 +103,11 @@ func (a *App) readToken(ctx context.Context) (string, error) {
 // readHidden reads a line from a terminal without showing it, until ctx ends.
 // The terminal then shows again what people type.
 func readHidden(ctx context.Context, terminal int) ([]byte, error) {
+	// ReadPassword must not start hiding only after the terminal is put back. It
+	// doesn't say when it has begun, so a tiny gap remains.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	before, err := term.GetState(terminal)
 	if err != nil {
 		return nil, err
