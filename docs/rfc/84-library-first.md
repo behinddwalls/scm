@@ -1,8 +1,8 @@
 # Lay scm out as a library, with the server as an example
 
 Issue: [#84](https://github.com/behinddwalls/scm/issues/84). This replaces the
-"Design" section of [RFC 52](52-recover-refs.md). What that one says about
-restoring a database still holds.
+functions that [RFC 52](52-recover-refs.md) adds to `server`. What that one says
+about restoring a database, and about what the commands print, still holds.
 
 ## Problem
 
@@ -60,34 +60,45 @@ repos, err := repo.NewService(repo.Options{
 api, err := handler.New(handler.Options{
     Repos: repos, Auth: auth,          // your auth.Provider
     Logger: logger,                    // any *slog.Logger
+    Version: version,                  // shown to clients
     Tracers: tracers, Meters: meters,
 })
 mux.Handle("/", api)                   // in a server of your own
 ```
 
+`NewService` requires both factories, and sets the largest file to 2 GiB unless
+told otherwise. `handler` asks the service for that limit when a client wants to
+know, so there is one value and not two.
+
 ### Who owns what
 
 | Part                 | Owns                                                                                                                       | Leaves to its caller                                    |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `repo`               | Everything that keeps data right, the limit on file sizes, and the time that store calls and lands take                     | Who is calling and what they may do                     |
-| `handler`            | Asking `auth.Provider` about every call, turning errors into API codes, one log line and one measurement for each call      | Listening, TLS, health checks, stopping                 |
+| `repo`               | Everything that keeps data right, the limit on file sizes, and the measurements of store calls and lands                    | Who is calling and what they may do                     |
+| `handler`            | Asking `auth.Provider` about every call, turning errors into API codes, logging and measuring the calls                    | Listening, HTTP/2, TLS, health checks, stopping         |
 | `extension`          | The contracts, their tests, and the stores and the token list that come with scm                                           | Which one serves which repository                       |
 | `example/scm-server` | Environment variables, the admin token, picking stores, JSON logs, sending telemetry, health endpoints, shutdown, the image | Nothing. No other package imports it                    |
 
 `repo` returns errors that a caller can tell apart, such as `repo.ErrNotFound`, and
-never logs. Its errors may hold addresses and keys from storage. `handler` keeps
-those from clients, as `server` does today, and a host that calls `repo` directly
-has to do so itself.
+never logs. Its errors may hold addresses and keys from storage. `handler` tells
+clients only about errors in their own request, and gives a fixed text for any
+other. A host that calls `repo` directly has to do so itself. Errors of `repo` name
+its functions, such as `Recover`, and not a command of `scm-server`.
 
-Two things are added to `repo` for the host:
+The host also gets these from `repo`:
 
 ```go
-// Ready checks that both stores answer. A host can use it for a health check.
-func (s *Service) Ready(ctx context.Context) error
+// Ready checks that the stores of a repository answer, for a health check. The
+// repository need not exist, so any name will do if all use the same stores. The
+// caller sets the time limit. These calls are not measured.
+func (s *Service) Ready(ctx context.Context, repoName string) error
 
 // RecoverAll recovers every ref that the database has. If some fail, it still
 // recovers the others, and returns an error as well. It can't find refs made after
 // the backup. Recover brings those back by name.
+//
+// Stop every server before the database is restored, and start them after this.
+// One that runs through the restore can lose changes that it reports as landed.
 func (r *Repo) RecoverAll(ctx context.Context) ([]Recovery, error)
 
 // Recovery is what happened to one ref. If Err is set, From and To mean nothing.
@@ -98,10 +109,18 @@ type Recovery struct {
 }
 ```
 
-`Recover` exists and stays a method of `Repo`. It now returns `ErrNotFound` if
-neither the database nor the log knows the ref. The rest is as RFC 52 has it:
-`RecoverAll` lists all names before it moves any ref, a repository without refs is
-an error, and `scm-server recover <repo>` prints a line for each ref.
+`Recover` exists and stays a method of `Repo`, with the same warning. It now returns
+`ErrNotFound` if neither the database nor the log knows the ref, and so does
+`RecoverAll` for a repository without refs.
+
+`handlertest` hands out the options of both layers and builds them when a test
+starts the server, so that a test can still replace a store.
+
+### What programs have to change
+
+The packages `server` and `server/servertest` go away without an alias. A program
+that uses them builds `repo` and `handler` instead, and listens, stops and answers
+health checks itself, as the example does.
 
 ### What stays the same
 
@@ -115,8 +134,9 @@ an error, and `scm-server recover <repo>` prints a line for each ref.
 `//test/dependencies` fails if
 
 - `repo` or `handler` needs an implementation of a contract,
-- `repo` needs `handler` or `api`, or
-- anything in the library needs `example`.
+- `repo` needs `handler` or `api`,
+- the `scm` client needs `repo`, `handler`, `extension` or `internal`, or
+- the library needs `example`.
 
 The tests of `example/scm-server` run the whole program. It may import only what
 any other module can, so nothing under `internal` outside its tests, which the same
@@ -124,9 +144,8 @@ check covers.
 
 ## Decisions
 
-**Is version control public, or only the API handler?** Both. Recovery is the first
-thing that a host needs without HTTP, and jobs that run beside the stores will be
-the next. A function in `handler` for each such need would be a second, thinner copy
+**Is version control public, or only the API handler?** Both. A host needs recovery
+without HTTP, and may want the rest that way too. A function in `handler` for each such need would be a second, thinner copy
 of `repo`. The price is that changes to `repo` can now break someone's build. scm is
 before version 1, so a release may still do that.
 
@@ -138,13 +157,20 @@ copy a thousand lines, and a mistake in them leaks data.
 
 **Why not keep `server` and its `Run`?** A host has its own way to listen and stop,
 and `Run` with its health endpoints is some 60 lines that the example can show. What
-is left is an `http.Handler`, so the package is named after that.
+is left is an `http.Handler`, so the package is named after that. A host that wants
+to serve gRPC clients has to allow HTTP/2, which Go does by itself only with TLS. The
+`scm` client doesn't need it.
 
 **Does the library log or export by itself?** No. `handler` writes to the
 `*slog.Logger` it is given. `slog` is in Go's standard library, and most logging
 libraries can sit behind it. `repo` and `handler` use only OpenTelemetry's API. Its
 SDK and exporters are in the example. We define no logger or metrics interface of our
 own, because these two already are that.
+
+**Can the host identify the caller itself, in its own middleware?** No. `handler`
+reads a bearer token, because that is all the `scm` client sends, and asks the
+host's `auth.Provider` whose it is and what they may do. A second way in would be a
+second thing to get right.
 
 **Does the list of access tokens stay in the library?** Yes, as
 `extension/auth/static`, one implementation of `auth.Provider` beside which you can
