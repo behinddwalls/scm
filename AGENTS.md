@@ -63,17 +63,31 @@ A review of a change checks these before anything else.
   older one made. For Postgres, the change goes in `Migrate`, which must be safe
   to run twice.
 
+## Design before you build
+
+A change whose shape isn't clear, or that would be hard to undo, starts with an RFC
+in `docs/rfc/<issue number>-<short-name>.md`. It is merged before anyone writes the
+code.
+
+An RFC captures the problem, the design and the decisions, with the options and the
+reason for each. It never holds a rollout plan or a list of follow-up work, which
+goes in issues. `docs/design.md` says how scm works today, so it changes with the
+code and not with the RFC.
+
+A small change whose shape is clear needs no RFC.
+
 ## Merging a pull request
 
-Merge your own pull request without asking anyone once all of this is true of its
-latest commit. The owner agreed to that in advance.
+Merge your own pull request without asking anyone once all of this is true. The
+owner agreed to that in advance.
 
-- **Two reviews cover the whole change.** One is `/craft:review`, done by someone
-  who didn't write the change, such as a fresh subagent. The other is Claude Code's
-  own `/code-review high`. What they find is fixed, or answered on the pull request
-  with the reason.
-- **`test`, `tidy` and `image` have passed.** Look for yourself, because GitHub may
-  let you merge with fewer.
+- **Two reviews cover it.** One is `/craft:review`, done by someone who didn't write
+  the change, such as a fresh subagent. It also looks at the design: clear
+  boundaries, easy to test, and simple enough for a newcomer. The other is Claude
+  Code's own `/code-review high`. What they find is fixed. If you think that a
+  finding is wrong, a fresh reviewer has to agree, and the pull request says why.
+- **Every check in CI has passed on the latest commit.** Look for yourself, because
+  GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
   again.
 
@@ -84,13 +98,15 @@ Squash when you merge, and make sure that the checks then pass on `main`.
 Do these only when a person asks for that very thing. An issue labelled `ready`
 is not such an ask.
 
-- Merge a pull request that changes this section or the one above.
+- Merge a pull request that changes this file or anything in `.github`.
+- Decide something that changes the goal of scm, or that is hard to undo, such as a
+  format that stored data keeps.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
 `/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
-builds `ready` issues one at a time. An issue labelled `needs-design` first needs
-its open questions answered in `docs/design.md`.
+works through the issues one at a time. It builds those labelled `ready`, and writes
+an RFC for those labelled `needs-design`.
 
 ## Changing a storage contract
 
