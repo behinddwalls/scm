@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Runs on main always finish, so every commit there has a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    # actionlint 1.7.12 rejects "$/" here, which zizmor would prefer.
+    uses: ./.github/workflows/ci-jobs.yml # zizmor: ignore[self-repository]

@@ -1,17 +1,11 @@
-name: test
+name: ci-jobs
 
+# Everything that is checked on a pull request and on main. ci.yml starts it.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Runs on main always finish, so every commit there has a result.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -70,3 +64,19 @@ jobs:
         run: |
           make try
           make reset
+
+  # The only check that main's ruleset requires, as "ci / required", so that adding
+  # or renaming a job never changes the ruleset. A job left out of "needs" doesn't
+  # hold up a merge.
+  required:
+    needs: [test, tidy, image]
+    # Without this, a failed job would skip this one, and GitHub lets a pull
+    # request merge when a required check was skipped.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job it needs succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: jq -e 'map_values(.result) | ., all(. == "success")' <<< "$NEEDS"
