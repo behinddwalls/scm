@@ -1,0 +1,21 @@
+name: try-ci-jobs
+
+# Runs a pull request's own version of the CI jobs when it changes them, because
+# ci.yml doesn't use that version until it is merged. The ruleset doesn't require
+# this, so look at the result before you merge.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ci-jobs.yml
+      - .github/actions/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    uses: ./.github/workflows/ci-jobs.yml # zizmor: ignore[self-repository]
