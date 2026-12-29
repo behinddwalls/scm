@@ -15,4 +15,5 @@ concurrency:
 
 jobs:
   ci:
-    uses: ./.github/workflows/ci-jobs.yml
+    # actionlint 1.7.12 rejects "$/" here, which zizmor would prefer.
+    uses: ./.github/workflows/ci-jobs.yml # zizmor: ignore[self-repository]
