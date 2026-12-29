@@ -1,6 +1,8 @@
 name: ci-jobs
 
 # Everything that is checked on a pull request and on main. ci.yml starts it.
+# A change to this file, or to the setup action, takes effect only after it is
+# merged, because ci.yml takes both from main.
 on:
   workflow_call:
 
