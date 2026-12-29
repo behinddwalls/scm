@@ -362,6 +362,8 @@ func TestCheckPathsWithAccents(t *testing.T) {
 				t.Errorf("%+q were accepted on a disk that treats them as one", paths)
 			} else if !strings.Contains(err.Error(), `caf\u00e9`) || !strings.Contains(err.Error(), `cafe\u0301`) {
 				t.Errorf("the message does not tell the names apart: %v", err)
+			} else if !strings.Contains(err.Error(), composed) && !strings.Contains(err.Error(), decomposed) {
+				t.Errorf("the message does not show the name as people read it: %v", err)
 			}
 		}
 	}

@@ -181,9 +181,11 @@ func (w *Worktree) prepare() error {
 	if w.foldsCase, err = w.sameName("case", "CASE"); err != nil {
 		return err
 	}
-	// One character, or an "e" followed by an accent. A disk that refuses such a
-	// name can't mix up its spellings, and still works for plain names.
-	w.foldsForm, _ = w.sameName("\u00e9", "e\u0301")
+	// One character, or an "e" followed by an accent. A disk that can't store
+	// accents still has to work for plain names, so an error only means that
+	// this can't be found out, and that two spellings are not safe.
+	same, err := w.sameName("\u00e9", "e\u0301")
+	w.foldsForm = same || err != nil
 	return nil
 }
 
