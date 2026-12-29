@@ -51,7 +51,7 @@ These settle a choice that the rules below don't cover.
   convenience, unless people would lose work, get a wrong answer or not know what to do
   next.
 - **Compatibility.** Stored data always stays readable, and the API breaks only with the
-  owner's yes. The Go packages may change until version 1, and the release notes say so.
+  owner's yes. The Go packages may change until version 1.
 
 ## What depends on what
 
@@ -92,8 +92,8 @@ A review of a change checks these before anything else.
 ## Design before you build
 
 A change whose shape isn't clear, or that would be hard to undo, starts in the RFC
-of its area in `docs/rfc`, or in a new one if the area has none. That is merged before
-anyone writes the code.
+of its area, `docs/rfc/<area>.md`, or in a new one if the area has none. No RFC is named
+after an issue. The design is merged before anyone writes the code.
 
 An RFC captures the problem, the design and the decisions, with the options and the
 reason for each. What has to keep working with older versions and stored data is
@@ -138,7 +138,7 @@ is not such an ask.
 
 `/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
 works through the issues one at a time. It builds those labelled `ready`, bugs first,
-and writes an RFC for those labelled `needs-design`.
+and writes the design for those labelled `needs-design` into the RFC of their area.
 
 ## Changing a storage contract
 
