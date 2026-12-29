@@ -14,7 +14,7 @@ If the message you are acting on is the owner's answer to an earlier round, go t
 ## 1. Read what is settled
 
 - [docs/design.md](../../../docs/design.md): the goals, what is left out on purpose, and the limits that are accepted.
-- The RFCs in `docs/rfc`, and the issues, open and closed. `gh api` lists pull requests among the issues: skip entries with a `pull_request` field.
+- The RFCs in `docs/rfc`, and the issues, open and closed. List them with `gh api 'repos/behinddwalls/scm/issues?state=all&per_page=100&page=1'` and the pages after it, and skip entries with a `pull_request` field, which are pull requests.
 - The notes from earlier rounds. They hold which angles were used, what was proposed and what the owner said to it.
 
 Whoever starts the round says where the notes and the report go. If a person started it and didn't, look for earlier notes in the memory that you have, and otherwise put both in your reply. If a schedule didn't, ask for a place and stop, because the next round would know nothing of this one. Neither ever goes in this repository.
@@ -55,6 +55,7 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
     ./bazel run //cmd/scm-server
   ```
 
+- Give every other `scm-server` command, such as `recover`, the same settings, so that it can't reach a real database.
 - Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
 - The README's commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Anywhere else, leave them out and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
@@ -88,9 +89,9 @@ Write a short report with the question, what you did, the proposals and what you
 - **Done when:** the acceptance criteria.
 - **Label:** `ready` if the shape of the fix is clear, `needs-design` if not, and also `bug` if scm does something wrong. No label if it should wait, and what for.
 
-First add to the notes the date, the angles, what was proposed, what was only named, and a link to the report. Then reply, and stop. Lead the reply with the numbered list, one line for each proposal with its label, your pick for the first one to do, and a link to the report. Ask which numbers to file. Say that "none" is an answer too, and that an issue labelled `ready` or `needs-design` may be built and merged without another look.
+First add to the notes the date, the angles, what was proposed, what was only named, and links to the report and to this conversation. Then reply, and stop. Lead the reply with the numbered list, one line for each proposal with its label, your pick for the first one to do, and a link to the report. Ask which numbers to file. Say that "none" is an answer too, and that an issue labelled `ready` or `needs-design` may be built and merged without another look.
 
-If someone could use a finding to attack a server, give it no number and never file it, because this repository is public. Put it first in the reply. The report says only that there is one. The notes say so too, with a link to the reply and whether the owner has dealt with it, and each later round reminds them until then. The owner decides where it goes.
+If someone could use a finding to attack a server, number it like the others, but give the details only in your reply, because this repository is public. The report and the notes call it a security finding and no more. It is never filed as an issue: the owner says where it goes.
 
 Until the owner has answered, don't file, label or comment on an issue, open a pull request or change scm.
 
@@ -106,4 +107,4 @@ File one issue for each approved proposal:
 - Check first whether it still happens on the latest `main`. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one asks for exactly this and the owner opened it, add the evidence there as a comment instead, and the labels if it has none that `/craft:triage` uses. In any other case, file a new one that links it.
 - End every issue and comment with a line that says an agent wrote it.
 
-Once the owner has picked, or said none, what they left out of that round's list is turned down, except what they asked about or put off. Add to the notes what was filed, turned down or put off, and why if they said so. That counts as an answer, so the next round doesn't wait for what was put off. Reply with the links.
+Once the owner has picked, or said none, what they left out of that round's list is turned down, except what they asked about or put off. Add to the notes what was filed, already fixed, turned down or put off, and why if they said so. That counts as an answer, so the next round doesn't wait for what was put off. Reply with the links.
