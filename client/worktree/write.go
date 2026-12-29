@@ -33,8 +33,8 @@ func (w *Worktree) CheckPaths(paths []string) error {
 			other, seen := spelling[folded]
 			if seen && other != part {
 				if norm.NFD.String(other) == norm.NFD.String(part) {
-					// They look the same, so this shows their accents as numbers.
-					return fmt.Errorf("this disk can't hold both %+q and %+q, because it treats these spellings as one name", other, part)
+					// The two look the same, so this also shows their characters by number.
+					return fmt.Errorf("this disk can't hold two spellings of %q, because it treats them as one name: %+q and %+q", part, other, part)
 				}
 				return fmt.Errorf("this disk can't hold both %q and %q, because it ignores case", other, part)
 			}
