@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -103,11 +104,6 @@ func (a *App) readToken(ctx context.Context) (string, error) {
 // readHidden reads a line from a terminal without showing it, until ctx ends.
 // The terminal then shows again what people type.
 func readHidden(ctx context.Context, terminal int) ([]byte, error) {
-	// ReadPassword must not start hiding only after the terminal is put back. It
-	// doesn't say when it has begun, so a tiny gap remains.
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	before, err := term.GetState(terminal)
 	if err != nil {
 		return nil, err
@@ -125,8 +121,16 @@ func readHidden(ctx context.Context, terminal int) ([]byte, error) {
 	case l := <-read:
 		return l.text, l.err
 	case <-ctx.Done():
-		// Nothing can interrupt ReadPassword, so it is left behind. It would put
-		// the terminal back only after the next line.
+		// Nothing can interrupt ReadPassword, so it is left behind. It may not
+		// have begun to hide yet, and must not do so after Restore.
+		for range 100 {
+			if now, err := term.GetState(terminal); err != nil || *now != *before {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// Otherwise the next program, such as a shell, gets the half-typed line.
+		dropInput(terminal)
 		return nil, errors.Join(ctx.Err(), term.Restore(terminal, before))
 	}
 }

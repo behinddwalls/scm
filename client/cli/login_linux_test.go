@@ -44,6 +44,25 @@ func echoes(t *testing.T, terminal *os.File) bool {
 	return settings.Lflag&unix.ECHO != 0
 }
 
+// waiting returns how many typed characters the next program would read.
+func waiting(t *testing.T, terminal *os.File) int {
+	t.Helper()
+	// Unfinished lines don't count while the terminal collects whole lines.
+	settings, err := unix.IoctlGetTermios(int(terminal.Fd()), unix.TCGETS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Lflag &^= unix.ICANON
+	if err := unix.IoctlSetTermios(int(terminal.Fd()), unix.TCSETS, settings); err != nil {
+		t.Fatal(err)
+	}
+	n, err := unix.IoctlGetInt(int(terminal.Fd()), unix.TIOCINQ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func TestLoginOnATerminal(t *testing.T) {
 	_, url := startServer(t)
 	app := newTestApp(t)
@@ -98,13 +117,19 @@ func TestLoginOnATerminal(t *testing.T) {
 	}
 
 	ctx, interrupt := context.WithCancel(t.Context())
-	_, program, done = login(ctx)
+	person, program, done = login(ctx)
+	if _, err := person.WriteString("half a tok"); err != nil {
+		t.Fatal(err)
+	}
 	interrupt()
 	if got := wait(done); got.code != ExitError || !strings.HasSuffix(got.err, "\nscm: stopped\n") {
 		t.Errorf("interrupted login: %+v", got)
 	}
 	if !echoes(t, program) {
 		t.Error("after an interrupt the terminal does not show what is typed")
+	}
+	if n := waiting(t, program); n != 0 {
+		t.Errorf("the next program would get %d characters of the token", n)
 	}
 	if s, err := app.config(t).Default(); err != nil || s != saved {
 		t.Errorf("after an interrupt the settings hold %v, %v; want %v", s, err, saved)
