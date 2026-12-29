@@ -87,7 +87,7 @@ own" includes one that an earlier `/craft:triage` round opened.
   test, and simple enough for a newcomer. The other is Claude Code's own
   `/code-review high`. What they find is fixed. If you think that a finding is wrong,
   a fresh reviewer has to agree, and the pull request says why. A real problem that
-  was there before goes in an issue of its own.
+  was there before goes in an issue of its own, and a person labels it.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
   GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
