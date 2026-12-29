@@ -74,22 +74,22 @@ reason for each. It never holds a rollout plan or a list of follow-up work, whic
 goes in issues. `docs/design.md` says how scm works today, so it changes with the
 code and not with the RFC.
 
-A small change whose shape is clear needs no RFC.
-
 ## Merging a pull request
 
-Merge your own pull request without asking anyone once all of this is true. The
-owner agreed to that in advance.
+Merge your own pull request without asking anyone once all of this is true, unless
+it needs a person as described below. The owner agreed to that in advance.
 
-- **Two reviews cover it.** One is `/craft:review`, done by someone who didn't write
-  the change, such as a fresh subagent. It also looks at the design: clear
-  boundaries, easy to test, and simple enough for a newcomer. The other is Claude
-  Code's own `/code-review high`. What they find is fixed. If you think that a
-  finding is wrong, a fresh reviewer has to agree, and the pull request says why.
+- **Two reviews cover its latest commit.** Only a clean update from `main` needs no
+  new review. One is `/craft:review`, done by someone who didn't write the change,
+  such as a fresh subagent. It also looks at the design: clear boundaries, easy to
+  test, and simple enough for a newcomer. The other is Claude Code's own
+  `/code-review high`. What they find is fixed. If you think that a finding is wrong,
+  a fresh reviewer has to agree, and the pull request says why.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
   GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
   again.
+- **Nobody who can write to this repository has asked to wait.**
 
 Squash when you merge, and make sure that the checks then pass on `main`.
 
@@ -98,15 +98,19 @@ Squash when you merge, and make sure that the checks then pass on `main`.
 Do these only when a person asks for that very thing. An issue labelled `ready`
 is not such an ask.
 
-- Merge a pull request that changes this file or anything in `.github`.
+- Merge a pull request that you didn't open.
+- Merge a change to this file or to what the checks refuse. That is set in
+  `.github`, `.bazelrc`, `Makefile`, `tools/dependencies.bzl`, `test/dependencies`
+  and `api/buf.yaml`.
 - Decide something that changes the goal of scm, or that is hard to undo, such as a
-  format that stored data keeps.
+  format that stored data keeps. An RFC with such a decision is merged only after a
+  person has made it.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
 `/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
-works through the issues one at a time. It builds those labelled `ready`, and writes
-an RFC for those labelled `needs-design`.
+works through the issues one at a time. It builds those labelled `ready`, bugs first,
+and writes an RFC for those labelled `needs-design`.
 
 ## Changing a storage contract
 
