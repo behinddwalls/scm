@@ -70,21 +70,24 @@ in `docs/rfc/<issue number>-<short-name>.md`. It is merged before anyone writes 
 code.
 
 An RFC captures the problem, the design and the decisions, with the options and the
-reason for each. It never holds a rollout plan or a list of follow-up work, which
-goes in issues. `docs/design.md` says how scm works today, so it changes with the
+reason for each. What has to keep working with older versions and stored data is
+part of the design. It never holds a rollout plan or a list of follow-up work,
+which goes in issues. `docs/design.md` says how scm works today, so it changes with the
 code and not with the RFC.
 
 ## Merging a pull request
 
 Merge your own pull request without asking anyone once all of this is true, unless
-it needs a person as described below. The owner agreed to that in advance.
+it needs a person as described below. The owner agreed to that in advance. "Your
+own" includes one that an earlier `/craft:triage` round opened.
 
 - **Two reviews cover its latest commit.** Only a clean update from `main` needs no
   new review. One is `/craft:review`, done by someone who didn't write the change,
   such as a fresh subagent. It also looks at the design: clear boundaries, easy to
   test, and simple enough for a newcomer. The other is Claude Code's own
   `/code-review high`. What they find is fixed. If you think that a finding is wrong,
-  a fresh reviewer has to agree, and the pull request says why.
+  a fresh reviewer has to agree, and the pull request says why. A real problem that
+  was there before goes in an issue of its own.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
   GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
@@ -98,10 +101,10 @@ Squash when you merge, and make sure that the checks then pass on `main`.
 Do these only when a person asks for that very thing. An issue labelled `ready`
 is not such an ask.
 
-- Merge a pull request that you didn't open.
-- Merge a change to this file or to what the checks refuse. That is set in
-  `.github`, `.bazelrc`, `Makefile`, `tools/dependencies.bzl`, `test/dependencies`
-  and `api/buf.yaml`.
+- Merge someone else's pull request, or one with the `breaking-api` label.
+- Merge a change to the instructions for agents, such as this file, or one that
+  loosens what the checks run or refuse. That is mostly set in `.github`, `tools`,
+  `test/dependencies`, `.bazelrc`, `MODULE.bazel` and `api/buf.yaml`.
 - Decide something that changes the goal of scm, or that is hard to undo, such as a
   format that stored data keeps. An RFC with such a decision is merged only after a
   person has made it.
