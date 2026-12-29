@@ -510,7 +510,7 @@ it also runs every night, many times over, beside the fuzzing.
 - Splitting large files into chunks.
 - Landing several requests in one move.
 - Recovering a ref with a server program of your own. Only `scm-server recover`
-  can do it.
+  can do it. The [RFC](rfc/52-recover-refs.md) says how this will work.
 
 ## Open decision
 
