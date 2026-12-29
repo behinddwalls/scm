@@ -7,9 +7,9 @@ description: Find out what scm lacks by using it, measuring it and comparing it 
 
 Do one round of research on scm. It ends in at most five proposals, each with evidence that someone else can check. The owner picks, and only what they pick becomes an issue.
 
-Finding nothing worth proposing is a good result. Never fill up the list.
+Finding nothing worth proposing is a good result.
 
-If the owner has answered an earlier round's proposals, go to step 6 with that round's report, and start no new round.
+If the message you are acting on is the owner's answer to an earlier round, go to step 6 with that round's report, and start no new one.
 
 ## 1. Read what is settled
 
@@ -46,24 +46,23 @@ Use scm as built from the latest `main`, or the newest release if that is the qu
 
 **Keep it apart from everything else on this machine.** Someone may use scm here for real work.
 
-- Start a server of your own, with its data in a new temporary folder. This needs no Docker:
+- Put everything that you make in one new temporary folder, and start a server there. This needs no Docker:
 
   ```sh
   ./bazel build //cmd/scm //cmd/scm-server
-  SCM_DATA_DIR=<folder> SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
-    ./bazel run //cmd/scm-server
+  SCM_DATA_DIR=<folder>/data SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
+    SCM_REFSTORE=sqlite SCM_BLOBSTORE=disk ./bazel run //cmd/scm-server
   ```
 
-- If the job needs Postgres and S3, use `make start` only with `COMPOSE_PROJECT_NAME` set to a name of your own, in a clone of your own and in every `make` command. Otherwise it takes over the server that someone else started that way, and `make reset` deletes their data.
-- Set `SCM_SERVER` and `SCM_TOKEN` for the client. `scm login` changes the server that this machine uses by default, so try it only with `XDG_CONFIG_HOME` and `HOME` set to a temporary folder.
+- Run every `scm` command with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
+- The README's `make`, Compose and `docker run` commands use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Anywhere else, leave them out and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
-- Never use a server or bucket that someone else uses.
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Slow storage changes the result, so say what stood in for S3.
 
 When something goes wrong, first rule out your own mistake: read the help and the documentation as the user would. If those misled you, or promise something that didn't happen, that is a finding.
 
-When you have what you need, stop what you started and delete the data that you made, and nothing else.
+When you have what you need, stop what you started and delete what you made, and nothing else.
 
 ## 4. Keep only what the evidence supports
 
@@ -81,18 +80,18 @@ Then drop a finding if the design leaves it out on purpose and nothing new speak
 
 Write a short report with the question, what you did, the proposals and what you didn't check. For each proposal:
 
-- **Number and title,** worded as the issue's title would be: what someone can do once it is done.
+- **Number and title.** Go on from the last number in the notes, so that no two proposals ever share one. Word the title the issue's: what someone can do once it is done.
 - **Who it hurts and how,** in one or two sentences.
 - **Evidence:** the commands and output, the numbers or the links. Mark what you only suspect.
 - **What to do about it:** the smallest change that would help, and what must stay true. Don't design it.
 - **Done when:** the acceptance criteria.
 - **Label:** `ready` if the shape of the fix is clear, `needs-design` if not, and also `bug` if scm does something wrong. No label if it should wait, and what for.
 
-Lead your reply with the numbered list, one line for each proposal, your pick for the first one to do, and a link to the report. Ask which numbers to file, and say that "none" is an answer too. Then add to the notes the date, the angles, what was proposed and what was only named, and stop.
+First add to the notes the date, the angles, what was proposed, what was only named, and a link to the report. Then reply, and stop. Lead the reply with the numbered list, one line for each proposal with its label, your pick for the first one to do, and a link to the report. Ask which numbers to file. Say that "none" is an answer too, and that a `ready` one may be built and merged without another look.
 
-If a finding lets someone read or change what they may not, say so first, and never file it, because this repository is public. The owner decides where it goes.
+If someone could use a finding to attack a server, give it no number and never file it, because this repository is public. Put it first in the reply. The owner decides where it goes.
 
-Until the owner has answered, don't file, label or comment on an issue, open a pull request or change scm. An open pull request can also stop `/craft:triage`.
+Until the owner has answered, don't file, label or comment on an issue, open a pull request or change scm.
 
 ## 6. Act on the answer
 
@@ -102,8 +101,8 @@ File one issue for each approved proposal:
 
 - Write it so that someone who never saw the report can build it: the problem, the steps or numbers with the version of scm, what was expected and what happened, and the acceptance criteria. Ask for nothing that the proposal didn't. Put what you learned elsewhere in your own words, with a link.
 - Leave out names, addresses, tokens and paths from anyone's machine or company, because this repository is public.
-- Give it the labels that the proposal named, unless the owner changed them. `ready` and `needs-design` let `/craft:triage` start on it.
-- Check first whether an issue covers it by now. If an open one does, add the evidence there as a comment instead, and the labels if it has none of those that `/craft:triage` uses. If a closed one does, file a new one that links it.
+- Give it the labels that the proposal named, unless the owner changed them.
+- Check first whether an issue covers it by now. If an open one asks for exactly this and the owner opened it, add the evidence there as a comment instead, and the labels if it has none that `/craft:triage` uses. In any other case, file a new one that links it.
 - End every issue and comment with a line that says an agent wrote it.
 
-Any answer settles the whole list, and what it doesn't pick is turned down. Add to the notes what was filed and what was turned down, with the reason if there is one, also when nothing was picked. Reply with the links.
+Once the owner has picked, what they left out is turned down, except what they asked about or put off. Add to the notes what was filed and what was turned down, with the reason if there is one, also when nothing was picked. Reply with the links.
