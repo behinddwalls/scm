@@ -63,12 +63,28 @@ A review of a change checks these before anything else.
   older one made. For Postgres, the change goes in `Migrate`, which must be safe
   to run twice.
 
+## Merging a pull request
+
+Merge your own pull request without asking anyone once all of this is true of its
+latest commit. The owner agreed to that in advance.
+
+- **Two reviews cover the whole change.** One is `/craft:review`, done by someone
+  who didn't write the change, such as a fresh subagent. The other is Claude Code's
+  own `/code-review high`. What they find is fixed, or answered on the pull request
+  with the reason.
+- **`test`, `tidy` and `image` have passed.** Look for yourself, because GitHub may
+  let you merge with fewer.
+- **It contains the latest `main`.** Otherwise, update it and let the checks run
+  again.
+
+Squash when you merge, and make sure that the checks then pass on `main`.
+
 ## What needs a person
 
 Do these only when a person asks for that very thing. An issue labelled `ready`
 is not such an ask.
 
-- Merge a pull request.
+- Merge a pull request that changes this section or the one above.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
