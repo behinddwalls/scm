@@ -3,6 +3,10 @@
 Issues: [#52](https://github.com/behinddwalls/scm/issues/52) and
 [#56](https://github.com/behinddwalls/scm/issues/56)
 
+[RFC 84](84-library-first.md) replaces the functions of the `server` package below
+with methods of `repo.Repo`, and settles the first two decisions differently. The
+rest still holds.
+
 ## Problem
 
 After the database is restored from a backup, each ref lacks its newest moves,
