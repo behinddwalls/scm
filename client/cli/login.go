@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -41,7 +43,7 @@ In CI, set SCM_SERVER and SCM_TOKEN instead of logging in.`,
 			if !isPrivate(serverURL) {
 				fmt.Fprintln(app.Err, "Warning: this address uses plain http, so anyone on the network can read your token and files.")
 			}
-			token, err := app.readToken()
+			token, err := app.readToken(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -73,12 +75,12 @@ func isPrivate(serverURL string) bool {
 const maxTokenLen = 64 << 10
 
 // readToken asks for a token without showing it, or reads it from a pipe.
-func (a *App) readToken() (string, error) {
+func (a *App) readToken(ctx context.Context) (string, error) {
 	var b []byte
 	var err error
 	if f, ok := a.In.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		fmt.Fprint(a.Err, "Access token: ")
-		b, err = term.ReadPassword(int(f.Fd()))
+		b, err = readHidden(ctx, int(f.Fd()))
 		fmt.Fprintln(a.Err)
 	} else {
 		b, err = io.ReadAll(io.LimitReader(a.In, maxTokenLen+1))
@@ -97,4 +99,38 @@ func (a *App) readToken() (string, error) {
 		return "", errors.New("the token contains a space or an unusual character")
 	}
 	return token, nil
+}
+
+// readHidden reads a line from a terminal without showing it, until ctx ends.
+// The terminal then shows again what people type.
+func readHidden(ctx context.Context, terminal int) ([]byte, error) {
+	before, err := term.GetState(terminal)
+	if err != nil {
+		return nil, err
+	}
+	type line struct {
+		text []byte
+		err  error
+	}
+	read := make(chan line, 1)
+	go func() {
+		text, err := term.ReadPassword(terminal)
+		read <- line{text, err}
+	}()
+	select {
+	case l := <-read:
+		return l.text, l.err
+	case <-ctx.Done():
+		// Nothing can interrupt ReadPassword, so it is left behind. It may not
+		// have begun to hide yet, and must not do so after Restore.
+		for range 100 {
+			if now, err := term.GetState(terminal); err != nil || *now != *before {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// Otherwise the next program, such as a shell, gets the half-typed line.
+		dropInput(terminal)
+		return nil, errors.Join(ctx.Err(), term.Restore(terminal, before))
+	}
 }
