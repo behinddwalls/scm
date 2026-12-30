@@ -278,6 +278,10 @@ An issue that an agent files gets no label, unless Preetam asked for that label,
 with a line that says an agent wrote it. What `/craft:learn` finds after a round goes in
 such an issue in behinddwalls/plugins.
 
+`/find-gaps`, in [.claude/skills](.claude/skills/find-gaps/SKILL.md), finds out
+whether scm works and scales for a monorepo, and proposes issues. Only what the owner
+picks from its list is filed, with the label that the list gives it.
+
 ## Changing a storage contract
 
 Keep the contracts in `extension` small, because other people implement them. A
