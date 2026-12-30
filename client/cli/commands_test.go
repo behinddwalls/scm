@@ -112,6 +112,28 @@ func onMain(t *testing.T, serverURL string) map[string]string {
 	return files
 }
 
+func TestIgnoreFileForAllCheckouts(t *testing.T) {
+	_, url := startServer(t)
+	newProject(t, url)
+	bob := newUser(t, url)
+	bob.scm("checkout", "project")
+	bob = bob.in("project")
+	bob.write(".DS_Store", "noise")
+	wantAll(t, bob.scm("status"), "added     .DS_Store")
+
+	// The file that the help names has to be the one that works.
+	var named string
+	for line := range strings.Lines(bob.scm("commit", "--help")) {
+		if line = strings.TrimSpace(line); filepath.IsAbs(line) {
+			named = line
+		}
+	}
+	if err := os.WriteFile(named, []byte(".DS_Store\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, bob.scm("status"), "No edits.")
+}
+
 func TestEverydayWork(t *testing.T) {
 	server, url := startServer(t)
 	newProject(t, url)
