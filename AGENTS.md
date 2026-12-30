@@ -4,7 +4,7 @@ scm is a server-first version control system in Go. [README.md](README.md) lists
 the packages and says how to run everything.
 [docs/Architecture.md](docs/Architecture.md) shows how it works at a high level, and
 links to an RFC for each part. Read [the one on landing](docs/rfc/landing.md) before you
-change `repo`.
+change how refs move.
 
 ## Check your work
 
@@ -33,8 +33,10 @@ A program or library from outside is pinned in `MODULE.bazel`,
 These settle a choice that the rules below don't cover.
 
 - **scm is a library, and the importer brings the server.** scm owns version control,
-  the API as a handler, and the access check on every API call. The importing program
-  brings the listener, settings, stores, auth, log output and telemetry exporters.
+  which its controllers offer, and the definition of the API. The importing program owns
+  everything about being a server: the API's handlers, who is calling and what they may
+  do, the listener, settings, choice of stores, logs and telemetry exporters. The
+  controllers don't check access, and say so.
   Library code never reads an environment variable, opens a port or picks an
   implementation. Our server is an example to copy and not a product. Only the `scm`
   client is released.
@@ -53,21 +55,85 @@ These settle a choice that the rules below don't cover.
 - **Compatibility.** Stored data always stays readable, and the API breaks only with the
   owner's yes. The Go packages may change until version 1.
 
+## Where things go
+
+> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
+> `cli` is `client` and `cmd/scm`, `server/controller` and `server/core` are `repo`,
+> `server/extension` is `extension`, `platform/base/object` is `object`, and
+> `test/testutil` is `internal/testtools`. HTTP is still in the library, in `handler`,
+> and so is auth, in `extension/auth`. Leave both there until #102 moves them.
+
+scm has two components, `cli` and `server`. What both need is in `platform`, and tests of
+several parts together are in `test`. The layout follows
+[uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md#project-layout).
+
+```
+scm/                          one Go module, github.com/behinddwalls/scm
+├── cli/                      COMPONENT: the command line client
+│   ├── scm/                  the program: only main, and release/ with its archives
+│   ├── command/              one file for each command: arguments, output, exit code
+│   └── core/                 what the commands are built from
+│       ├── config/           saved servers and tokens
+│       ├── gitimport/        reads a git repository and sends its commits
+│       ├── ignore/           which files a checkout leaves out
+│       ├── remote/           calls to a server, uploads and downloads
+│       ├── workflow/         sync, merge and diff
+│       └── worktree/         the files of a checkout, and the record of them
+├── server/                   COMPONENT: the library. Serves no HTTP, knows no auth, never logs
+│   ├── controller/           the entry point: one controller for each service of the API
+│   ├── entity/               what controllers take and return, and their errors
+│   ├── core/                 what several controllers share. Not for importers
+│   │   ├── objects/          stores, reads and caches blobs, trees and changesets
+│   │   └── reflog/           moves a ref and logs the move
+│   └── extension/            what an importer can swap: a contract in each folder,
+│       ├── blobstore/        its implementations below it (disk/, s3/), and the tests
+│       └── refstore/         that every implementation passes (sqlite/, postgres/)
+├── platform/                 what cli and server share. Knows neither of them
+│   └── base/object/          blobs, trees and changesets, their IDs and encoding
+├── api/scm/v1/               the API between the two: scm.proto and generated code
+├── example/scm-server/       HOST: a server built from the library, to copy
+│   ├── main.go, ...          settings, choice of stores, listener, telemetry, compose.yaml
+│   ├── handler/              the API over HTTP: checks access, calls controllers, logs
+│   └── auth/                 who is calling and what they may do
+├── test/
+│   ├── e2e/                  the client against the server's image, with Docker
+│   ├── integration/          several parts, or a real Postgres or S3, without Docker
+│   ├── dependencies/         checks the rules below
+│   └── testutil/             helpers for tests, such as starting Postgres
+├── tools/                    what builds and checks scm. Linters are in linter/<name>
+└── docs/                     Architecture.md, and rfc/ with one RFC per component
+```
+
+To find the place for something new:
+
+1. **Does it speak HTTP, sign people in, read settings or pick a store?** It belongs to
+   the host, `example/scm-server`.
+2. **Is it an operation that a server offers?** It is a method in `server/controller`.
+   For the user of the client, it is a file in `cli/command`.
+3. **Do several operations of one component need it, or is it big enough to test by
+   itself?** It goes in that component's `core`. Otherwise it stays beside what uses it.
+4. **Do both components need it?** It goes in `platform`: shared types in `platform/base`,
+   and anything else in a folder of its own named after what it does.
+5. **Can an importer bring their own?** It is a contract in `server/extension`.
+
+A unit test is beside the code it tests. A new folder at the top needs Preetam's yes.
+
 ## What depends on what
 
-`//test/dependencies` checks the first four.
+`//test/dependencies` checks all but the last. The names are those of the tree above.
 
-- `object` imports nothing else from this module.
-- `repo` and `handler` know the storage contracts, never an implementation, and
-  `repo` knows nothing of `handler` or the API. Only `example/scm-server` picks
-  implementations. Tests may use them.
-- `example/scm-server` imports nothing under `internal` outside tests, so that
-  anyone can copy it.
-- The client talks to the server through the API in `api` alone. It may share
-  `object`, but never imports `handler` or `repo` outside tests.
-- `repo` returns its own errors. `handler/errors.go` alone turns them
-  into API codes and decides what a client may read. An error from storage can
-  hold addresses and keys, so it goes to the log and not to the client.
+- `platform` imports nothing else from this module.
+- `cli` and `server` never import each other. The client talks to a server through `api`
+  alone.
+- `server` imports nothing of `api`, and only the implementations in `extension` may
+  import an HTTP package, such as to call S3. `controller` uses `core`, and both use the
+  contracts in `extension`, but never an implementation.
+- `example/scm-server` imports nothing of `server/core`, and outside tests nothing of
+  `test`, so that anyone can copy it. It alone picks implementations. Only tests import
+  it.
+- Controllers return errors that a caller can tell apart, and never log. The host's
+  `handler` turns them into API codes and decides what a client may read. An error from
+  storage can hold addresses and keys, so it goes to the log and not to the client.
 
 ## Rules that protect people's data
 
@@ -123,7 +189,7 @@ round of the loop.
 A change that is hard to undo is always significant. So are these, for example:
 
 - a change to what is written to a store, or to what happens to data that is already there
-- a new component, or a change to the rules under "What depends on what"
+- a new component, or a change to "Where things go" or "What depends on what"
 - a change to the API or to a contract in `extension` that others have to follow
 - a change to the steps or guarantees of landing, or to who may do what
 
