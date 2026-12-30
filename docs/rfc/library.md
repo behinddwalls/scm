@@ -14,6 +14,8 @@ rule is: "The library owns behavior; the host owns integration."
 > `handler`. A client can also read what a store said, if the store has given its error an
 > API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
 > a ref's name.
+>
+> [Limits on paths](path-access.md) are not built yet either ([#66](https://github.com/behinddwalls/scm/issues/66)).
 
 ## The parts
 
@@ -74,7 +76,8 @@ value and not two.
 
 **The controllers don't check access.** Whoever can call them can do everything in every
 repository. The host finds out who is calling, and decides whether they may do it, before
-it calls a controller:
+it calls a controller. A host can also [keep some paths for a few people](path-access.md),
+and then passes that decision into the call:
 
 | Access | Operations                                                                               |
 | ------ | ---------------------------------------------------------------------------------------- |
@@ -127,6 +130,8 @@ functions, such as `Recover`, and not a command of `scm-server`.
 | The request can't work as it stands                     | An error for which `IsRequestError` is true                          | The error's text                                                  |
 | The content that the host passes in stops with an error | The host's own error, so that the host can recognize it              | What went wrong with the upload, such as a message over the limit |
 | The call was canceled or ran out of time                | An error, while the call's context says which                        | That it was canceled or took too long                             |
+| The host's `Allow` refuses a path                       | The host's own error                                                 | That the caller may not change this path, and the rule            |
+| A ref may only be made from `main`, and isn't           | `ErrNotFromMain`                                                     | That the caller may only make refs from `main`                    |
 | Others kept moving the ref first                        | `ErrContention`                                                      | To try again                                                      |
 | A store is slow or down                                 | The store's error. Repeating a land with the same request ID is safe | That it can't be done now                                         |
 | A newer server wrote to the repository                  | `ErrUnknownFormat`. The host has to be updated                       | That the server is too old for this repository                    |
@@ -166,9 +171,13 @@ them.
   defines. Without a token, every call must be refused as unauthenticated. With a token
   that may do nothing, every call that names a repository must be refused as forbidden,
   before anything else in it is looked at. Only `GetInfo` names none.
+- **A host that limits paths does so in three places.** For callers whom a rule limits, it
+  sets `Allow` for every land and `OnlyFromMain` for every new ref, and refuses all of
+  `c.Imports`. If it forgets one, that way is open. See [Access to paths](path-access.md).
 - **Only the text of request errors reaches a client.** For any other error, a client gets
-  a fixed text. In the example, a test uses stores that fail with an address in their
-  error, and with an API code on it.
+  a fixed text. The only exceptions are the host's own errors that a controller hands
+  back: a refusal from `Allow`, and an upload that stopped. In the example, a test uses
+  stores that fail with an address in their error, and with an API code on it.
 - **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
   own, so copied files still import ours until those lines are changed. The example's
   README gives the command that changes them. Otherwise, edits to the copied access checks
