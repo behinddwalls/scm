@@ -61,7 +61,7 @@ func (r *Repo) Land(ctx context.Context, by Person, req LandRequest) (LandResult
 		done, result, err = r.tryLand(ctx, by, req)
 		return done, err
 	})
-	r.service.lands.Record(ctx, int64(attempts), metric.WithAttributes(attribute.String("scm.land.result", landOutcome(result, err))))
+	r.service.measure.lands.Record(ctx, int64(attempts), metric.WithAttributes(attribute.String("scm.land.result", landOutcome(result, err))))
 	return result, err
 }
 

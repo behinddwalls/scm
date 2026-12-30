@@ -1,6 +1,6 @@
 # Postgres and SeaweedFS for development and integration tests:
 #
-#   docker compose up -d --wait
+#   docker compose -f example/scm-server/compose.yaml --project-directory . up -d --wait
 #
 # "make start" also starts the server, which uses them.
 #
@@ -11,7 +11,7 @@
 # loopback. Docker picks free ports, and may pick others at each start. This
 # prints the one for Postgres:
 #
-#   docker compose port postgres 5432
+#   docker compose -f example/scm-server/compose.yaml --project-directory . port postgres 5432
 #
 # To choose them, set SCM_POSTGRES_PORT, SCM_S3_PORT or SCM_PORT. "make start"
 # keeps an SCM_PORT in .env.
@@ -70,7 +70,7 @@ services:
   # starting several servers doesn't have each of them try.
   migrate:
     profiles: [server]
-    image: scm-server # from ./bazel run //cmd/scm-server:load
+    image: scm-server # from ./bazel run //example/scm-server:load
     pull_policy: never
     command: [migrate]
     environment: &stores

@@ -1,4 +1,4 @@
-package server_test
+package handler_test
 
 import (
 	"bytes"
@@ -8,14 +8,12 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 
@@ -25,10 +23,9 @@ import (
 	"github.com/behinddwalls/scm/extension/auth/static"
 	"github.com/behinddwalls/scm/extension/blobstore"
 	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/internal/repo"
+	"github.com/behinddwalls/scm/handler/handlertest"
 	"github.com/behinddwalls/scm/object"
-	"github.com/behinddwalls/scm/server"
-	"github.com/behinddwalls/scm/server/servertest"
+	"github.com/behinddwalls/scm/repo"
 )
 
 type blobFactory func(blobstore.Config) (blobstore.Store, error)
@@ -40,11 +37,11 @@ type refFactory func(refstore.Config) (refstore.Store, error)
 func (f refFactory) For(c refstore.Config) (refstore.Store, error) { return f(c) }
 
 // options returns a server's options with one token for each level of access.
-func options(t *testing.T) server.Options {
+func options(t *testing.T) handlertest.Options {
 	t.Helper()
-	o := servertest.Options(t)
+	o := handlertest.NewOptions(t)
 	var err error
-	o.Auth, err = static.New([]static.Token{
+	o.Handler.Auth, err = static.New([]static.Token{
 		{SHA256: static.Hash("reader"), Name: "Rea", Access: auth.Read, Repos: []string{"demo"}},
 		{SHA256: static.Hash("writer"), Name: "Wri", Email: "wri@example.com", Access: auth.Write, Repos: []string{"demo"}},
 		{SHA256: static.Hash("importer"), Name: "Imp", Access: auth.Import, Repos: []string{static.AllRepos}},
@@ -96,7 +93,7 @@ func file(path string, content []byte) *scmv1.Change {
 // TestWorkflow does what a client does: upload, commit, land and read back.
 func TestWorkflow(t *testing.T) {
 	ctx := t.Context()
-	url := servertest.Start(t, options(t))
+	url := handlertest.Start(t, options(t))
 	c, reader := connectTo(url, "writer"), connectTo(url, "reader")
 
 	info, err := reader.GetInfo(ctx, connect.NewRequest(&scmv1.GetInfoRequest{}))
@@ -292,7 +289,7 @@ func download(ctx context.Context, c client, ids []string) (contents [][]byte, e
 
 func TestImport(t *testing.T) {
 	ctx := t.Context()
-	c := connectTo(servertest.Start(t, options(t)), "importer")
+	c := connectTo(handlertest.Start(t, options(t)), "importer")
 	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{[]byte("x")}})); err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +327,7 @@ func TestImport(t *testing.T) {
 // a long history, while the ref moves.
 func TestFileHistory(t *testing.T) {
 	ctx := t.Context()
-	url := servertest.Start(t, options(t))
+	url := handlertest.Start(t, options(t))
 	c, reader := connectTo(url, "importer"), connectTo(url, "reader")
 	contents := [][]byte{[]byte("0"), []byte("1")}
 	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: contents})); err != nil {
@@ -406,7 +403,7 @@ func TestFileHistory(t *testing.T) {
 
 func TestAccess(t *testing.T) {
 	ctx := t.Context()
-	url := servertest.Start(t, options(t))
+	url := handlertest.Start(t, options(t))
 	read := func(c client, repo string) error {
 		_, err := c.ListRefs(ctx, connect.NewRequest(&scmv1.ListRefsRequest{Repo: repo}))
 		return err
@@ -450,7 +447,7 @@ func TestAccess(t *testing.T) {
 
 func TestBadRequests(t *testing.T) {
 	ctx := t.Context()
-	c := connectTo(servertest.Start(t, options(t)), "importer")
+	c := connectTo(handlertest.Start(t, options(t)), "importer")
 	for name, call := range map[string]func() error{
 		"malformed ID": func() error {
 			_, err := c.GetTrees(ctx, connect.NewRequest(&scmv1.GetTreesRequest{Repo: "demo", Ids: []string{"sha256-1"}}))
@@ -537,10 +534,10 @@ func TestStorageFailure(t *testing.T) {
 			ctx := t.Context()
 			var log bytes.Buffer
 			o := options(t)
-			o.Logger = slog.New(slog.NewTextHandler(&log, nil))
+			o.Handler.Logger = slog.New(slog.NewTextHandler(&log, nil))
 			var broken atomic.Bool
-			refs := o.Refs
-			o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
+			refs := o.Repo.Refs
+			o.Repo.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
 				store, err := refs.For(c)
 				if !broken.Load() {
 					return store, err
@@ -549,10 +546,7 @@ func TestStorageFailure(t *testing.T) {
 				failing.Store = store
 				return failing, tt.open
 			})
-			s, err := server.New(o)
-			if err != nil {
-				t.Fatal(err)
-			}
+			s := handlertest.New(t, o)
 			h := httptest.NewServer(s)
 			c := connectTo(h.URL, "writer")
 			create := func(base string) string {
@@ -575,7 +569,7 @@ func TestStorageFailure(t *testing.T) {
 			second := create(first)
 
 			broken.Store(true)
-			_, err = c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: second, RequestId: "r"}))
+			_, err := c.Land(ctx, connect.NewRequest(&scmv1.LandRequest{Repo: "demo", Ref: "main", ChangesetId: second, RequestId: "r"}))
 			if connect.CodeOf(err) != tt.want || strings.Contains(err.Error(), "secret") {
 				t.Errorf("got %v, want %v without details", err, tt.want)
 			}
@@ -603,16 +597,13 @@ func TestDamagedData(t *testing.T) {
 	ctx := t.Context()
 	var log bytes.Buffer
 	o := options(t)
-	o.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	blobs := o.Blobs
-	o.Blobs = blobFactory(func(c blobstore.Config) (blobstore.Store, error) {
+	o.Handler.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	blobs := o.Repo.Blobs
+	o.Repo.Blobs = blobFactory(func(c blobstore.Config) (blobstore.Store, error) {
 		store, err := blobs.For(c)
 		return lostFiles{store}, err
 	})
-	s, err := server.New(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := handlertest.New(t, o)
 	h := httptest.NewServer(s)
 	c := connectTo(h.URL, "writer")
 	content := []byte("hello")
@@ -643,94 +634,19 @@ func TestDamagedData(t *testing.T) {
 	}
 }
 
-// TestHealth checks that readiness depends on the stores and health does not.
-func TestHealth(t *testing.T) {
-	o := options(t)
-	var broken atomic.Bool
-	refs := o.Refs
-	o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
-		if broken.Load() {
-			return nil, errors.New("down")
-		}
-		return refs.For(c)
-	})
-	url := servertest.Start(t, o)
-	get := func(path string, want int) {
-		t.Helper()
-		resp, err := http.Get(url + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != want {
-			t.Errorf("%s returned %d, want %d", path, resp.StatusCode, want)
-		}
-	}
-	get("/readyz", http.StatusOK)
-	broken.Store(true)
-	get("/readyz", http.StatusServiceUnavailable)
-	get("/healthz", http.StatusOK)
-}
-
 // TestRefusedTokenIsLogged checks that the operator can see it, without the
 // token itself.
 func TestRefusedTokenIsLogged(t *testing.T) {
 	var log bytes.Buffer
 	o := options(t)
-	o.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	s, err := server.New(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := httptest.NewServer(s)
-	_, err = connectTo(h.URL, "mistyped").GetInfo(t.Context(), connect.NewRequest(&scmv1.GetInfoRequest{}))
+	o.Handler.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	h := httptest.NewServer(handlertest.New(t, o))
+	_, err := connectTo(h.URL, "mistyped").GetInfo(t.Context(), connect.NewRequest(&scmv1.GetInfoRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("got %v, want UNAUTHENTICATED", err)
 	}
 	h.Close()
 	if text := log.String(); !strings.Contains(text, "msg=refused") || !strings.Contains(text, "address=127.0.0.1") || strings.Contains(text, "mistyped") {
 		t.Errorf("the log is:\n%s", text)
-	}
-}
-
-// TestRunStops checks that stopping lets a request in progress finish.
-func TestRunStops(t *testing.T) {
-	o := options(t)
-	entered, release := make(chan struct{}), make(chan struct{})
-	refs := o.Refs
-	o.Refs = refFactory(func(c refstore.Config) (refstore.Store, error) {
-		close(entered)
-		<-release
-		return refs.For(c)
-	})
-	s, err := server.New(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, stop := context.WithCancel(t.Context())
-	stopped, answered := make(chan error, 1), make(chan error, 1)
-	go func() { stopped <- s.Run(ctx, l) }()
-	go func() {
-		c := connectTo("http://"+l.Addr().String(), "reader")
-		_, err := c.ListRefs(context.Background(), connect.NewRequest(&scmv1.ListRefsRequest{Repo: "demo"}))
-		answered <- err
-	}()
-	<-entered
-	stop()
-	select {
-	case err := <-stopped:
-		t.Fatalf("Run returned %v with a request in progress", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(release)
-	if err := <-answered; err != nil {
-		t.Errorf("the request in progress failed: %v", err)
-	}
-	if err := <-stopped; err != nil {
-		t.Errorf("Run returned %v", err)
 	}
 }
