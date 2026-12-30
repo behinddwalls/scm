@@ -128,7 +128,7 @@ func TestPutReturnsReadersError(t *testing.T) {
 	}
 }
 
-// brokenPut fails when told to, in the middle of a file.
+// brokenPut fails when told to, in the middle of a file, and then takes time to clean up.
 type brokenPut struct {
 	blobstore.Store
 	fail chan struct{}
@@ -139,11 +139,13 @@ var errDown = errors.New("the store is down")
 func (b brokenPut) Put(_ context.Context, _ string, r io.Reader) error {
 	go io.Copy(io.Discard, r)
 	<-b.fail
+	time.Sleep(2 * time.Second)
 	return errDown
 }
 
 // TestPutReturnsStoresError has a store that fails while the caller's reader waits, as
-// for a slow client. If that reader then fails too, the store is still the reason.
+// for a slow client. If that reader fails too before Put returns, the store is still the
+// reason.
 func TestPutReturnsStoresError(t *testing.T) {
 	blobs, refs := teststores.New(t)
 	fail := make(chan struct{})
@@ -151,7 +153,7 @@ func TestPutReturnsStoresError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		content := readerFunc(func([]byte) (int, error) {
 			close(fail)
-			time.Sleep(time.Second) // here, that ends once Put waits for this reader alone
+			time.Sleep(time.Second)
 			return 0, errors.New("the client is gone")
 		})
 		if err := r.Blobs.Put(t.Context(), testrepo.Name, object.Sum(object.KindBlob, []byte("abcdef")), 6, content); !errors.Is(err, errDown) {

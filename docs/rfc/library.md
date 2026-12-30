@@ -157,8 +157,9 @@ them.
 
 - **Every call checks access.** In the example, a test goes through all that `scm.proto`
   defines. Without a token, every call must be refused as unauthenticated. With a token
-  that may do nothing, every call that names a repository must be refused as forbidden,
-  before anything else in it is looked at. Only `GetInfo` names none.
+  for one level of access less than it needs, every call that names a repository must be
+  refused as forbidden, before anything else in it is looked at. Only `GetInfo` names
+  none.
 - **Only the text of request errors reaches a client.** For any other error, a client gets
   a fixed text. In the example, a test uses stores that fail with an address in their
   error, and with an API code on it.
