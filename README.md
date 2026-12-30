@@ -194,6 +194,16 @@ scm land                          # adds them to main
 The token to log in with is the server's `SCM_ADMIN_TOKEN`. `make start` keeps
 its own in the file `.env`.
 
+`scm commit` includes every new file that no `.gitignore` leaves out. Patterns for
+all your checkouts, such as `.DS_Store` for what Finder leaves in folders, go in a
+file of your own, one pattern per line:
+
+- on macOS, `~/Library/Application Support/scm/ignore`
+- on Linux, `~/.config/scm/ignore`, or `scm/ignore` in `$XDG_CONFIG_HOME` if that is
+  set
+
+`scm commit --help` shows the full path.
+
 ## Adding a command
 
 Each command is a file in `client/cli` with one function that takes the `App`
