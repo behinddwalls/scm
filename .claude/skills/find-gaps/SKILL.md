@@ -40,9 +40,18 @@ Pick one or two that the notes show were used least recently. A question that th
 | History | Whether the log, one file's history and old versions stay quick after hundreds of thousands of changesets |
 | Daily work | A whole job in a shared repository, as one team, a CI job or an agent with only the API. What do they need to see, find, undo or limit? |
 | Moving in and running it | Importing a large git repository, then operating, backing up, restoring and extending it, and what is left after a crash |
-| Compare | The same job in git with partial clone and sparse checkout, Sapling, Jujutsu or Perforce, and what those who run monorepos on them have published |
+| Compare | The same job, run side by side in scm and in git with partial clone and sparse checkout, Sapling or Jujutsu |
 
 Server, Storage, Landing and History, and backing up and restoring, need Postgres and S3. SQLite and a local disk hide most of what these cost. Step 3 says where you can run them. If you can't, choose another angle.
+
+**In every round, look up how others do it.** Before you try anything, search the web for how other systems handle the part that you picked, which numbers they published and what broke for them on the way. That tells you what to measure, how large a load is real, and what a good result looks like. Prefer what the makers wrote themselves, and look for newer posts than these:
+
+- **Scion** (Anthropic), the model for scm: [Redesigning source control](https://www.anthropic.com/research/redesigning-source-control). It gives loads to measure against, such as over 30,000 changes merged and about 25 million checkouts a day.
+- **Pando** (OpenAI), a new server behind ordinary git clients: [Scaling Git at OpenAI](https://openai.com/index/scaling-git-at-openai/).
+- **Sapling and Mononoke** (Meta), the client and the server: [Sapling](https://engineering.fb.com/2022/11/15/open-source/sapling-source-control-scalable/), [branching in a monorepo](https://engineering.fb.com/2025/10/16/developer-tools/branching-in-a-sapling-monorepo/) and the documents in their [repository](https://github.com/facebook/sapling).
+- **Jujutsu**: [its documentation](https://www.jj-vcs.dev/latest/), and the servers that people build for it.
+- **git**, with partial clone, sparse checkout and what its hosts publish, such as [GitHub](https://github.blog/engineering/architecture-optimization/the-bridge-to-agent-scale-git-infrastructure/).
+- **Others**, such as Google's Piper, Perforce, and anything new.
 
 Before you start, write down who the user is, the job, and what they would expect. That keeps you from calling whatever happens fine. Include what goes wrong in such a job, such as a mistake that has to be undone, and not only the way it is meant to go.
 
@@ -62,12 +71,12 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 
 - `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If the server has moved, the README says where it is.
 - Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
-- The README's commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
+- The README's own commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it.
 
-For an angle that needs Postgres and S3, start only those two, with `docker compose up -d --wait`. Then run `scm-server migrate` and one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with the addresses that `docker compose port` prints. The server that `make start` runs doesn't pass on the two settings that you need here:
+For an angle that needs Postgres and S3, start only those two, with `docker compose -p scm-gaps up -d --wait`. Put `-p scm-gaps` in every Compose command, also when you delete them. Without it, you would use, and then delete, the data of a server that someone runs here with `make start`. Then run `scm-server migrate` and one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with the addresses that `docker compose -p scm-gaps port` prints. The server that `make start` runs doesn't pass on the two settings that you need here:
 
 - **A delay.** An S3 server on the same machine answers much faster than a real one. Put a small proxy of your own in front of the stores, and point `SCM_S3_ENDPOINT` and `SCM_POSTGRES_URL` at it. Start with the delays that the documents used for their own numbers, so that you can compare. Say in the report what stood in for S3 and which delay you added.
 - **The server's metrics.** They time every storage call, but don't count bytes, so count those in the proxy. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to a collector that you started.
@@ -82,7 +91,7 @@ A finding needs one of these:
 
 - **A job that fails,** or takes more steps or time than it should, with the commands to repeat it. Repeat it once from a clean start.
 - **A measurement** that shows what would not hold up in a monorepo, or that misses a goal in the project's documents.
-- **A need that users of comparable systems report,** with links, together with what happens today when someone tries the same in scm.
+- **A need or a problem that the users or makers of comparable systems report,** with links, together with what happens today when someone tries the same in scm.
 
 That another system has a feature is not evidence. Neither is that it would be nice.
 
@@ -95,6 +104,7 @@ Write a short report with the question, what you did, the proposals and what you
 - **Number and title.** Go on from the last number in the notes, so that no two proposals ever share one. Without notes, put the date in front, such as 2026-03-02/1. Word the title like an issue's: what someone can do once it is done.
 - **Who it hurts and how,** in one or two sentences.
 - **Evidence:** the commands and output, the numbers or the links. Mark what you only suspect.
+- **How others solve it,** with links, or that you found nothing.
 - **What to do about it:** the smallest change that would help, and what must stay true. Don't design it.
 - **Done when:** the acceptance criteria.
 - **Label:** `ready` if the shape of the fix is clear, `needs-design` if not, and also `bug` if scm does something wrong. No label if it should wait, and what for.
