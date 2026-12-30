@@ -177,8 +177,8 @@ them.
   sets `Allow` for every land and `OnlyFromMain` for every new ref, and refuses all of
   `c.Imports`. If it forgets one, that way is open. See [Access to paths](path-access.md).
 - **Only the text of request errors reaches a client.** For any other error, a client gets
-  a fixed text. The one exception is the host's own refusal from `Allow`, whose text the
-  host wrote. In the example, a test uses stores that fail with an address in their
+  a fixed text. The only exceptions are the host's own errors that a
+  controller hands back: a refusal from `Allow`, and an upload that stopped. In the example, a test uses stores that fail with an address in their
   error, and with an API code on it.
 - **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
   own, so copied files still import ours until those lines are changed. The example's
