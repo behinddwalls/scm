@@ -41,15 +41,11 @@ content. Any server can cache these objects without coordinating.
 <repo>/gitcommit/<first 2 hex>/<git commit>       what a git commit was imported as
 <repo>/derived/ancestry/1/<changeset ID>          speeds up reading history
 <repo>/derived/paths/1/<changeset ID>             which paths 512 changesets changed
-<repo>/derived/text/1/<tree ID>                   the text of a directory, for searching
-<repo>/derived/text/1/<tree ID>.<number>          the same, for a directory with many files
 ```
 
-> `derived/paths` ([#60](https://github.com/behinddwalls/scm/issues/60)) and
-> `derived/text` ([#61](https://github.com/behinddwalls/scm/issues/61)) are not built yet.
+> `derived/paths` is not built yet ([#60](https://github.com/behinddwalls/scm/issues/60)).
 
-What is under `derived` repeats what other objects say. [History](history.md) and
-[Search](search.md) describe it.
+What is under `derived` repeats what other objects say. [History](history.md) describes it.
 
 Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.
