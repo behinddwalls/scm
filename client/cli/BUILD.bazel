@@ -7,6 +7,9 @@ go_library(
         "checkout.go",
         "cli.go",
         "commit.go",
+        "dropinput_darwin.go",
+        "dropinput_linux.go",
+        "dropinput_other.go",
         "history.go",
         "import.go",
         "land.go",
@@ -28,7 +31,21 @@ go_library(
         "@com_connectrpc_connect//:connect",
         "@com_github_spf13_cobra//:cobra",
         "@org_golang_x_term//:term",
-    ],
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "@org_golang_x_sys//unix",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -39,6 +56,7 @@ go_test(
         "commands_test.go",
         "history_test.go",
         "import_test.go",
+        "login_linux_test.go",
         "partial_test.go",
         "server_test.go",
         "status_test.go",
@@ -57,5 +75,13 @@ go_test(
         "//handler/handlertest",
         "//internal/testtools/testgit",
         "@com_connectrpc_connect//:connect",
-    ],
+    ] + select({
+        "@rules_go//go/platform:android": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "@org_golang_x_sys//unix",
+        ],
+        "//conditions:default": [],
+    }),
 )
