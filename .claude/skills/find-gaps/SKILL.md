@@ -76,7 +76,17 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it.
 
-For an angle that needs Postgres and S3, start only those two, with `docker compose -f example/scm-server/compose.yaml -p scm-gaps-<random> up -d --wait`. Put the same `-f` and `-p` in every Compose command, also when you delete them. Without your own name after `-p`, you would use, and then delete, the data of a server that someone runs here with `make start`. Then run `scm-server migrate` and one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with the addresses that its `port` command prints. The server that `make start` runs doesn't pass on the two settings that you need here:
+For an angle that needs Postgres and S3, start only those two, under a name of your own. Without `-p`, you would use the data of a server that someone runs here with `make start`, and then delete it:
+
+```sh
+compose="docker compose -f example/scm-server/compose.yaml -p scm-gaps-<random>"
+$compose up -d --wait
+$compose port postgres 5432    # the address of Postgres
+$compose port seaweedfs 8333   # the address of S3
+$compose down --volumes        # when you are done, before you delete the clone
+```
+
+Run `scm-server migrate` and then one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with these addresses. The server that `make start` runs doesn't pass on the two settings that you need here:
 
 - **A delay.** An S3 server on the same machine answers much faster than a real one. Put a small proxy of your own in front of the stores, and point `SCM_S3_ENDPOINT` and `SCM_POSTGRES_URL` at it. Start with the delays that the documents used for their own numbers, so that you can compare. Say in the report what stood in for S3 and which delay you added.
 - **The server's metrics.** They time every storage call, but don't count bytes, so count those in the proxy. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to a collector that you started.
