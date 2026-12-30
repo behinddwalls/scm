@@ -1,0 +1,73 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "worktree",
+    srcs = [
+        "checkout.go",
+        "lock_unix.go",
+        "lock_windows.go",
+        "record.go",
+        "scan.go",
+        "scope.go",
+        "stat_darwin.go",
+        "stat_linux.go",
+        "stat_other.go",
+        "worktree.go",
+        "write.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/client/worktree",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//client/ignore",
+        "//object",
+        "@org_golang_x_text//unicode/norm",
+    ] + select({
+        "@rules_go//go/platform:aix": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "@org_golang_x_sys//unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "@org_golang_x_sys//windows",
+        ],
+        "//conditions:default": [],
+    }),
+)
+
+go_test(
+    name = "worktree_test",
+    srcs = [
+        "scope_test.go",
+        "worktree_test.go",
+    ],
+    embed = [":worktree"],
+    deps = ["//object"],
+)

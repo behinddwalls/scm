@@ -1,0 +1,22 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Runs on main always finish, so every commit there has a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    # The jobs come from main, so that a pull request is not checked by its own
+    # version of them. It can still weaken the checks, by changing the workflows
+    # here or what the jobs run, so a review has to look for that.
+    # A tag called main would replace the branch here, so a ruleset forbids one.
+    uses: behinddwalls/scm/.github/workflows/ci-jobs.yml@main # zizmor: ignore[unpinned-uses]

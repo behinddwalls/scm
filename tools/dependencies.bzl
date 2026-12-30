@@ -1,0 +1,35 @@
+"""Tests for the rules in AGENTS.md about what may depend on what."""
+
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+
+def never_depends_on(name, target, packages):
+    """Fails if a target needs certain packages, directly or through others.
+
+    Args:
+      name: the name of the test.
+      target: the target that is checked. Its tests aren't.
+      packages: a regular expression for the packages that it may not need,
+        without the slashes in front.
+    """
+    native.genquery(
+        name = name + "_found",
+        expression = """
+            filter("^//({packages}):", kind("go_library rule", deps({target})))
+            except {target}
+        """.format(packages = packages, target = target),
+        scope = [target],
+        testonly = True,
+    )
+    write_file(
+        name = name + "_allowed",
+        out = name + "_allowed.txt",
+        testonly = True,
+    )
+    diff_test(
+        name = name,
+        size = "small",
+        failure_message = "{} may not depend on the packages above. The rule is in AGENTS.md.".format(target),
+        file1 = name + "_allowed",
+        file2 = name + "_found",
+    )

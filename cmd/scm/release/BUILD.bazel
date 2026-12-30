@@ -1,0 +1,58 @@
+load("@rules_go//go:def.bzl", "go_cross_binary", "go_test")
+load("@tar.bzl", "tar")
+
+# Every kind of machine that scm is offered for, named the way "uname -s" and
+# "uname -m" do there, so that a script can put together the name of its archive.
+PLATFORMS = {
+    "Darwin_arm64": "@rules_go//go/toolchain:darwin_arm64",
+    "Darwin_x86_64": "@rules_go//go/toolchain:darwin_amd64",
+    "Linux_aarch64": "@rules_go//go/toolchain:linux_arm64",
+    "Linux_x86_64": "@rules_go//go/toolchain:linux_amd64",
+}
+
+# All archives of a release, with its version in the programs:
+#
+#   ./bazel build --stamp //cmd/scm/release
+filegroup(
+    name = "release",
+    srcs = ["scm_{}.tar.gz".format(platform) for platform in PLATFORMS],
+)
+
+[
+    go_cross_binary(
+        name = "scm_" + platform,
+        platform = go_platform,
+        target = "//cmd/scm",
+    )
+    for platform, go_platform in PLATFORMS.items()
+]
+
+[
+    tar(
+        name = "archive_" + platform,
+        srcs = [
+            ":scm_" + platform,
+            "THIRD_PARTY_LICENSES",
+            "//:LICENSE",
+        ],
+        out = "scm_{}.tar.gz".format(platform),
+        compress = "gzip",
+        # The same time for every build, so that the same code gives the same
+        # archive.
+        mtree = [
+            "scm uid=0 gid=0 mode=0755 time=1672560000 type=file content=$(location :scm_{})".format(platform),
+            "LICENSE uid=0 gid=0 mode=0644 time=1672560000 type=file content=$(location //:LICENSE)",
+            "THIRD_PARTY_LICENSES uid=0 gid=0 mode=0644 time=1672560000 type=file content=$(location THIRD_PARTY_LICENSES)",
+        ],
+    )
+    for platform in PLATFORMS
+]
+
+go_test(
+    name = "release_test",
+    size = "small",
+    srcs = ["release_test.go"],
+    data = [":release"],
+    x_defs = {"archivePaths": "$(rlocationpaths :release)"},
+    deps = ["//internal/testtools"],
+)

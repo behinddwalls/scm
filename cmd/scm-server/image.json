@@ -1,0 +1,6 @@
+{
+  "config": {
+    "ExposedPorts": {"8080/tcp": {}},
+    "Volumes": {"/data": {}}
+  }
+}

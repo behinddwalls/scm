@@ -1,0 +1,19 @@
+# Builds see only what they declare, not the shell that started them.
+common --incompatible_strict_action_env
+# The compiler comes from MODULE.bazel, so never look for one on the machine.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# There is no C++ here, so don't spend minutes on building its library.
+common --@llvm//config:nostdlibxx
+# go.mod decides which version of a Go module is used.
+common --check_direct_dependencies=error
+# Says which version this is, for builds that ask for it with --stamp.
+common --workspace_status_command=tools/version.sh
+
+# Tests look for data races. The programs in cmd are built without this.
+common --@rules_go//go/config:race
+
+test --test_output=errors
+# Tests get no network but their own, and an ordinary user in place of root,
+# which Postgres refuses to run as.
+test --sandbox_default_allow_network=false
+test --sandbox_fake_username

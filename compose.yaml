@@ -1,0 +1,121 @@
+# Postgres and SeaweedFS for development and integration tests:
+#
+#   docker compose up -d --wait
+#
+# "make start" also starts the server, which uses them.
+#
+# The versions of both are also in tools/prebuilt.bzl, for the tests that start
+# their own. Change them together.
+#
+# The passwords here are for local use only, so every port is published on
+# loopback. Docker picks free ports, and may pick others at each start. This
+# prints the one for Postgres:
+#
+#   docker compose port postgres 5432
+#
+# To choose them, set SCM_POSTGRES_PORT, SCM_S3_PORT or SCM_PORT. "make start"
+# keeps an SCM_PORT in .env.
+name: scm
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: scm
+      POSTGRES_PASSWORD: scm
+      POSTGRES_DB: scm
+    ports:
+      - "127.0.0.1:${SCM_POSTGRES_PORT:-0}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Checks over TCP: the image's first start runs a temporary server that
+      # answers only on the Unix socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "scm", "-d", "scm"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # An S3 stand-in. The access key and secret are both checked, so requests
+  # must be signed as they are for AWS.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.59
+    command:
+      - mini
+      - -bucket=scm
+      - -webdav=false
+      - -master.telemetry=false
+      - -admin.ui=false
+      - -mq.broker=false
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
+    environment:
+      AWS_ACCESS_KEY_ID: scm
+      AWS_SECRET_ACCESS_KEY: scm-secret
+    ports:
+      - "127.0.0.1:${SCM_S3_PORT:-0}:8333"
+    volumes:
+      - seaweedfs:/data
+    healthcheck:
+      # Asks for the bucket, because /readyz answers a moment before it exists.
+      test: >-
+        curl -fsS --aws-sigv4 aws:amz:us-east-1:s3
+        --user "$$AWS_ACCESS_KEY_ID:$$AWS_SECRET_ACCESS_KEY"
+        http://127.0.0.1:8333/scm
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Prepares the database, then exits. It is separate from the server so that
+  # starting several servers doesn't have each of them try.
+  migrate:
+    profiles: [server]
+    image: scm-server # from ./bazel run //cmd/scm-server:load
+    pull_policy: never
+    command: [migrate]
+    environment: &stores
+      SCM_REFSTORE: postgres
+      SCM_POSTGRES_URL: postgres://scm:scm@postgres:5432/scm?sslmode=disable
+      SCM_BLOBSTORE: s3
+      SCM_S3_ENDPOINT: http://seaweedfs:8333
+      SCM_S3_PATH_STYLE: "true"
+      SCM_S3_BUCKET: scm
+      AWS_ACCESS_KEY_ID: scm
+      AWS_SECRET_ACCESS_KEY: scm-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  scm-server:
+    profiles: [server]
+    image: scm-server
+    pull_policy: never
+    # The server exits if its stores don't answer when it starts, as when all
+    # of these restart at once. The limit lets a wrong setting show up. It
+    # gives up after about half a minute, and then the same "up" command
+    # starts it again.
+    restart: on-failure:8
+    environment:
+      <<: *stores
+      # These come from your shell or a file named .env, where "make start"
+      # puts a token. The server won't start without one.
+      SCM_ADMIN_TOKEN:
+      SCM_ADMIN_NAME:
+      SCM_ADMIN_EMAIL:
+    ports:
+      - "127.0.0.1:${SCM_PORT:-0}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/scm-server", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  seaweedfs:

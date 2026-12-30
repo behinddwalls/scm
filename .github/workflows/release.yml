@@ -1,0 +1,39 @@
+name: release
+
+# Publishes scm for everyone to download. To release a commit of main:
+#
+#   git tag v1.2.3 && git push origin v1.2.3
+#
+# Other tags, such as v1.2.3-rc1, publish nothing, because the install command in
+# the README would give that version to everyone.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # to add the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+      - run: ./bazel test //...
+      - run: ./bazel build --stamp //cmd/scm/release
+      - name: Check that scm says which version it is
+        run: |
+          tar -xzf bazel-bin/cmd/scm/release/scm_Linux_x86_64.tar.gz -C "$RUNNER_TEMP" scm
+          version=$("$RUNNER_TEMP/scm" --version)
+          echo "$version"
+          test "$version" = "scm version $GITHUB_REF_NAME"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          bazel-bin/cmd/scm/release/scm_*.tar.gz
