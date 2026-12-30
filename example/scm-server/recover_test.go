@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/object"
-	"github.com/behinddwalls/scm/repo"
+	"github.com/behinddwalls/scm/platform/base/object"
+
+	"github.com/behinddwalls/scm/server/controller"
+	"github.com/behinddwalls/scm/server/entity"
+	"github.com/behinddwalls/scm/server/extension/refstore"
 )
 
 // TestRecoverCommand checks what the command says about each ref of a restored
@@ -76,28 +78,30 @@ func landAndRestore(t *testing.T, c config, names ...string) map[string]refstore
 	refs, closeRefs, err := newRefs(ctx, c)
 	check(err)
 	defer closeRefs()
-	repos, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs})
-	check(err)
-	r, err := repos.Repo("demo")
+	controllers, err := controller.New(controller.Options{Blobs: blobs, Refs: refs})
 	check(err)
 	store, err := refs.For(refstore.Config{Repo: "demo"})
 	check(err)
 
-	by := repo.Person{Name: "Ada"}
-	files, err := r.PutBlobs(ctx, [][]byte{[]byte("hello")})
+	by := entity.Person{Name: "Ada"}
+	files, err := controllers.Blobs.PutAll(ctx, "demo", [][]byte{[]byte("hello")})
 	check(err)
 	commit := func(base object.ID, path string) object.ID {
-		id, _, err := r.CreateChangeset(ctx, by, repo.NewChange{Base: base, Changes: []object.Change{{Path: path, Mode: object.ModeFile, ID: files[0]}}})
+		c, err := controllers.Changesets.Create(ctx, entity.CreateChangesetRequest{
+			Repo: "demo", By: by, Base: base, Changes: []object.Change{{Path: path, Mode: object.ModeFile, ID: files[0]}},
+		})
 		check(err)
-		return id
+		return c.ID
 	}
 	first := commit(object.ID{}, "a")
 	second := commit(first, "b")
 	backup := map[string]refstore.Ref{}
 	for _, name := range names {
-		backup[name], err = r.CreateRef(ctx, by, name, first)
+		_, err := controllers.Refs.Create(ctx, entity.CreateRefRequest{Repo: "demo", By: by, Name: name, Changeset: first})
 		check(err)
-		_, err := r.Land(ctx, by, repo.LandRequest{Ref: name, Changeset: second, RequestID: "one"})
+		backup[name], err = store.Get(ctx, name)
+		check(err)
+		_, err = controllers.Refs.Land(ctx, entity.LandRequest{Repo: "demo", By: by, Ref: name, Changeset: second, RequestID: "one"})
 		check(err)
 		check(store.Update(ctx, backup[name], 2))
 	}

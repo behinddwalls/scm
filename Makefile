@@ -1,5 +1,5 @@
 # Shortcuts for work that takes several commands. Everything else is one Bazel
-# command, such as "./bazel build //..." or "./bazel test //object:object_test".
+# command, such as "./bazel build //..." or "./bazel test //platform/base/object:object_test".
 
 RUN := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0
 GO := $(RUN) @rules_go//go --
@@ -47,15 +47,15 @@ BIN ?= $(HOME)/.local/bin
 
 .PHONY: install
 install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
-	./bazel build --stamp //cmd/scm
+	./bazel build --stamp //cli/scm
 	mkdir -p $(BIN)
-	install -m 755 "$$(./bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cmd/scm)" $(BIN)/scm
+	install -m 755 "$$(./bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cli/scm)" $(BIN)/scm
 
 .PHONY: tidy
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
 	$(GO) fmt ./...
-	./tools/licences.sh $(GO) > cmd/scm/release/THIRD_PARTY_LICENSES
+	./tools/licences.sh $(GO) > cli/scm/release/THIRD_PARTY_LICENSES
 	./bazel mod tidy
 	./bazel run //:gazelle
 	./bazel run //api:generate

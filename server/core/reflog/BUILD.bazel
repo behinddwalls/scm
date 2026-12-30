@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "reflog",
+    srcs = [
+        "entry.go",
+        "reflog.go",
+        "turns.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/server/core/reflog",
+    # Not for the example, because an importer should not use this.
+    visibility = [
+        "//server:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//platform/base/object",
+        "//server/core/objectstore",
+        "//server/core/repository",
+        "//server/entity",
+        "//server/extension/blobstore",
+        "//server/extension/refstore",
+        "@org_golang_x_sync//errgroup",
+    ],
+)
+
+go_test(
+    name = "reflog_test",
+    srcs = ["reflog_test.go"],
+    embed = [":reflog"],
+    deps = [
+        "//platform/base/object",
+        "//server/core/objectstore",
+        "//server/core/repository",
+        "//server/entity",
+        "//test/testutil/teststores",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_opentelemetry_go_otel_trace//noop",
+    ],
+)

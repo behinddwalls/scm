@@ -1,8 +1,0 @@
-load("@rules_go//go:def.bzl", "go_library")
-
-go_library(
-    name = "blobstore",
-    srcs = ["blobstore.go"],
-    importpath = "github.com/behinddwalls/scm/extension/blobstore",
-    visibility = ["//visibility:public"],
-)

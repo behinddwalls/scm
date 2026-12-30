@@ -1,0 +1,66 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "handler",
+    srcs = [
+        "calls.go",
+        "content.go",
+        "convert.go",
+        "errors.go",
+        "handler.go",
+        "telemetry.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/example/scm-server/handler",
+    visibility = [
+        "//example:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//example/scm-server/auth",
+        "//platform/base/object",
+        "//server/controller",
+        "//server/entity",
+        "@com_connectrpc_connect//:connect",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
+        "@io_opentelemetry_go_otel//propagation",
+        "@io_opentelemetry_go_otel//semconv/v1.45.0:v1_45_0",
+        "@io_opentelemetry_go_otel//semconv/v1.45.0/rpcconv",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@io_opentelemetry_go_otel_trace//noop",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "handler_test",
+    srcs = [
+        "access_test.go",
+        "handler_test.go",
+        "telemetry_test.go",
+    ],
+    deps = [
+        ":handler",
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//example/scm-server/auth",
+        "//example/scm-server/handler/handlertest",
+        "//platform/base/object",
+        "//server/entity",
+        "//server/extension/blobstore",
+        "//server/extension/refstore",
+        "@com_connectrpc_connect//:connect",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
+        "@io_opentelemetry_go_otel_sdk//trace",
+        "@io_opentelemetry_go_otel_sdk//trace/tracetest",
+        "@io_opentelemetry_go_otel_sdk_metric//:metric",
+        "@io_opentelemetry_go_otel_sdk_metric//metricdata",
+        "@org_golang_google_protobuf//reflect/protoreflect",
+        "@org_golang_google_protobuf//types/dynamicpb",
+    ],
+)

@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "teststores",
+    srcs = [
+        "flaky.go",
+        "teststores.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/test/testutil/teststores",
+    visibility = [
+        "//cli:__subpackages__",
+        "//server:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//server/extension/blobstore",
+        "//server/extension/blobstore/disk",
+        "//server/extension/refstore",
+        "//server/extension/refstore/sqlite",
+        "@com_github_klauspost_compress//zstd",
+    ],
+)

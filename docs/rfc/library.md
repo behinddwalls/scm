@@ -8,13 +8,6 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> the packages have other names, which [AGENTS.md](../../AGENTS.md#where-things-go)
-> lists. HTTP and access checks are in the library too, and importers call `repo` and
-> `handler`. A client can also read what a store said, if the store has given its error an
-> API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
-> a ref's name.
-
 ## The parts
 
 [AGENTS.md](../../AGENTS.md#where-things-go) has the whole folder tree. The library is

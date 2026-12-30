@@ -13,12 +13,12 @@ import (
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/behinddwalls/scm/extension/blobstore"
-	"github.com/behinddwalls/scm/extension/blobstore/disk"
-	"github.com/behinddwalls/scm/extension/blobstore/s3"
-	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/extension/refstore/postgres"
-	"github.com/behinddwalls/scm/extension/refstore/sqlite"
+	"github.com/behinddwalls/scm/server/extension/blobstore"
+	"github.com/behinddwalls/scm/server/extension/blobstore/disk"
+	"github.com/behinddwalls/scm/server/extension/blobstore/s3"
+	"github.com/behinddwalls/scm/server/extension/refstore"
+	"github.com/behinddwalls/scm/server/extension/refstore/postgres"
+	"github.com/behinddwalls/scm/server/extension/refstore/sqlite"
 )
 
 // startTime is how long the server waits at the start for a store to answer.

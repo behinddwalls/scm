@@ -1,0 +1,57 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "controller",
+    srcs = [
+        "blobs.go",
+        "changesets.go",
+        "controller.go",
+        "files.go",
+        "imports.go",
+        "land.go",
+        "recovery.go",
+        "refs.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/server/controller",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//platform/base/object",
+        "//server/core/objectstore",
+        "//server/core/reflog",
+        "//server/core/repository",
+        "//server/entity",
+        "//server/extension/blobstore",
+        "//server/extension/refstore",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_opentelemetry_go_otel_trace//:trace",
+        "@io_opentelemetry_go_otel_trace//noop",
+        "@org_golang_x_sync//errgroup",
+    ],
+)
+
+go_test(
+    name = "controller_test",
+    srcs = [
+        "blobs_test.go",
+        "changesets_test.go",
+        "controller_test.go",
+        "export_test.go",
+        "imports_test.go",
+        "keys_test.go",
+        "land_test.go",
+        "recovery_test.go",
+        "refs_test.go",
+    ],
+    embed = [":controller"],
+    deps = [
+        "//platform/base/object",
+        "//server/core/reflog",
+        "//server/entity",
+        "//server/extension/blobstore",
+        "//server/extension/refstore",
+        "//test/testutil/testrepo",
+        "//test/testutil/teststores",
+    ],
+)
