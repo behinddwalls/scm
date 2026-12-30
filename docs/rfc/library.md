@@ -3,146 +3,235 @@
 What another program can import, what each package owns, and what the program
 around it brings.
 
-scm is meant to be imported. You bring the stores, the access rules, the logs and
-the metrics, and run the result in a server of your own. The model is
+scm is meant to be imported. You write the server, with its protocol, its sign-in and
+its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
-## Packages
+> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
+> the packages have other names, which [AGENTS.md](../../AGENTS.md#where-things-go)
+> lists. HTTP and access checks are in the library too, and importers call `repo` and
+> `handler`. A client can also read what a store said, if the store has given its error an
+> API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
+> a ref's name.
 
-Each thing that can be swapped is a small Go contract in its own folder, with
-implementations in subfolders. Only the program that wires it all together knows
-which one is in use.
+## The parts
 
-```
-repo/                 version control: changesets, landing, history, import, recovery
-handler/              the API, as an http.Handler
-  handlertest/        runs it on temporary stores
-extension/
-  blobstore/
-    blobstore.go      interface, Config, Factory interface, errors
-    disk/  s3/        implementations, each exposing New(...)
-    blobstoretest/    contract tests every implementation must pass
-  refstore/
-    refstore.go
-    sqlite/  postgres/  refstoretest/
-  auth/
-    auth.go
-    static/           a fixed list of access tokens
-object/               blobs, trees and changesets, and their IDs
-api/                  the definition of the API
-example/scm-server/   one way to wire it all into a server
-cmd/scm/, client/     the command line client
-```
+[AGENTS.md](../../AGENTS.md#where-things-go) has the whole folder tree. The library is
+`server`, and what an importer uses of it is `controller`, `entity` and `extension`. Each
+thing that can be swapped is a small Go contract in its own folder in `extension`, with
+implementations in subfolders. Only the program that wires it all together knows which
+one is in use.
 
 ```mermaid
 flowchart TD
+    client["cli: the scm client. Also CI jobs, agents"] -- "HTTP, as api defines it" --> handler
     subgraph host["Host: your program, or example/scm-server"]
-        main["Settings, listener, TLS, health checks,<br>log handler, telemetry exporters, choice of stores and auth"]
+        main["main: settings, listener, health checks,<br>log handler, telemetry exporters, choice of stores"]
+        handler["handler: the API's messages and errors, logs"]
+        auth["auth: who is calling, and what they may do"]
     end
-    subgraph library["Library"]
-        handler["handler: who may do what, and the API's messages and errors"]
-        repo["repo: changesets, landing, history, import, recovery"]
+    subgraph library["Library: server"]
+        controller["controller: blobs, changesets, files, refs, import, recovery"]
+        core["core: stores, objects, refs and their log"]
         contracts["extension: contracts"]
     end
-    client["scm client, CI jobs, agents"] -- HTTP --> main
-    main --> handler --> repo --> contracts
-    main -. "calls directly, such as to recover a ref" .-> repo
-    main -- picks --> stores["Stores and auth: ours or yours"]
+    main -- builds --> handler
+    handler -- "1. asks" --> auth
+    handler -- "2. calls" --> controller --> core --> contracts
+    main -. "calls directly, such as to recover a ref" .-> controller
+    main -- picks --> stores["Stores: ours or yours"]
     stores -. implement .-> contracts
 ```
 
-A host builds `repo` first and then `handler`, as
-[the README](../../README.md#building-a-server-with-it) shows. `repo` requires a factory
-for each of the two stores, and sets the largest file to 2 GiB unless told otherwise.
-`handler` asks it for that limit when a client wants to know, so there is one value and
-not two.
+## Calling the controllers
+
+There is one controller for each service of the API that works on a repository, and one
+for recovery, which the API doesn't offer. A host builds them all at once:
+
+```go
+c, err := controller.New(controller.Options{
+	Blobs: blobs, // your blobstore.Factory and refstore.Factory, which return
+	Refs:  refs,  // the stores of a repository
+	Tracers: tracers, Meters: meters, // OpenTelemetry's, or leave them out
+})
+
+result, err := c.Refs.Land(ctx, entity.LandRequest{
+	Repo:      "project",
+	By:        entity.Person{Name: "Ada", Email: "ada@example.com"},
+	Ref:       "main",
+	Changeset: id,
+	RequestID: "7f3a", // the same one if you try again
+})
+```
+
+`c.Blobs`, `c.Changesets`, `c.Files`, `c.Refs`, `c.Imports` and `c.Recovery` are the
+controllers. Each operation of the API is one method. It takes a repository's name and
+Go values, and returns types of `entity` and `platform/base/object`. It knows nothing of
+HTTP, the API's messages or access tokens. `Options` also sets the largest file, which is
+2 GiB by default. `c.MaxBlobSize()` returns it for a client that asks, so there is one
+value and not two.
+
+**The controllers don't check access.** Whoever can call them can do everything in every
+repository. The host finds out who is calling, and decides whether they may do it, before
+it calls a controller:
+
+| Access | Operations                                                                               |
+| ------ | ---------------------------------------------------------------------------------------- |
+| Read   | Download blobs, get and list changesets, list directories, read files, get and list refs |
+| Write  | Also find missing blobs, upload blobs, create changesets, create refs, land              |
+| Import | Also everything of `c.Imports`, which records any author and date that it is given       |
+| Host   | Everything of `c.Recovery`. No client should reach it                                    |
+
+An operation that records who did it takes an `entity.Person`, and writes down whatever
+it is given. `c.Imports.Commits` takes none, because the changesets keep the authors that
+git has. Who imported them is in the log of the ref that `c.Imports.Finish` moves.
+
+When someone lands a change through the example server:
+
+1. `handler` reads the access token from the request, and `auth` says that it belongs to
+   Ada. Without a known token, the request ends here.
+2. `handler` asks `auth` whether Ada may write in `project`. If not, it ends here.
+3. `handler` calls `c.Refs.Land` with Ada's name and email address.
+4. `Land` moves the ref, and returns the new head, a conflict or an error. `handler`
+   turns that into the API's message, and logs and measures the call.
+
+Limits that protect the server's memory are the controllers' own, such as how many IDs
+one call may name. The size of a message belongs to the host. So methods that return
+much, such as directories and file contents, hand over one piece after another, and the
+host stops when its message is full. Content is only known to be undamaged once it has
+been read to its end, so a host tells its client that a file is complete after that and
+not before.
 
 ## Who owns what
 
-| Part                 | Owns                                                                                                                       | Leaves to its caller                                    |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `repo`               | Everything that keeps data right, the limit on file sizes, and the measurements of store calls and lands                    | Who is calling and what they may do                     |
-| `handler`            | Asking `auth.Provider` about every call, turning errors into API codes, logging and measuring the calls                    | Listening, HTTP/2, TLS, health checks, stopping         |
-| `extension`          | The contracts, their tests, and the stores and the token list that come with scm                                           | Which one serves which repository                       |
-| `example/scm-server` | Environment variables, the admin token, picking stores, JSON logs, sending telemetry, health endpoints, shutdown, the image | Nothing. No other package imports it                    |
+| Part                 | Owns                                                                                                                                                            | Leaves to its caller                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `server/controller`  | One operation from start to end: checking what is asked for, limits, the order of the steps, and the count of attempts to land                                  | Who is calling and what they may do, any protocol, and logging |
+| `server/core`        | What several controllers need to keep data right, and the measurements of store calls                                                                           | Which operation it is for                                      |
+| `server/extension`   | The contracts, their tests, and the stores that come with scm                                                                                                   | Which one serves which repository                              |
+| `api`                | The definition of the API that the `scm` client speaks                                                                                                          | Serving it                                                     |
+| `example/scm-server` | The API over HTTP, tokens and permissions, logging and measuring calls, settings, the choice of stores, telemetry exporters, health checks, shutdown, the image | Nothing                                                        |
 
-> Not all built yet ([#86](https://github.com/behinddwalls/scm/issues/86)). Until then,
-> `handler` passes on the text of an error to which a store or `auth.Provider` has
-> already given an API code.
+## Errors and health
 
-`repo` returns errors that a caller can tell apart, such as `repo.ErrNotFound`, and
-never logs. Its errors may hold addresses and keys from storage. `handler` tells
-clients only about errors in their own request, and gives a fixed text for any
-other. A host that calls `repo` directly has to do so itself. Errors of `repo` name
-its functions, such as `Recover`, and not a command of `scm-server`.
+The controllers return errors that a caller can tell apart, such as
+`entity.ErrNotFound`, and never log. An error can hold addresses and keys from storage,
+unless `entity.IsRequestError` says that it is about the request itself. The controllers
+write the text of those themselves and never include what a store said, so it is fit for
+a client. For any other error, a host gives a fixed text and logs the error. Errors name
+functions, such as `Recover`, and not a command of `scm-server`.
 
-For a health check, the host calls `Ready` of `repo.Service`, which checks that the
-stores of a repository answer. The repository need not exist, so any name will do if
-all use the same stores. The host sets the time limit, and these calls are not
-measured. `repo.Repo` also [recovers refs](recovery.md).
+| What fails                                              | What the controller returns                                          | What the example server tells the client                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| The request can't work as it stands                     | An error for which `IsRequestError` is true                          | The error's text                                                  |
+| The content that the host passes in stops with an error | The host's own error, so that the host can recognize it              | What went wrong with the upload, such as a message over the limit |
+| The call was canceled or ran out of time                | An error, while the call's context says which                        | That it was canceled or took too long                             |
+| Others kept moving the ref first                        | `ErrContention`                                                      | To try again                                                      |
+| A store is slow or down                                 | The store's error. Repeating a land with the same request ID is safe | That it can't be done now                                         |
+| A newer server wrote to the repository                  | `ErrUnknownFormat`. The host has to be updated                       | That the server is too old for this repository                    |
+| The database lacks moves that the log has               | `ErrBehind`. Someone has to [recover the refs](recovery.md)          | That the database needs recovery                                  |
+| Stored data is missing or wrong                         | `ErrDamaged`. Someone has to look at the storage                     | That the server has damaged data                                  |
+| The host can't find out what a caller may do            | Nothing, because it isn't called                                     | That it can't be done now                                         |
 
-`handlertest` hands out the options of both layers and builds them when a test
-starts the server, so that a test can still replace a store.
+Before it calls a controller, the example server also refuses a caller without a known
+token or without the right to do something. It logs the error in every one of these cases.
+An API code that a store or `auth` has put on its error changes nothing about this.
 
-`//test/dependencies` checks who may know whom.
-[AGENTS.md](../../AGENTS.md#what-depends-on-what) has the rules.
+For a health check, the host calls `c.Ready`, which checks that the stores of a
+repository answer. The repository need not exist, so any name will do if all use the same
+stores. The host sets the time limit, and these calls are not measured.
 
 ## What can be swapped
 
-| Part               | Built in                                                                                          | Possible later                         |
-| ------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `blobstore`        | Local disk, S3-compatible                                                                         | Google Cloud Storage, Azure            |
-| `refstore`         | SQLite, Postgres                                                                                  | MySQL, DynamoDB, S3 conditional writes |
-| `auth`             | A fixed list of access tokens, each with read, write or import access to some or all repositories | Single sign-on, path-level rules       |
-| Merging            | Refuse same-file edits. There is no contract yet                                                  | Line merge, then an AI resolver        |
-| Derived data       | Ancestry records. There is no contract yet                                                        | Blame, search index                    |
-| Logs               | Go's `slog`                                                                                       | Any `slog` handler                     |
-| Metrics and traces | OpenTelemetry, or off                                                                             | Any OpenTelemetry exporter             |
+| Part               | Built in                                         | Possible later                         |
+| ------------------ | ------------------------------------------------ | -------------------------------------- |
+| `blobstore`        | Local disk, S3-compatible                        | Google Cloud Storage, Azure            |
+| `refstore`         | SQLite, Postgres                                 | MySQL, DynamoDB, S3 conditional writes |
+| Merging            | Refuse same-file edits. There is no contract yet | Line merge, then an AI resolver        |
+| Derived data       | Ancestry records. There is no contract yet       | Blame, search index                    |
+| Metrics and traces | OpenTelemetry, or off                            | Any OpenTelemetry exporter             |
+
+Signing in, permissions, logs and the protocol have no contract, because the library
+doesn't use them. The example has one version of each to copy or replace. Its access
+tokens come from a fixed list, each with read, write or import access to some or all
+repositories.
+
+## What a host has to get right
+
+The library can't check these, so whoever copies the example should keep its tests for
+them.
+
+- **Every call checks access.** In the example, a test goes through all that `scm.proto`
+  defines. Without a token, every call must be refused as unauthenticated. With a token
+  that may do nothing, every call that names a repository must be refused as forbidden,
+  before anything else in it is looked at. Only `GetInfo` names none.
+- **Only the text of request errors reaches a client.** For any other error, a client gets
+  a fixed text. In the example, a test uses stores that fail with an address in their
+  error, and with an API code on it.
+- **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
+  own, so copied files still import ours until those lines are changed. The example's
+  README gives the command that changes them. Otherwise, edits to the copied access checks
+  would have no effect, and its tests would check ours.
+- **The `scm` client needs the API as `api` defines it**, over HTTP/1 or HTTP/2, with an
+  access token in the `Authorization` header. CI refuses a change to the API that breaks
+  clients. A call that is new in the API breaks the build of a copied `handler`, which
+  shows its owner what to add.
 
 ## Where this differs from submitqueue
 
 - **Scope.** Submitqueue resolves an implementation per queue. Here it is per
   repository.
+- **Controllers.** Submitqueue has one for each operation or small group, and its hosts
+  build each by itself, because they need different things. Ours all need the same two
+  stores, one cache and one set of locks. So there is one for each service of the API,
+  and `controller.New` builds them together. Large operations, such as landing, have a
+  file of their own.
+- **Errors.** Submitqueue declares them where they arise. Ours are in `entity`, because
+  `core` returns the same ones as the controllers, and hosts don't import `core`.
+- **Folders.** Submitqueue's hosts are in `service` and ours is in `example`, because we
+  ship no service. Its tools are in `tool` and its documents in `doc`, and ours in `tools`
+  and `docs`. Our API is in `api/scm/v1`, which has the version that its folders lack.
 - **Contract tests.** Submitqueue keeps its shared suites under
   `test/integration`. Here they sit beside each contract, so outside authors
-  find them easily.
-- **Telemetry.** Submitqueue uses Zap and Tally. Here it is `slog` and
-  OpenTelemetry, which already have their own plug-in points.
+  find them easily. The tests that run them on a real Postgres or S3 server are in
+  `test/integration`, as in submitqueue.
+- **Telemetry.** Submitqueue uses Zap and Tally, also in its controllers. Here it is
+  OpenTelemetry, which already has its own plug-in points, and only the host logs.
 
 ## Decisions
 
-**Is version control public, or only the API handler?** Both. A host needs recovery
-without HTTP, and may want the rest that way too. A function in `handler` for each
-such need would be a second, thinner copy of `repo`. The price is that a change to
-`repo` can break someone's build. scm is before version 1, so a release may still do
-that.
+**Is the API's handler part of the library?** No. A host chooses its own protocol, and
+the library should have nothing to do with servers. The price is that a host that wants
+to work with the `scm` client copies the example's handler, about a thousand lines, and
+keeps it up to date. A handler in the library would save that, but ties every host to
+Connect, to one way of signing in and to our idea of a log line.
 
-**Does the code between HTTP and `repo` belong in the example, as submitqueue has
-it?** No, this is where we differ. Submitqueue's hosts choose their own transport.
-Here, the `scm` client works only with exactly this API. The code also decides which
-errors a client may read and checks access on every call. Each host would have to
-copy a thousand lines, and a mistake in them leaks data.
+**Does the library check access?** No. Who may do what depends on how a company signs
+people in, which only the host knows. The library could ask a contract about each call,
+so that no host can forget to. But then it would have to know callers and levels of
+access, and each host would have to fit its rules into them. The price is that a mistake
+in a host can open a repository to everyone, which is why the example tests every call.
 
-**Why is there no `Run` that listens and stops?** A host has its own way to do that.
-With health endpoints it is some 60 lines, which the example shows. A host that
-wants to serve gRPC clients has to allow HTTP/2, which Go does by itself only with
-TLS. The `scm` client doesn't need it.
+**Are the controllers a thin layer, or do they hold the logic?** They hold it, as in
+submitqueue. How a land goes is in the controller that lands. Only what several of them
+need, such as reading trees or moving a ref with its log entry, is in `server/core`. A
+thin layer over the logic would repeat every operation and add nothing.
 
-**Does the library log or export by itself?** No. `handler` writes to the
-`*slog.Logger` it is given. `slog` is in Go's standard library, and most logging
-libraries can sit behind it. `repo` and `handler` use only OpenTelemetry's API. Its
-SDK and exporters are in the example. We define no logger or metrics interface of our
-own, because these two already are that.
+**Can an importer use `server/core`?** Go allows it, but nothing promises that it stays
+the same. Whatever a host turns out to need becomes a method of a controller.
 
-**Can the host identify the caller itself, in its own middleware?** No. `handler`
-reads a bearer token, because that is all the `scm` client sends, and asks the
-host's `auth.Provider` whose it is and what they may do. A second way in would be a
-second thing to get right.
+**Why don't the controllers log?** An error should be logged once, and the host knows
+more about the call, such as who made it. The error it gets has the whole reason.
 
-**Does the list of access tokens stay in the library?** Yes, as
-`extension/auth/static`, one implementation of `auth.Provider` beside which you can
-put your own. The admin token from the environment is the example's.
+**Does the library export telemetry by itself?** No. The library uses only
+OpenTelemetry's API and measures what a host can't see, which are store calls and lands.
+The names of its metrics, `scm.store.call.duration` and `scm.land.attempts`, stay.
+OpenTelemetry's SDK and exporters are in the example, and so is measuring the API's
+calls. We define no logger or metrics interface of our own.
+
+**Can someone import the example's handler instead of copying it?** Go doesn't prevent
+it, and our integration tests do so. But it is an example, and changes without notice.
 
 **Do we offer ready-made factories, which every host has to write?** No. A factory
 decides which store serves which repository, and only the host knows that. The
