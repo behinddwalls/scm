@@ -76,14 +76,13 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it.
 
-For an angle that needs Postgres and S3, start only those two, under a name of your own. Without `-p`, you would use the data of a server that someone runs here with `make start`, and then delete it:
+For an angle that needs Postgres and S3, start only those two, under a name that nobody else uses, such as `scm-gaps-` and a random word. Write it down, because you need it to clean up. Without `-p`, you would use the data of a server that someone runs here with `make start`, and then delete it:
 
 ```sh
-compose="docker compose -f example/scm-server/compose.yaml -p scm-gaps-<random>"
-$compose up -d --wait
-$compose port postgres 5432    # the address of Postgres
-$compose port seaweedfs 8333   # the address of S3
-$compose down --volumes        # when you are done, before you delete the clone
+docker compose -f example/scm-server/compose.yaml -p <name> up -d --wait
+docker compose -f example/scm-server/compose.yaml -p <name> port postgres 5432   # the address of Postgres
+docker compose -f example/scm-server/compose.yaml -p <name> port seaweedfs 8333  # the address of S3
+docker compose -f example/scm-server/compose.yaml -p <name> down --volumes       # when you are done, before you delete the clone
 ```
 
 Run `scm-server migrate` and then one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with these addresses. The server that `make start` runs doesn't pass on the two settings that you need here:
