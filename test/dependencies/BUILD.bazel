@@ -6,15 +6,27 @@ never_depends_on(
     target = "//object",
 )
 
-# This covers internal/repo too, because the server needs it.
 never_depends_on(
-    name = "server_picks_no_implementation_test",
-    packages = "extension/[^/]+/.+",
-    target = "//server",
+    name = "repo_needs_only_contracts_test",
+    packages = "(api|example|handler|internal)(/.*)?|extension/[^/]+/.+",
+    target = "//repo",
+)
+
+never_depends_on(
+    name = "handler_picks_no_implementation_test",
+    packages = "(example|internal)(/.*)?|extension/[^/]+/.+",
+    target = "//handler",
+)
+
+# So that what the example does, any other program can do.
+never_depends_on(
+    name = "example_uses_only_public_packages_test",
+    packages = "internal(/.*)?",
+    target = "//example/scm-server:scm-server_lib",
 )
 
 never_depends_on(
     name = "client_uses_only_the_api_test",
-    packages = "(server|extension|internal)(/.*)?",
+    packages = "(example|extension|handler|internal|repo)(/.*)?",
     target = "//cmd/scm",
 )

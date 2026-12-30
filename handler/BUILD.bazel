@@ -1,25 +1,24 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
-    name = "server",
+    name = "handler",
     srcs = [
         "calls.go",
         "content.go",
         "convert.go",
         "errors.go",
-        "server.go",
+        "handler.go",
         "telemetry.go",
     ],
-    importpath = "github.com/behinddwalls/scm/server",
+    importpath = "github.com/behinddwalls/scm/handler",
     visibility = ["//visibility:public"],
     deps = [
         "//api/scm/v1:scm",
         "//api/scm/v1/scmv1connect",
         "//extension/auth",
-        "//extension/blobstore",
         "//extension/refstore",
-        "//internal/repo",
         "//object",
+        "//repo",
         "@com_connectrpc_connect//:connect",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel//codes",
@@ -36,22 +35,21 @@ go_library(
 )
 
 go_test(
-    name = "server_test",
+    name = "handler_test",
     srcs = [
-        "server_test.go",
+        "handler_test.go",
         "telemetry_test.go",
     ],
     deps = [
-        ":server",
         "//api/scm/v1:scm",
         "//api/scm/v1/scmv1connect",
         "//extension/auth",
         "//extension/auth/static",
         "//extension/blobstore",
         "//extension/refstore",
-        "//internal/repo",
+        "//handler/handlertest",
         "//object",
-        "//server/servertest",
+        "//repo",
         "@com_connectrpc_connect//:connect",
         "@io_opentelemetry_go_otel//attribute",
         "@io_opentelemetry_go_otel//codes",

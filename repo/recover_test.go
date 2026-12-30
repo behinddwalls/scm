@@ -2,8 +2,11 @@ package repo
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -131,5 +134,116 @@ func TestRecoverRefuses(t *testing.T) {
 				t.Errorf("the ref is now %+v, %v", got, err)
 			}
 		})
+	}
+}
+
+// TestRecoverAll loses the newest move of some refs, among more of them than one
+// page of the list holds.
+func TestRecoverAll(t *testing.T) {
+	r := newRepo(t)
+	if all, err := r.RecoverAll(t.Context()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("without refs, RecoverAll returned %v, %v, want ErrNotFound", all, err)
+	}
+
+	base := startMain(t, r, "a")
+	want := map[string]Recovery{MainRef: {Ref: MainRef, From: 1, To: 1}}
+	lose := func(name string) {
+		t.Helper()
+		backup, err := r.CreateRef(t.Context(), ada, name, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change := commit(t, r, base, write(t, r, "a", name))
+		if _, err := r.Land(t.Context(), ada, LandRequest{Ref: name, Changeset: change, RequestID: "lost"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.refs.Update(t.Context(), backup, 2); err != nil {
+			t.Fatal(err)
+		}
+		want[name] = Recovery{Ref: name, From: 1, To: 2}
+	}
+	lose("a-first")
+	for i := range recoverPage {
+		name := fmt.Sprintf("many/%04d", i)
+		if err := r.refs.Create(t.Context(), refstore.Ref{Name: name, Version: 1, Changeset: base}); err != nil {
+			t.Fatal(err)
+		}
+		want[name] = Recovery{Ref: name, From: 1, To: 1}
+	}
+	lose("z-last")
+	check := func(all []Recovery) {
+		t.Helper()
+		got := map[string]Recovery{}
+		for _, one := range all {
+			got[one.Ref] = one
+		}
+		if len(all) != len(want) || !maps.Equal(got, want) {
+			t.Errorf("RecoverAll returned %d refs, want %d: a-first %+v, z-last %+v", len(all), len(want), got["a-first"], got["z-last"])
+		}
+	}
+
+	all, err := r.RecoverAll(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(all)
+	for _, name := range []string{"a-first", "z-last"} {
+		change := commit(t, r, base, write(t, r, "b", name))
+		if _, err := r.Land(t.Context(), ada, LandRequest{Ref: name, Changeset: change, RequestID: "next"}); err != nil {
+			t.Errorf("landing on %s after it was recovered: %v", name, err)
+		}
+		want[name] = Recovery{Ref: name, From: 3, To: 3}
+	}
+
+	// One whose log is of another database does not keep the others back.
+	entry, err := json.Marshal(logEntry{Format: 1, Ref: "a-first", Version: 4, Old: object.Sum(object.KindChangeset, nil), New: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.blobs.Put(t.Context(), logKey("a-first", 4), bytes.NewReader(pack(entry))); err != nil {
+		t.Fatal(err)
+	}
+	all, err = r.RecoverAll(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "1 of the 1003 refs") {
+		t.Errorf("RecoverAll returned %v, want an error about one ref", err)
+	}
+	for i := range all {
+		if all[i].Ref == "a-first" {
+			if all[i].Err == nil {
+				t.Error("a-first has no error")
+			}
+			all[i] = want["a-first"]
+		}
+	}
+	check(all)
+}
+
+func TestRecoverUnknownRef(t *testing.T) {
+	r := newRepo(t)
+	if _, _, err := r.Recover(t.Context(), MainRef); !errors.Is(err, ErrNotFound) {
+		t.Errorf("got %v, want ErrNotFound", err)
+	}
+}
+
+// damagedRow is a ref store with one row that can't be read.
+type damagedRow struct {
+	refstore.Store
+	name string
+}
+
+func (d damagedRow) List(context.Context, string, string, int) ([]refstore.Ref, error) {
+	return nil, fmt.Errorf("row %s: %w", d.name, object.ErrInvalid)
+}
+
+// TestRecoverAllWithDamagedRow checks that the error says what still works.
+func TestRecoverAllWithDamagedRow(t *testing.T) {
+	r := newRepo(t)
+	startMain(t, r, "a")
+	r.refs = damagedRow{r.refs, "other"}
+	if all, err := r.RecoverAll(t.Context()); !errors.Is(err, ErrDamaged) || !strings.Contains(err.Error(), "recover each by its name") {
+		t.Errorf("RecoverAll returned %v, %v, want ErrDamaged and what to do", all, err)
+	}
+	if from, to, err := r.Recover(t.Context(), MainRef); from != 1 || to != 1 || err != nil {
+		t.Errorf("Recover returned %d, %d, %v, want 1, 1", from, to, err)
 	}
 }

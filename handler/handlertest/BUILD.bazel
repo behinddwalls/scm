@@ -1,9 +1,9 @@
 load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
-    name = "servertest",
-    srcs = ["servertest.go"],
-    importpath = "github.com/behinddwalls/scm/server/servertest",
+    name = "handlertest",
+    srcs = ["handlertest.go"],
+    importpath = "github.com/behinddwalls/scm/handler/handlertest",
     visibility = ["//visibility:public"],
     deps = [
         "//extension/auth",
@@ -12,6 +12,7 @@ go_library(
         "//extension/blobstore/disk",
         "//extension/refstore",
         "//extension/refstore/sqlite",
-        "//server",
+        "//handler",
+        "//repo",
     ],
 )

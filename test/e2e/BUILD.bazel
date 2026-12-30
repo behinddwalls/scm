@@ -4,9 +4,9 @@ go_test(
     name = "e2e_test",
     srcs = ["e2e_test.go"],
     data = [
-        "//:compose.yaml",
         "//cmd/scm",
-        "//cmd/scm-server:load",
+        "//example/scm-server:compose.yaml",
+        "//example/scm-server:load",
         "//tools:compose",
     ],
     # The docker command needs these to find the daemon.
@@ -23,9 +23,9 @@ go_test(
         "manual",
     ],
     x_defs = {
-        "composeFile": "$(rlocationpath //:compose.yaml)",
+        "composeFile": "$(rlocationpath //example/scm-server:compose.yaml)",
         "composePath": "$(rlocationpath //tools:compose)",
-        "loadPath": "$(rlocationpath //cmd/scm-server:load)",
+        "loadPath": "$(rlocationpath //example/scm-server:load)",
         "scmPath": "$(rlocationpath //cmd/scm)",
     },
     deps = [

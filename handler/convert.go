@@ -1,12 +1,12 @@
-package server
+package handler
 
 import (
 	"fmt"
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/repo"
 )
 
 // maxIDs is how many IDs or commits one request can name.
