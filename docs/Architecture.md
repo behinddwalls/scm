@@ -10,7 +10,7 @@ works in the finished project, and why:
 | How a change gets onto a branch, conflicts, and what a crash leaves behind | [Landing](rfc/landing.md)         |
 | Listing changesets, and those that changed one file                       | [History](rfc/history.md)         |
 | The storage contracts, the choice of database, and adding your own store  | [Stores](rfc/stores.md)           |
-| The packages, who owns what, access rules, logs and metrics               | [scm as a library](rfc/library.md) |
+| The packages, who owns what, and what your own server has to do            | [scm as a library](rfc/library.md) |
 | Containers, settings and running several servers                          | [Running a server](rfc/server.md) |
 | Getting back what a restored database lacks                               | [Recovery](rfc/recovery.md)       |
 | Copying a git repository in                                               | [Git import](rfc/git-import.md)   |
@@ -33,8 +33,8 @@ schema, log format or landing rules, so those parts here are our own design.
 
 - Commits cost what the change costs, not what the repository costs.
 - Many clients can land on `main` at once without a global lock.
-- Storage, database, auth, logging and metrics can each be swapped without
-  touching the core.
+- Storage and database can be swapped without touching the core. Auth, logging and
+  the protocol are not part of it at all.
 - The whole system starts with one container command.
 - The code is clean enough for others to read and extend.
 
@@ -46,12 +46,18 @@ schema, log format or landing rules, so those parts here are our own design.
 
 ## Architecture
 
-scm is a library and a command line client. The library does all the version control
-work: `repo` holds the logic, `handler` serves it as an API, and `extension` has the
-contracts for what can be swapped, such as the stores and the access rules. You wire
-these into a server of your own. `example/scm-server` is one that you can copy, and
-[scm as a library](rfc/library.md) explains the packages. The client, `scm`, stays
-thin. Any server can answer any request.
+scm has two components: `server`, a library that does all the version control work, and
+`cli`, the command line client, which stays thin. In the library, controllers hold the
+logic, and `extension` has the contracts for the stores. Your own server calls the
+controllers. It speaks HTTP, finds out who is calling and decides what they may do.
+`example/scm-server` is one that you can copy. Any server can answer any request.
+
+[AGENTS.md](../AGENTS.md#where-things-go) shows where everything is, and
+[scm as a library](rfc/library.md) explains the parts of the library.
+
+> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
+> the folders have [other names](../AGENTS.md#where-things-go), and HTTP and access
+> checks are in the library too.
 
 ```mermaid
 flowchart TD
@@ -127,9 +133,10 @@ done by a CI job or an agent.
 ## Language
 
 scm is written in Go, mainly because other people should find it easy to write stores
-and access rules for it. [uber/submitqueue](https://github.com/uber/submitqueue), the
-model for [how scm is extended](rfc/library.md), is also written in Go, so its pattern
-carries over directly.
+for it, and to build servers with it.
+[uber/submitqueue](https://github.com/uber/submitqueue), the model for
+[how scm is extended](rfc/library.md), is also written in Go, so its pattern carries
+over directly.
 
 |                                     | Go                                                       | Rust                                     |
 | ----------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
