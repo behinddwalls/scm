@@ -11,13 +11,16 @@ recovery brings them back. That works only while the log is complete, which is w
 blob store must never be older than the database. If the log doesn't follow from what
 the database has, recovery fails and changes nothing.
 
-A program calls these methods of `repo.Repo`, which need no HTTP and no access
-tokens:
+A program calls the [recovery controller](library.md#calling-the-controllers), which
+needs no HTTP and no access tokens:
 
 ```go
-func (r *Repo) Recover(ctx context.Context, name string) (from, to int64, err error)
-func (r *Repo) RecoverAll(ctx context.Context) ([]Recovery, error)
+func (c *RecoveryController) Recover(ctx context.Context, repo, ref string) (from, to int64, err error)
+func (c *RecoveryController) RecoverAll(ctx context.Context, repo string) ([]entity.Recovery, error)
 ```
+
+> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
+> these are methods of `repo.Repo`, without the argument `repo`.
 
 **Stop every server before the database is restored.** Recovery can't make up for one
 that ran through the restore, as [Decisions](#decisions) explains.
