@@ -92,20 +92,36 @@ A review of a change checks these before anything else.
 
 ## Design before you build
 
-A change whose shape isn't clear, or that would be hard to undo, starts in the RFC
-of its component or feature, `docs/rfc/<name>.md`, or in a new one if there is none. No
-RFC is named after an issue. The design is merged before anyone writes the code.
+A change whose shape isn't clear, that would be hard to undo or that is significant
+starts in the RFC of its component or feature, `docs/rfc/<name>.md`, or in a new one if
+there is none. No RFC is named after an issue. The design is merged before anyone writes
+the code.
 
 An RFC captures the problem, the design and the decisions, with the options and the
 reason for each. What has to keep working with older versions and stored data is
 part of the design. `docs/design.md` says how scm works today, so it changes with the
 code and not with the RFC.
 
+A significant design also waits for the approval of Preetam (`behinddwalls` on GitHub).
+That is Preetam's own comment `approve <commit>` on the RFC's pull request, which no agent
+may ever write. `/craft:loop`, on the latest `main` of behinddwalls/plugins, says which
+comments count and what is significant. All of that applies to every agent, also outside a
+round of the loop.
+
+A change that is hard to undo is always significant. So are these, for example:
+
+- a change to what is written to a store, or to what happens to data that is already there
+- a new component, or a change to the rules under "What depends on what"
+- a change to the API or to a contract in `extension` that others have to follow
+- a change to the steps or guarantees of landing, or to who may do what
+
+The RFC's pull request says whether its design is significant, and why.
+
 ## Merging a pull request
 
 Merge your own pull request without asking anyone once all of this is true, unless
 it needs a person as described below. The owner agreed to that in advance. "Your
-own" includes one that an earlier `/craft:triage` round opened.
+own" includes one that `/craft:loop` tells a round to finish.
 
 - **Two reviews cover its latest commit.** Only a clean update from `main` needs no
   new review. One is `/craft:review`, done by someone who didn't write the change,
@@ -113,7 +129,7 @@ own" includes one that an earlier `/craft:triage` round opened.
   test, and simple enough for a newcomer. The other is Claude Code's own
   `/code-review high`. What they find is fixed. If you think that a finding is wrong,
   a fresh reviewer has to agree, and the pull request says why. A real problem that
-  was there before goes in an issue of its own, and a person labels it.
+  was there before goes in an issue of its own.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
   GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
@@ -124,22 +140,38 @@ Squash when you merge, and make sure that the checks then pass on `main`.
 
 ## What needs a person
 
-Do these only when a person asks for that very thing. An issue labelled `ready`
-is not such an ask.
+Do these only when Preetam, the owner, asks for that very thing. An issue labelled
+`ready` is not such an ask, and neither is a comment that an agent wrote.
 
 - Merge someone else's pull request, or one with the `breaking-api` label.
 - Merge a change to the instructions for agents, such as this file, or one that
   loosens what the checks run or refuse. That is mostly set in `.github`, `tools`,
   `test/dependencies`, `.bazelrc`, `MODULE.bazel` and `api/buf.yaml`.
-- Decide something that changes the goal of scm, or that is hard to undo, such as a
-  format that stored data keeps. An RFC with such a decision is merged only after a
-  person has made it.
+- Merge the RFC of a significant design. For this, only the approval described above
+  counts as asking. Propose the design and open its pull request without asking.
+- Decide something that changes the goal of scm, or that is hard to undo. For the latter,
+  the approval of its RFC is the decision.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
-`/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
-works through the issues one at a time. It builds those labelled `ready`, bugs first,
-and writes the design for those labelled `needs-design` into an RFC.
+## Issues
+
+Two skills from [behinddwalls/plugins](https://github.com/behinddwalls/plugins) work on
+the issues, each on a schedule.
+
+`/craft:triage` sorts them once a day. It labels those that people with write access open.
+For the others, including those that an agent writes, it suggests a label, and a person
+sets it.
+
+Rounds of `/craft:loop` start every hour and work through the labelled issues, at most two
+at once. They build those labelled `ready`, bugs first, and put the design for those
+labelled `needs-design` into an RFC.
+
+Any other session that works on an issue claims and labels it as `/craft:loop` describes.
+
+An issue that an agent files gets no label, unless Preetam asked for that label, and ends
+with a line that says an agent wrote it. What `/craft:learn` finds after a round goes in
+such an issue in behinddwalls/plugins.
 
 ## Changing a storage contract
 
