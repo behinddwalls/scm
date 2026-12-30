@@ -140,6 +140,11 @@ is not such an ask.
 works through the issues one at a time. It builds those labelled `ready`, bugs first,
 and writes the design for those labelled `needs-design` into an RFC.
 
+`/find-gaps`, in [.claude/skills](.claude/skills/find-gaps/SKILL.md), finds out
+whether scm works and scales for a monorepo, and proposes issues. Only what the owner
+picks from its list is filed. That pick also sets the issue's label, although an agent
+files it.
+
 ## Changing a storage contract
 
 Keep the contracts in `extension` small, because other people implement them. A
