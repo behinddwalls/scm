@@ -133,7 +133,8 @@ To find the place for something new, first ask which part it is for:
 - **Tests.** A test stays beside the code it tests, unless it runs the client against a
   server or needs a real Postgres or S3. Those are in `test/integration/<component>`,
   and so is `TestConcurrentLands`. They may use `server/core`, so that this test still
-  reads the ref log and finds each move in it exactly once.
+  reads the ref log and finds each move in it exactly once. The test of the example with
+  a real Postgres and S3 is in `test/integration/example`, and runs the built program.
 
 No folder is called `internal`. A new folder at the top, or in a component beside those
 shown, needs Preetam's yes.
@@ -154,7 +155,7 @@ shown, needs Preetam's yes.
   HTTP package, such as to call S3.
 - Within `server`, imports go one way: `controller`, `core`, `extension`, `entity`. Each
   may use those after it. In `core`, `reflog` uses `objectstore`, and both use
-  `repository`. None of them knows an implementation.
+  `repository`. None of them knows an implementation, except in tests.
 - `example/scm-server` alone picks implementations. It never imports `server/core`
   itself, nor anything of `test`, so that anyone can copy it. Only tests import it.
 - Controllers return errors that a caller can tell apart, and never log. The host's
