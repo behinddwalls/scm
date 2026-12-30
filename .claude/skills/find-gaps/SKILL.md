@@ -15,7 +15,7 @@ If the message you are acting on is the owner's answer to an earlier round, go t
 
 ## 1. Read what is settled
 
-- [AGENTS.md](../../../AGENTS.md): the design principles, and the documents that it links. They say how scm works today, what it leaves out on purpose and which limits are accepted. The RFCs in `docs/rfc` say where a part is heading, which may not be built yet.
+- [AGENTS.md](../../../AGENTS.md): the design principles, and the documents that it links. They say how scm works today, what it leaves out on purpose and which limits are accepted. The RFCs in `docs/rfc` hold the details, the numbers measured so far and what isn't built yet.
 - The issues, open and closed. List them with `gh api 'repos/behinddwalls/scm/issues?state=all&per_page=100&page=1'` and the pages after it, and skip entries with a `pull_request` field, which are pull requests.
 - The notes from earlier rounds. They hold which angles were used, what was proposed and what the owner said to it.
 
@@ -133,7 +133,7 @@ File one issue for each approved proposal, except a security finding:
 - Write it so that someone who never saw the report can build it: the problem, the steps or numbers with the version of scm, what was expected and what happened, and the acceptance criteria. Ask for nothing that the proposal didn't. Put what you learned elsewhere in your own words, with a link.
 - Leave out names, addresses, tokens and paths from anyone's machine or company, because this repository is public.
 - Give it the labels that the proposal named, unless the owner changed them.
-- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one asks for exactly this and the owner opened it, add the evidence there as a comment instead, and set the approved label if it has none yet that `/craft:loop` uses. If it is `blocked` and the proposal showed that what it waits for has happened, swap that label for the approved one. In any other case, file a new one that links it.
+- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one asks for exactly this and the owner wrote it, add the evidence there as a comment instead, and set the approved label if it has none yet that `/craft:loop` uses. If it is `blocked` and the proposal showed that what it waits for has happened, swap that label for the approved one. In any other case, file a new one that links it. Agents file issues under the owner's name too: the owner wrote one only if its `performed_via_github_app` is `null` and no line in it says that an agent did.
 - End every issue and comment with a line that says an agent wrote it.
 
 Then add to the notes what became of each proposal in that round, and reply with the links:
