@@ -105,9 +105,8 @@ A significant design also waits for the approval of Preetam (`behinddwalls` on G
 That is Preetam's own comment `approve <commit>` on the RFC's pull request, which no agent
 may ever write. `/craft:loop`, on the latest `main` of behinddwalls/plugins, says which
 comments count and what is significant. All of that applies to every agent, also outside a
-round of the loop. `docs/rfc/52-recover-refs.md` and
-`docs/rfc/84-library-first.md` count as approved as they were on 2026-12-30. A later
-change to what they decide doesn't.
+round of the loop. `docs/rfc/52-recover-refs.md` and `docs/rfc/84-library-first.md` count
+as approved at commit 57cf8dd.
 
 A change that is hard to undo is always significant. So are these, for example:
 
@@ -170,10 +169,12 @@ labelled `needs-design` into an RFC.
 
 A round says in the description of its pull request that a round of `/craft:loop` opened
 it. Rounds finish only pull requests that say so and come from a branch of this
-repository, because other sessions use `claude/` branches too. Any other session claims
-the issue that it works on in the same way: it swaps the label for `in-progress` and says
-so in a comment. That issue counts toward the two as well, so the session finishes its own
-pull request, or swaps the label for `blocked` or the old one when it stops.
+repository, because other sessions use `claude/` branches too.
+
+Any other session that works on an issue follows the rules of `/craft:loop` for claims,
+labels and the limit too, as if it were a round. If nothing has happened for a day on a
+pull request that rounds may not finish, a round asks about it in a comment on its issue
+and swaps the issue's label for `blocked`.
 
 An issue that an agent files gets no label, and ends with a line that says an agent wrote
 it. What `/craft:learn` finds after a round goes in such an issue in behinddwalls/plugins.
