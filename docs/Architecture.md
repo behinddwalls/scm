@@ -56,10 +56,6 @@ controllers. It speaks HTTP, finds out who is calling and decides what they may 
 [AGENTS.md](../AGENTS.md#where-things-go) shows where everything is, and
 [scm as a library](rfc/library.md) explains the parts of the library.
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> the folders have [other names](../AGENTS.md#where-things-go), and HTTP and access
-> checks are in the library too.
-
 ```mermaid
 flowchart TD
     cli["Command line client (scm)"] --> server

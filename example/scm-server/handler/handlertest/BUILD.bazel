@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "handlertest",
+    srcs = ["handlertest.go"],
+    importpath = "github.com/behinddwalls/scm/example/scm-server/handler/handlertest",
+    visibility = [
+        "//example:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//example/scm-server/auth",
+        "//example/scm-server/handler",
+        "//server/controller",
+        "//server/extension/blobstore",
+        "//server/extension/blobstore/disk",
+        "//server/extension/refstore",
+        "//server/extension/refstore/sqlite",
+    ],
+)

@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "repository",
+    srcs = [
+        "repository.go",
+        "telemetry.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/server/core/repository",
+    # Not for the example, because an importer should not use this.
+    visibility = [
+        "//server:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//server/entity",
+        "//server/extension/blobstore",
+        "//server/extension/refstore",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel//codes",
+        "@io_opentelemetry_go_otel//semconv/v1.45.0:v1_45_0",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_opentelemetry_go_otel_trace//:trace",
+    ],
+)

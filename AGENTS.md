@@ -41,9 +41,6 @@ These settle a choice that the rules below don't cover.
   implementation. Our server is an example to copy and not a product. Only the `scm`
   client is released.
 
-  > Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-  > `handler` is library code, and every call in it that names a repository must check
-  > access through `open`.
 - **RFCs describe the final state.** There is one for each component or feature that
   someone may want to learn about by itself, with the decisions behind it. A small issue
   gets none, and rollout plans and follow-up work go in issues.
@@ -60,20 +57,6 @@ These settle a choice that the rules below don't cover.
   owner's yes. The Go packages may change until version 1.
 
 ## Where things go
-
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> the folders are still these:
->
-> | In the tree                                             | Today                                           |
-> | ------------------------------------------------------- | ----------------------------------------------- |
-> | `cli/scm`, `cli/command`, `cli/core/<name>`             | `cmd/scm`, `client/cli`, `client/<name>`        |
-> | `server/controller`, `server/entity`, `server/core`     | `repo`                                          |
-> | `server/extension`, `platform/base/object`              | `extension`, `object`                           |
-> | `example/scm-server/handler`, `example/scm-server/auth` | `handler`, `extension/auth`                     |
-> | `test/testutil`, `test/integration`                     | `internal/testtools`, and tests beside the code |
->
-> So HTTP and the access check are still in the library, in `handler`. Leave them there
-> until #102 moves them.
 
 scm has two components, `cli` and `server`. The layout follows
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md#project-layout).
@@ -141,12 +124,8 @@ shown, needs Preetam's yes.
 
 ## What depends on what
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> `//test/dependencies` checks the same idea for today's folders: `object` imports nothing
-> else from this module, `repo` knows neither `handler` nor `api`, neither of them knows
-> an implementation, and the client knows only `api` and `object`.
-
-`//test/dependencies` checks all but the last.
+`//test/dependencies` checks all but the last, together with the `visibility` in
+`BUILD.bazel` files.
 
 - `platform` imports nothing else from this module.
 - `cli` and `server` never import each other. The client talks to a server through `api`

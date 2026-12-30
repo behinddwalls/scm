@@ -1,10 +1,9 @@
 // Command scm-server is an example of a server that is built with scm. It reads
-// settings from the environment, picks stores and an auth provider, and serves the
-// API with JSON logs, telemetry and health checks.
+// settings from the environment, picks stores, and serves the API with access tokens,
+// JSON logs, telemetry and health checks.
 //
 // To run a server of your own, copy this folder into your repository and change
-// what you need, such as stores.go to use a store of yours. It imports nothing
-// that your code can't, except in services_test.go, which you leave out.
+// what you need, such as stores.go to use a store of yours. README.md says how.
 package main
 
 import (
@@ -23,10 +22,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/behinddwalls/scm/extension/auth"
-	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/handler"
-	"github.com/behinddwalls/scm/repo"
+	"github.com/behinddwalls/scm/example/scm-server/auth"
+	"github.com/behinddwalls/scm/example/scm-server/handler"
+	"github.com/behinddwalls/scm/server/controller"
+	"github.com/behinddwalls/scm/server/entity"
 )
 
 // version is set by building with --stamp.
@@ -114,11 +113,11 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer t.stop(logger)
 
-	repos, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs, Tracers: t.tracers, Meters: t.meters})
+	controllers, err := controller.New(controller.Options{Blobs: blobs, Refs: refs, Tracers: t.tracers, Meters: t.meters})
 	if err != nil {
 		return err
 	}
-	api, err := handler.New(handler.Options{Repos: repos, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
+	api, err := handler.New(handler.Options{Controllers: controllers, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
 	if err != nil {
 		return err
 	}
@@ -128,25 +127,25 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore, "traces", c.traces, "metrics", c.metrics)
 	// All repositories share the same stores, so any name will do.
-	ready := func(ctx context.Context) error { return repos.Ready(ctx, "ready") }
+	ready := func(ctx context.Context) error { return controllers.Ready(ctx, "ready") }
 	err = serveAPI(ctx, l, api, ready, logger)
 	logger.Info("stopped", "error", err)
 	return err
 }
 
-func newAuth(c config) (auth.Provider, error) {
+func newAuth(c config) (*auth.Tokens, error) {
 	if c.adminToken == "" {
 		return nil, errors.New("SCM_ADMIN_TOKEN is empty; set it to a long random value, which clients log in with")
 	}
 	if strings.ContainsFunc(c.adminToken, unicode.IsSpace) {
 		return nil, errors.New("SCM_ADMIN_TOKEN contains white space, perhaps a line break at its end, so clients could not log in with it")
 	}
-	tokens := []static.Token{{
-		SHA256: static.Hash(c.adminToken),
+	tokens := []auth.Token{{
+		SHA256: auth.Hash(c.adminToken),
 		Name:   c.adminName,
 		Email:  c.adminEmail,
 		Access: auth.Import,
-		Repos:  []string{static.AllRepos},
+		Repos:  []string{auth.AllRepos},
 	}}
 	if c.tokensFile != "" {
 		f, err := os.Open(c.tokensFile)
@@ -154,18 +153,18 @@ func newAuth(c config) (auth.Provider, error) {
 			return nil, err
 		}
 		defer f.Close()
-		more, err := static.ReadTokens(f)
+		more, err := auth.ReadTokens(f)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", c.tokensFile, err)
 		}
 		tokens = append(tokens, more...)
 	}
-	return static.New(tokens)
+	return auth.New(tokens)
 }
 
 // recoverRefs moves one ref of a repository to the end of its log, or all refs if
 // ref is empty, after their database was restored from a backup.
-func recoverRefs(ctx context.Context, c config, w io.Writer, repoName, ref string) error {
+func recoverRefs(ctx context.Context, c config, w io.Writer, repo, ref string) error {
 	blobs, err := newBlobs(ctx, c)
 	if err != nil {
 		return err
@@ -175,33 +174,29 @@ func recoverRefs(ctx context.Context, c config, w io.Writer, repoName, ref strin
 		return err
 	}
 	defer closeRefs()
-	repos, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs})
-	if err != nil {
-		return err
-	}
-	r, err := repos.Repo(repoName)
+	controllers, err := controller.New(controller.Options{Blobs: blobs, Refs: refs})
 	if err != nil {
 		return err
 	}
 	if ref != "" {
-		from, to, err := r.Recover(ctx, ref)
+		from, to, err := controllers.Recovery.Recover(ctx, repo, ref)
 		if err != nil {
 			return err
 		}
-		printRecovery(w, repo.Recovery{Ref: ref, From: from, To: to})
+		printRecovery(w, entity.Recovery{Ref: ref, From: from, To: to})
 		return nil
 	}
-	all, err := r.RecoverAll(ctx)
+	all, err := controllers.Recovery.RecoverAll(ctx, repo)
 	for _, one := range all {
 		printRecovery(w, one)
 	}
 	if len(all) > 0 {
-		fmt.Fprintf(w, "Refs made after the backup are not in this list. For each of them, run: scm-server recover %s <ref>\n", repoName)
+		fmt.Fprintf(w, "Refs made after the backup are not in this list. For each of them, run: scm-server recover %s <ref>\n", repo)
 	}
 	return err
 }
 
-func printRecovery(w io.Writer, r repo.Recovery) {
+func printRecovery(w io.Writer, r entity.Recovery) {
 	switch {
 	case r.Err != nil:
 		fmt.Fprintf(w, "%s was not recovered: %v\n", r.Ref, r.Err)

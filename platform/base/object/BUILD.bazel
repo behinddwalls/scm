@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "object",
+    srcs = [
+        "changeset.go",
+        "codec.go",
+        "id.go",
+        "tree.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/platform/base/object",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "object_test",
+    srcs = ["object_test.go"],
+    embed = [":object"],
+)

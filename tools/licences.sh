@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the licences of Go and of every library inside scm. Most of them ask
 # for that wherever the program is handed out. "make tidy" keeps the result in
-# cmd/scm/release. The arguments are the command that runs Go.
+# cli/scm/release. The arguments are the command that runs Go.
 set -euo pipefail
 
 # Each line is a name and the folder that the software is in.
@@ -10,7 +10,7 @@ software=$(
   # The two systems may need different libraries.
   for os in darwin linux; do
     GOOS=$os "$@" list -deps \
-      -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/scm
+      -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cli/scm
   done | LC_ALL=C sort -u
   goroot=$("$@" env GOROOT)
   echo "Go $goroot"

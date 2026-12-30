@@ -8,14 +8,9 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> the packages have other names, which [AGENTS.md](../../AGENTS.md#where-things-go)
-> lists. HTTP and access checks are in the library too, and importers call `repo` and
-> `handler`. A client can also read what a store said, if the store has given its error an
-> API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
-> a ref's name.
->
-> [Limits on paths](path-access.md) are not built yet either ([#66](https://github.com/behinddwalls/scm/issues/66)).
+> [Limits on paths](path-access.md) are not built yet
+> ([#66](https://github.com/behinddwalls/scm/issues/66)). Until then, whoever may write to a
+> repository may change every path in it.
 
 ## The parts
 
@@ -169,8 +164,9 @@ them.
 
 - **Every call checks access.** In the example, a test goes through all that `scm.proto`
   defines. Without a token, every call must be refused as unauthenticated. With a token
-  that may do nothing, every call that names a repository must be refused as forbidden,
-  before anything else in it is looked at. Only `GetInfo` names none.
+  for one level of access less than it needs, every call that names a repository must be
+  refused as forbidden, before anything else in it is looked at. Only `GetInfo` names
+  none.
 - **A host that limits paths does so in three places.** For callers whom a rule limits, it
   sets `Allow` for every land and `OnlyFromMain` for every new ref, and refuses all of
   `c.Imports`. If it forgets one, that way is open. See [Access to paths](path-access.md).

@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+go_test(
+    name = "example_test",
+    srcs = ["example_test.go"],
+    data = ["//example/scm-server"],
+    x_defs = {"serverPath": "$(rlocationpath //example/scm-server)"},
+    deps = [
+        "//api/scm/v1:scm",
+        "//cli/core/remote",
+        "//test/testutil",
+        "//test/testutil/testservers",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
