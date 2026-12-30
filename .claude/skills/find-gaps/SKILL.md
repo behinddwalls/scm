@@ -76,7 +76,7 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it.
 
-For an angle that needs Postgres and S3, start only those two, under a name that nobody else uses, such as `scm-gaps-` and a random word. Write it down, because you need it to clean up. Without `-p`, you would use the data of a server that someone runs here with `make start`, and then delete it:
+For an angle that needs Postgres and S3, start only those two, under a name that nobody else uses, such as `scm-gaps-` and a random word. Write it down, and type it out in every command, because shell variables may not last until you clean up. With an empty name or without `-p`, you would use the data of a server that someone runs here with `make start`, and then delete it:
 
 ```sh
 docker compose -f example/scm-server/compose.yaml -p <name> up -d --wait
@@ -133,7 +133,7 @@ File one issue for each approved proposal, except a security finding:
 - Write it so that someone who never saw the report can build it: the problem, the steps or numbers with the version of scm, what was expected and what happened, and the acceptance criteria. Ask for nothing that the proposal didn't. Put what you learned elsewhere in your own words, with a link.
 - Leave out names, addresses, tokens and paths from anyone's machine or company, because this repository is public.
 - Give it the labels that the proposal named, unless the owner changed them.
-- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one, opened under the name of someone who can write to this repository, asks for this and nothing more, don't file a second one. Add the evidence there as a comment, and swap its label for the approved one, unless it is `in-progress`, `needs-review` or `needs-approval`. In any other case, file a new one that links it, and say in your reply that the two overlap.
+- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one, opened under the name of someone who can write to this repository, asks for this and nothing more, don't file a second one. Add the evidence there as a comment. Set the approved label only if the issue has none of `/craft:loop`'s labels, or if it is `blocked`, has no pull request, and waits only for what the owner has just approved. Otherwise leave its label, because a round may be working on it, and say in your reply what it waits for. In any other case, file a new one that links it, and say in your reply that the two overlap.
 - End every issue and comment with a line that says an agent wrote it.
 
 Then add to the notes what became of each proposal in that round, and reply with the links:
