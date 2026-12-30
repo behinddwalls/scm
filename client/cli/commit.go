@@ -20,8 +20,10 @@ func newCommitCommand(app *App) *cobra.Command {
 you run "scm land".
 
 Every changed, new and deleted file in the checkout is included, except for
-new files that a .gitignore file leaves out. Patterns for all your checkouts
-can go in the "ignore" file in scm's settings folder.`,
+new files that a .gitignore file leaves out. Patterns for all your checkouts,
+such as .DS_Store on a Mac, can go in this file:
+
+  ` + app.ignoreFile(),
 		Args: args(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(message) == "" {
