@@ -70,7 +70,7 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
   ```
 
 - `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If something has moved, the README says where it is.
-- Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME`, `XDG_CONFIG_HOME` and `TMPDIR` set, the last three to folders that you made in there. Otherwise it may use the server that this machine is logged in to, or leave a copy of an imported repository behind.
+- Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME`, `XDG_CONFIG_HOME` and `TMPDIR` set, the last three to folders that you made in there. Otherwise it may use the server that this machine is logged in to, or leave a copy of an imported repository behind. Set the last three for git and every other system that you compare with too, so that a person's settings don't change the result, and yours don't stay.
 - The README's own commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
