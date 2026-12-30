@@ -148,8 +148,8 @@ shown, needs Preetam's yes.
 - `server` imports nothing of `api`. Only the implementations in `extension` may use an
   HTTP package, such as to call S3.
 - Within `server`, imports go one way: `controller`, `core`, `extension`, `entity`. Each
-  may use those after it. In `core`, `reflog` uses `objectstore`, and both use `repository`. None of
-  them knows an implementation.
+  may use those after it. In `core`, `reflog` uses `objectstore`, and both use
+  `repository`. None of them knows an implementation.
 - `example/scm-server` alone picks implementations. It never imports `server/core`
   itself, nor anything of `test`, so that anyone can copy it. Only tests import it.
 - Controllers return errors that a caller can tell apart, and never log. The host's
