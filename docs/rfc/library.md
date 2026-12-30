@@ -166,6 +166,9 @@ them.
   defines. Without a token, every call must be refused as unauthenticated. With a token
   that may do nothing, every call that names a repository must be refused as forbidden,
   before anything else in it is looked at. Only `GetInfo` names none.
+- **Only the text of request errors reaches a client.** For any other error, a client gets
+  a fixed text. In the example, a test uses stores that fail with an address in their
+  error, and with an API code on it.
 - **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
   own, so copied files still import ours until those lines are changed. The example's
   README gives the command that changes them. Otherwise, edits to the copied access checks

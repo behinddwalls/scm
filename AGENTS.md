@@ -40,6 +40,10 @@ These settle a choice that the rules below don't cover.
   Library code never reads an environment variable, opens a port or picks an
   implementation. Our server is an example to copy and not a product. Only the `scm`
   client is released.
+
+  > Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
+  > `handler` is library code, and every call in it that names a repository must check
+  > access through `open`.
 - **RFCs describe the final state.** There is one for each component or feature that
   someone may want to learn about by itself, with the decisions behind it. A small issue
   gets none, and rollout plans and follow-up work go in issues.
@@ -128,7 +132,8 @@ To find the place for something new, first ask which part it is for:
   `platform/<name>`. `platform` has no `core`.
 - **Tests.** A test stays beside the code it tests, unless it runs the client against a
   server or needs a real Postgres or S3. Those are in `test/integration/<component>`,
-  and so is `TestConcurrentLands`.
+  and so is `TestConcurrentLands`. They may use `server/core`, so that this test still
+  reads the ref log and finds each move in it exactly once.
 
 No folder is called `internal`. A new folder at the top, or in a component beside those
 shown, needs Preetam's yes.
