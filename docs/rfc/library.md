@@ -8,14 +8,9 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> the packages have other names, which [AGENTS.md](../../AGENTS.md#where-things-go)
-> lists. HTTP and access checks are in the library too, and importers call `repo` and
-> `handler`. A client can also read what a store said, if the store has given its error an
-> API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
-> a ref's name.
->
-> [Search](search.md) is not built yet either ([#61](https://github.com/behinddwalls/scm/issues/61)).
+> [Search](search.md) is not built yet
+> ([#61](https://github.com/behinddwalls/scm/issues/61)). Until then, the library only has
+> ancestry records as derived data, and no search.
 
 ## The parts
 
@@ -166,8 +161,9 @@ them.
 
 - **Every call checks access.** In the example, a test goes through all that `scm.proto`
   defines. Without a token, every call must be refused as unauthenticated. With a token
-  that may do nothing, every call that names a repository must be refused as forbidden,
-  before anything else in it is looked at. Only `GetInfo` names none.
+  for one level of access less than it needs, every call that names a repository must be
+  refused as forbidden, before anything else in it is looked at. Only `GetInfo` names
+  none.
 - **Only the text of request errors reaches a client.** For any other error, a client gets
   a fixed text. In the example, a test uses stores that fail with an address in their
   error, and with an API code on it.

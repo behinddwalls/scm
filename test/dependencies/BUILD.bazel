@@ -1,32 +1,86 @@
-load("//tools:dependencies.bzl", "never_depends_on")
+load("@rules_go//go:def.bzl", "go_test")
+load("//tools:dependencies.bzl", "never_depends_on", "own_sources")
 
+# These tests are the rules in "What depends on what" in AGENTS.md. Who may use
+# server/core, the example and the helpers for tests is in the visibility of each.
+
+STORES = {
+    "disk": "//server/extension/blobstore/disk",
+    "postgres": "//server/extension/refstore/postgres",
+    "s3": "//server/extension/blobstore/s3",
+    "sqlite": "//server/extension/refstore/sqlite",
+}
+
+# A new package in platform needs a test like this one.
 never_depends_on(
-    name = "object_stands_alone_test",
+    name = "platform_stands_alone_test",
     packages = ".*",
-    target = "//object",
+    target = "//platform/base/object",
 )
 
 never_depends_on(
-    name = "repo_needs_only_contracts_test",
-    packages = "(api|example|handler|internal)(/.*)?|extension/[^/]+/.+",
-    target = "//repo",
+    name = "entity_stands_alone_test",
+    packages = "(api|cli|example|test)(/.*)?|server/(controller|core|extension)(/.*)?",
+    target = "//server/entity",
 )
+
+# This covers core too, because the controllers need it. Go itself refuses a core that
+# imports the controllers.
+never_depends_on(
+    name = "controller_needs_only_contracts_test",
+    packages = "(api|cli|example|test)(/.*)?|server/extension/[^/]+/.+",
+    target = "//server/controller",
+)
+
+[
+    never_depends_on(
+        name = contract + "_stands_alone_test",
+        packages = "(api|cli|example|test)(/.*)?|server/(controller|core)(/.*)?|server/extension/[^/]+/.+",
+        target = "//server/extension/" + contract,
+    )
+    for contract in [
+        "blobstore",
+        "refstore",
+    ]
+]
+
+[
+    never_depends_on(
+        name = store + "_needs_only_its_contract_test",
+        packages = "(api|cli|example|test)(/.*)?|server/(controller|core)(/.*)?",
+        target = target,
+    )
+    for store, target in STORES.items()
+]
 
 never_depends_on(
     name = "handler_picks_no_implementation_test",
-    packages = "(example|internal)(/.*)?|extension/[^/]+/.+",
-    target = "//handler",
+    packages = "(cli|test)(/.*)?|server/extension/[^/]+/.+",
+    target = "//example/scm-server/handler",
 )
 
-# So that what the example does, any other program can do.
 never_depends_on(
-    name = "example_uses_only_public_packages_test",
-    packages = "internal(/.*)?",
+    name = "example_can_be_copied_test",
+    packages = "(cli|test)(/.*)?",
     target = "//example/scm-server:scm-server_lib",
 )
 
 never_depends_on(
     name = "client_uses_only_the_api_test",
-    packages = "(example|extension|handler|internal|repo)(/.*)?",
-    target = "//cmd/scm",
+    packages = "(example|server|test)(/.*)?",
+    target = "//cli/scm",
+)
+
+own_sources(
+    name = "library",
+    deps = ["//server/controller"],
+)
+
+go_test(
+    name = "dependencies_test",
+    size = "small",
+    srcs = ["library_test.go"],
+    data = [":library"],
+    x_defs = {"libraryPaths": "$(rlocationpaths :library)"},
+    deps = ["//test/testutil"],
 )

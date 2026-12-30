@@ -1,0 +1,13 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "testutil",
+    srcs = ["testutil.go"],
+    importpath = "github.com/behinddwalls/scm/test/testutil",
+    visibility = [
+        "//cli:__subpackages__",
+        "//server:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = ["@rules_go//go/runfiles"],
+)

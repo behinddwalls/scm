@@ -4,8 +4,8 @@ An experimental, server-first version control system. File contents and the
 log live in a blob store such as S3, and a small database decides which
 changeset each ref points to.
 
-scm is a Go library. You bring the stores, the access rules, the logs and the
-metrics, and run the result in a server of your own. The
+scm is a Go library. You bring the stores, the protocol, the access rules, the logs and
+the metrics, and run the result in a server of your own. The
 [example server](example/scm-server) shows one way to wire it, with the stores
 that come with scm.
 
@@ -13,55 +13,42 @@ This is early work, and the Go packages may change until version 1.
 [docs/Architecture.md](docs/Architecture.md) explains how it works as a whole, and links
 to an RFC for each part.
 
-**The library**
+- `server` is the library. Your program calls `server/controller`, which has every
+  operation. `server/extension` has the contracts for stores, with implementations for
+  local disk, S3, SQLite and Postgres.
+- `cli` is the command line client. `scm --help` lists its commands.
+- `api/scm/v1/scm.proto` is the API that the client speaks, and a good place to start
+  reading.
+- `example/scm-server` is a server for that API, with access tokens, logs and telemetry.
 
-- `repo`: the version control itself: changesets, landing, history, git import and
-  recovery. It works without HTTP.
-- `handler`: the API as an `http.Handler`, on top of `repo`.
-  `handler/handlertest` runs it in tests.
-- `extension/blobstore`: the contract for storing files and the log,
-  implementations for local disk and S3, and the tests every implementation must
-  pass.
-- `extension/refstore`: the same for refs, with SQLite and Postgres
-  implementations.
-- `extension/auth`: the contract for who may do what, with access tokens from a
-  fixed list.
-- `object`: the immutable objects (blobs, trees and changesets), their IDs and
-  their encoding.
-- `api/scm/v1/scm.proto`: the API, and the best place to start reading.
-
-**What uses it**
-
-- `example/scm-server`: a server, and the only place that picks the stores.
-- `cmd/scm` and `client`: the command line client. `scm --help`
-  lists its commands.
-- `client/gitimport`: copies a git repository's history to a server, one
-  changeset for each commit.
+[AGENTS.md](AGENTS.md#where-things-go) has the whole folder tree, and says where to put
+something new.
 
 ## Building a server with it
 
 ```go
-repos, err := repo.NewService(repo.Options{
+c, err := controller.New(controller.Options{
 	Blobs: blobs, // your blobstore.Factory and refstore.Factory, which return
 	Refs:  refs,  // the stores of a repository
 	Tracers: tracers, Meters: meters, // OpenTelemetry's, or leave them out
 })
 // ...
-api, err := handler.New(handler.Options{
-	Repos:  repos,
-	Auth:   auth,   // your auth.Provider
-	Logger: logger, // a *slog.Logger, with any handler behind it
-	Tracers: tracers, Meters: meters,
+// In your server, once you know who is asking and that they may do it:
+result, err := c.Refs.Land(ctx, entity.LandRequest{
+	Repo: "project", By: entity.Person{Name: "Ada", Email: "ada@example.com"},
+	Ref: "main", Changeset: id, RequestID: requestID,
 })
-// ...
-mux.Handle("/", api) // in a server of your own
 ```
 
+The controllers don't check access, and don't log. [scm as a library](docs/rfc/library.md)
+says what your server has to do.
+
 The easiest start is to copy [example/scm-server](example/scm-server) into your
-repository, without `services_test.go`, and change what you need. What the library
-leaves to you is all there: settings, listening, health checks,
-stopping, where logs and telemetry go, and recovering refs after a
-[backup](example/scm-server/README.md#backups) is restored.
+repository and change what you need. What the library leaves to you is all there: the
+API over HTTP, access tokens, settings, listening, health checks, stopping, where logs
+and telemetry go, and recovering refs after a
+[backup](example/scm-server/README.md#backups) is restored. Its README says how to copy
+it.
 
 ## Trying it out
 
@@ -94,13 +81,13 @@ it. The first build takes a few minutes, and later ones only redo what changed.
 ```sh
 ./bazel build //...                    # everything, checked as "go vet" would
 ./bazel test //...                     # all tests, with the race detector
-./bazel test //repo:repo_test          # the tests of one package
-./bazel run //cmd/scm -- --help        # a program, with its arguments
+./bazel test //cli/command/...         # the tests of one package
+./bazel run //cli/scm -- --help        # a program, with its arguments
 ```
 
 Tests that need git, Postgres or S3 start one of their own, so nothing has to be
 running first. S3 there is [SeaweedFS](https://github.com/seaweedfs/seaweedfs).
-[internal/testtools](internal/testtools) does this, and
+[test/testutil](test/testutil) does this, and
 [tools/prebuilt.bzl](tools/prebuilt.bzl) has the versions. The tests run on a Mac
 too, but CI only runs them on Linux, because servers run there.
 
@@ -161,9 +148,9 @@ file of your own, one pattern per line:
 
 ## Adding a command
 
-Each command is a file in `client/cli` with one function that takes the `App`
+Each command is a file in `cli/command` with one function that takes the `App`
 and returns a `*cobra.Command`. Add it to the list in `New`. Keep the work
-itself in a package of its own, so that it can be tested without a terminal.
+itself in a package in `cli/core`, so that it can be tested without a terminal.
 
 ## Adding a store
 

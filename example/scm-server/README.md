@@ -1,18 +1,34 @@
 # An example server
 
-`scm-server` is one way to wire scm into a server. To make your own, copy this
-folder into your repository and change what you need. Leave out `services_test.go`,
-which uses a package that only this repository can import, and `BUILD.bazel` if you
-don't use Bazel.
+`scm-server` is one way to wire scm into a server. It speaks the API that the `scm`
+client uses.
 
-| File                       | What it does                                                          |
-| -------------------------- | --------------------------------------------------------------------- |
-| `main.go`                  | The commands, the access tokens, and how the parts are put together   |
-| `config.go`                | Reads the settings from environment variables                         |
-| `stores.go`                | Picks and opens the stores. Return your own here                      |
-| `serve.go`                 | Listens, answers health checks, and stops without cutting off a land  |
-| `telemetry.go`             | Sends OpenTelemetry's traces and metrics to a collector               |
-| `compose.yaml`             | Runs it with Postgres and an S3 server. `make start` uses this        |
+| File                   | What it does                                                            |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `main.go`              | The commands, the access tokens, and how the parts are put together     |
+| `config.go`            | Reads the settings from environment variables                           |
+| `stores.go`            | Picks and opens the stores. Return your own here                        |
+| `serve.go`             | Listens, answers health checks, and stops without cutting off a land    |
+| `telemetry.go`         | Sends OpenTelemetry's traces and metrics to a collector                 |
+| `handler/`             | The API over HTTP: checks access, calls scm's controllers and logs      |
+| `handler/handlertest/` | Runs the handler on temporary stores, for tests                         |
+| `auth/`                | Who a token belongs to, and what they may do. Ask your own service here |
+| `compose.yaml`         | Runs it with Postgres and an S3 server. `make start` uses this          |
+
+## Making your own
+
+Copy this folder into your repository, without `BUILD.bazel` if you don't use Bazel.
+The copied files still import scm's own `auth`, `handler` and `handlertest`. Make them
+import yours, or your changes to those have no effect. In your copy, run this with its
+import path at the end:
+
+```sh
+grep -rl --include='*.go' behinddwalls/scm/example/scm-server . |
+  xargs perl -pi -e 's{github.com/behinddwalls/scm/example/scm-server}{example.com/you/server}'
+```
+
+Keep the tests, above all `handler/access_test.go`. The controllers check no access, so
+only the handler does, and that test goes through every call of the API.
 
 ## Running it
 

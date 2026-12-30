@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"maps"
 	"net"
 	"net/http"
@@ -19,7 +18,7 @@ import (
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
-	"github.com/behinddwalls/scm/extension/auth/static"
+	"github.com/behinddwalls/scm/example/scm-server/auth"
 )
 
 // env is a set of environment variables.
@@ -38,17 +37,16 @@ func freeAddress(t *testing.T) string {
 	return l.Addr().String()
 }
 
-func TestServeOnOneMachine(t *testing.T) {
-	testServe(t, env{"SCM_DATA_DIR": filepath.Join(t.TempDir(), "data")})
-}
-
-// testServe lands a change on one run of the server, and reads it on the next.
-func testServe(t *testing.T, e env) {
-	e["SCM_LISTEN"] = freeAddress(t)
-	e["SCM_ADMIN_TOKEN"] = "admin-token"
-	e["SCM_ADMIN_NAME"] = "Ada"
-	e["SCM_TOKENS_FILE"] = filepath.Join(t.TempDir(), "tokens.json")
-	tokens := `[{"sha256": "` + static.Hash("reader-token") + `", "name": "Rea", "access": "read", "repos": ["*"]}]`
+// TestServe lands a change on one run of the server, and reads it on the next.
+func TestServe(t *testing.T) {
+	e := env{
+		"SCM_DATA_DIR":    filepath.Join(t.TempDir(), "data"),
+		"SCM_LISTEN":      freeAddress(t),
+		"SCM_ADMIN_TOKEN": "admin-token",
+		"SCM_ADMIN_NAME":  "Ada",
+		"SCM_TOKENS_FILE": filepath.Join(t.TempDir(), "tokens.json"),
+	}
+	tokens := `[{"sha256": "` + auth.Hash("reader-token") + `", "name": "Rea", "access": "read", "repos": ["*"]}]`
 	if err := os.WriteFile(e["SCM_TOKENS_FILE"], []byte(tokens), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +56,7 @@ func testServe(t *testing.T, e env) {
 	if err := run(t.Context(), []string{"healthcheck"}, e.get); err == nil {
 		t.Error("healthcheck passed with no server running")
 	}
-	repo := "test-" + strings.ToLower(rand.Text()) // the services keep earlier runs
+	const repo = "demo"
 	address := "http://" + e["SCM_LISTEN"]
 
 	var head string

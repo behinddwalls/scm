@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "gitimport",
+    srcs = [
+        "git.go",
+        "history.go",
+        "import.go",
+        "objects.go",
+        "source.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/cli/core/gitimport",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//cli/core/remote",
+        "//platform/base/object",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "gitimport_test",
+    srcs = ["gitimport_test.go"],
+    embed = [":gitimport"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//test/testutil/testgit",
+    ],
+)

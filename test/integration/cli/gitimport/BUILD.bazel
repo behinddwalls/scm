@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+go_test(
+    name = "gitimport_test",
+    srcs = [
+        "import_test.go",
+        "server_test.go",
+    ],
+    deps = [
+        "//api/scm/v1:scm",
+        "//cli/core/gitimport",
+        "//cli/core/remote",
+        "//example/scm-server/handler/handlertest",
+        "//platform/base/object",
+        "//test/testutil/testgit",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
