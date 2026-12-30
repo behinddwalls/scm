@@ -1,0 +1,31 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "remote",
+    srcs = [
+        "download.go",
+        "parallel.go",
+        "remote.go",
+        "upload.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/cli/core/remote",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//platform/base/object",
+        "@com_connectrpc_connect//:connect",
+    ],
+)
+
+go_test(
+    name = "remote_test",
+    srcs = ["remote_test.go"],
+    embed = [":remote"],
+    deps = [
+        "//api/scm/v1:scm",
+        "//api/scm/v1/scmv1connect",
+        "//platform/base/object",
+        "@com_connectrpc_connect//:connect",
+    ],
+)

@@ -5,10 +5,10 @@ store of your own.
 
 ## The two storage contracts
 
-- [`refstore.Store`](../../extension/refstore/refstore.go) reads a ref by name,
+- [`refstore.Store`](../../server/extension/refstore/refstore.go) reads a ref by name,
   creates one, lists them by prefix, and updates one only if its stored version
   is the expected one. That conditional update is what decides who lands.
-- [`blobstore.Store`](../../extension/blobstore/blobstore.go) stores, reads and
+- [`blobstore.Store`](../../server/extension/blobstore/blobstore.go) stores, reads and
   describes a blob by key. Whatever is written under one key always means the
   same thing, so no conditional write is needed. If the reader passed to `Put`
   fails, nothing may become visible, because the server checks a file while it

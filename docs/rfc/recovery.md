@@ -19,9 +19,6 @@ func (c *RecoveryController) Recover(ctx context.Context, repo, ref string) (fro
 func (c *RecoveryController) RecoverAll(ctx context.Context, repo string) ([]entity.Recovery, error)
 ```
 
-> Not built yet ([#102](https://github.com/behinddwalls/scm/issues/102)). Until then,
-> these are methods of `repo.Repo`, without the argument `repo`.
-
 **Stop every server before the database is restored.** Recovery can't make up for one
 that ran through the restore, as [Decisions](#decisions) explains.
 

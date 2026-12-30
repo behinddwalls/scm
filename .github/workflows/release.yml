@@ -24,10 +24,10 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - run: ./bazel test //...
-      - run: ./bazel build --stamp //cmd/scm/release
+      - run: ./bazel build --stamp //cli/scm/release
       - name: Check that scm says which version it is
         run: |
-          tar -xzf bazel-bin/cmd/scm/release/scm_Linux_x86_64.tar.gz -C "$RUNNER_TEMP" scm
+          tar -xzf bazel-bin/cli/scm/release/scm_Linux_x86_64.tar.gz -C "$RUNNER_TEMP" scm
           version=$("$RUNNER_TEMP/scm" --version)
           echo "$version"
           test "$version" = "scm version $GITHUB_REF_NAME"
@@ -36,4 +36,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
-          bazel-bin/cmd/scm/release/scm_*.tar.gz
+          bazel-bin/cli/scm/release/scm_*.tar.gz
