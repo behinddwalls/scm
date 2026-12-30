@@ -14,6 +14,8 @@ rule is: "The library owns behavior; the host owns integration."
 > `handler`. A client can also read what a store said, if the store has given its error an
 > API code ([#86](https://github.com/behinddwalls/scm/issues/86)) or refuses an upload or
 > a ref's name.
+>
+> [Search](search.md) is not built yet either ([#61](https://github.com/behinddwalls/scm/issues/61)).
 
 ## The parts
 
@@ -78,7 +80,7 @@ it calls a controller:
 
 | Access | Operations                                                                               |
 | ------ | ---------------------------------------------------------------------------------------- |
-| Read   | Download blobs, get and list changesets, list directories, read files, get and list refs |
+| Read   | Download blobs, get and list changesets, list directories, read and search files, get and list refs |
 | Write  | Also find missing blobs, upload blobs, create changesets, create refs, land              |
 | Import | Also everything of `c.Imports`, which records any author and date that it is given       |
 | Host   | Everything of `c.Recovery`. No client should reach it                                    |
@@ -149,7 +151,7 @@ stores. The host sets the time limit, and these calls are not measured.
 | `blobstore`        | Local disk, S3-compatible                        | Google Cloud Storage, Azure            |
 | `refstore`         | SQLite, Postgres                                 | MySQL, DynamoDB, S3 conditional writes |
 | Merging            | Refuse same-file edits. There is no contract yet | Line merge, then an AI resolver        |
-| Derived data       | Ancestry records. There is no contract yet       | Blame, search index                    |
+| Derived data       | Ancestry records, and text for [searching](search.md). There is no contract yet | Blame |
 | Metrics and traces | OpenTelemetry, or off                            | Any OpenTelemetry exporter             |
 
 Signing in, permissions, logs and the protocol have no contract, because the library

@@ -1,0 +1,169 @@
+# Search
+
+How `scm grep` finds text in a repository's files on the server, for someone without a
+full checkout, or an agent without any.
+
+> Not built yet ([#61](https://github.com/behinddwalls/scm/issues/61)). Until then, the
+> way to search a repository is to check it out.
+
+```sh
+scm grep 'TODO\(ada\)'                       # the changeset you have checked out
+scm grep -i --revision main 'retry' server   # only the folder server
+scm grep -F --repo project 'a.b()'           # plain text, with no checkout
+```
+
+It prints the path, line number and line of each match, and at the end the changeset that
+it searched. A checkout of only some folders still searches the whole changeset, unless
+you name a folder. Local edits are not searched.
+
+## What is searched
+
+One revision, which can be any changeset or ref, and all of it or one folder. The answer
+is complete for that changeset, except for text files over 1 MiB or with a line of over 64
+KiB, such as generated ones. They are skipped, and named in the answer. Binary files and
+symlinks are left out, as `git grep -I` does. A file is binary if there is a zero byte in
+its first 8,000 bytes, as in git.
+
+A pattern is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), or
+plain text, of at most 1,000 bytes. Each line is matched by itself. A line of over 1,000
+bytes is cut to the part around its first match.
+
+A pattern must not keep a server busy. The time that Go takes grows with the length of the
+text times the size of the compiled pattern, and a short pattern can be huge when
+compiled: 100 times `.{0,999}` in a row is over 100,000 instructions. Go also can't stop
+in the middle of a match. So there are three limits:
+
+- A regular expression that compiles to over 1,000 instructions is refused.
+- After each line, the server looks at the clock, and whether the caller is still there.
+  Because no line is over 64 KiB, that is at the latest after about a second.
+- All searches of a server together read records, make them and match on at most half of its
+  processor cores, or on one if it has only one. The others wait, and pass the turn on after
+  each file or second. A search that waits stops when its caller leaves.
+
+It is meant for repositories of up to about 100,000 files, or for a folder of that size in
+a larger one. There, a search takes seconds. A folder with many thousands of files
+directly in it is slower: after any change in it, all of them are read again.
+
+## How it works
+
+Reading each file by itself is too slow, because each is a call to the blob store. The
+server therefore keeps copies of the text of up to 100 files together, in **text
+records**. It reads all records of the folder and matches every line. There is no index of
+words.
+
+### Text records
+
+A record belongs to a directory, and its key has the ID of the directory's tree:
+
+| Directory                                      | What is stored                                                                                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Up to 100 files in it and all folders below it | `<repo>/derived/text/1/<tree ID>` has the text of them all                                                                                                               |
+| More than that                                 | `<repo>/derived/text/1/<tree ID>` only says that it is split. `<tree ID>.0`, `<tree ID>.1` and so on have the files directly in it, 100 each. Every folder in it has records of its own |
+
+A record is a format number and one compressed stream. For each file, it has the path from
+the directory, the size and the text. For a skipped file, it has only the path. The files
+directly in a folder come first, and then its folders, both by name. Answers come in the
+same order.
+
+The server reads a record as a stream and holds one file at a time, so that a record of
+100 large files doesn't fill its memory. It returns matches only once it has read the
+record to its end, where the checksum is. If a call has to stop in the middle of a record,
+it stops matching but still reads the rest. The next call reads the record again, and goes
+on matching at the line where the last one stopped. Text records don't go into the cache
+for trees and changesets, where they would push those out.
+
+A tree's ID stands for everything below it. So a record is never out of date, and two
+revisions share the records of all directories that are the same in both.
+
+### Making a record
+
+The first search that needs a record makes it. It counts the files below the directory by reading trees, and stops counting at
+101. It writes a record as a stream too. One call holds at most 32 files in memory for
+this, however many records it makes. Landing does nothing extra, older repositories need
+no migration, and records can be deleted at any time and are made again.
+
+After a land, only the directories that changed need new records. For example, a change to
+`server/refs/move.go` changes the trees of `server/refs`, `server` and the root. If
+`server` has over 100 files and `server/refs` has 20, the next search reads those 20 files
+again, and the files directly in `server` and in the root.
+
+### One call
+
+`SearchFiles` is a call of the `FileService`, and a method of the `Files` controller:
+
+| Request                                              | Response                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------- |
+| `repo`, `revision`, and `path` of a folder, or empty | `changeset_id`, which was searched                               |
+| `pattern`, `plain_text`, `ignore_case`               | `matches`: `path`, `line_number`, `line` as bytes, and `cut`     |
+| `page_size`, up to 1,000, and `page_token`           | `skipped_paths`, and `next_page_token`   |
+
+One call stops at `page_size` matches and skipped paths, after about 1,000 store calls, or
+after 5 seconds of work or 20 with waiting, and says where to continue. A page can be
+empty without being the last. The token holds the changeset, so that all pages search the
+same one even if the ref moves, and the file and line to go on from. A call that stops
+early keeps the records that it has made.
+
+A caller needs read access to the repository, which the host checks as for every other
+call.
+
+### When something fails
+
+| What fails                            | What happens                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| The pattern is not valid, or too large | A request error that says why                                                                                |
+| A record is missing                   | It is made                                                                                                   |
+| A record can't be stored              | The search still answers from the files it read. The metric of store calls has the failure                   |
+| A record can't be read as one         | `ErrDamaged`, which names the key. Deleting that object repairs it                                           |
+| A file is missing or damaged          | `ErrDamaged`, as when the file itself is read. No record is stored, and no answer leaves it out silently     |
+| The server is too old for the call    | `scm grep` says so                                                                                           |
+
+## How fast it is
+
+Tried with a prototype on the files of Kubernetes: 32,128 files with 255 MB of text. It
+ran on 4 processor cores, with 30 ms added to each blob store call and nothing cached. It
+leaves out reading the directories themselves. The slower searches kept all four cores
+busy, so they take up to twice as long with half of them.
+
+| Files in one record | Records | Time for a search | Files read again after 10 changesets, and after 100 |
+| ------------------- | ------- | ----------------- | --------------------------------------------------- |
+| 1                   | 31,101  | 30 seconds        | None                                                |
+| **100**             | 1,800   | 1.8 to 2.5 seconds | 800, and 6,600                                     |
+| 300                 | 916     | 0.9 to 2.6 seconds | 1,900, and 10,500                                  |
+| 1,000               | 359     | 0.4 to 2.4 seconds | 5,500, and 15,800                                  |
+
+The last column is the median over the newest 1,000 changesets of Kubernetes. The server
+reads about 1,000 files a second. So the first search of this repository takes about half
+a minute, and the next one after 10 landed changesets about a second longer than usual.
+The records take 39 MB, where the text files take 59 MB.
+
+## Decisions
+
+**Is an index needed?** Not of words, but the files have to be stored together. Reading
+them one by one is simplest and stores nothing, but takes 30 seconds each time for a
+repository like Kubernetes. An index of every three letters, as code search engines have,
+reads less for each search. It also needs a format of its own, a way to turn a pattern
+into a lookup, and for some patterns it doesn't help. Matching everything is exact for
+every pattern, with far less code.
+
+**Is it part of the server?** Yes. The other design was a separate program that follows
+`main` through the API and keeps an index on its disk, such as
+[Zoekt](https://github.com/sourcegraph/zoekt). That is the better choice beyond the size
+above, and anyone can run it. But it has a disk to look after, its own access checks, and
+an answer that is only as new as its last update. In the server, a search uses the same
+stores and access checks as reading a file, and any server can answer it.
+
+**Only the newest revision, or any?** Any. Records belong to directories and not to
+revisions, so this costs nothing extra to build, and an agent can search exactly what it
+is working on.
+
+**Why up to 100 files in a record?** The table shows both sides: larger records make a
+search faster, but more files have to be read again after each change.
+
+**What does it cost to store?** A second copy of the text, and a new copy of a changed
+directory's text for each version that someone searches. Nothing deletes old ones until
+[#49](https://github.com/behinddwalls/scm/issues/49) is built. Then, any text record may
+be deleted at any time. Someone with read access can cause these writes, but only with
+what is already in the repository.
+
+**Why pages and not one long stream?** The history of a file works the same way, a proxy
+can't cut off a long call halfway, and each page tells the client what has been searched.
