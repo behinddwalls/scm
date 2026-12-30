@@ -13,7 +13,10 @@ nogo(
 config_setting(
     name = "stamped",
     values = {"stamp": "1"},
-    visibility = ["//cmd:__subpackages__"],
+    visibility = [
+        "//cmd:__subpackages__",
+        "//example:__subpackages__",
+    ],
 )
 
 [

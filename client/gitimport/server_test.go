@@ -13,8 +13,8 @@ import (
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/client/remote"
+	"github.com/behinddwalls/scm/handler/handlertest"
 	"github.com/behinddwalls/scm/object"
-	"github.com/behinddwalls/scm/server/servertest"
 )
 
 const (
@@ -35,10 +35,10 @@ type server struct {
 
 func newServer(t *testing.T) *server {
 	t.Helper()
-	o := servertest.Options(t)
-	o.MaxBlobSize = testMaxBlobSize
+	o := handlertest.NewOptions(t)
+	o.Repo.MaxBlobSize = testMaxBlobSize
 	s := &server{t: t}
-	s.client = remote.New(&http.Client{Transport: s}, servertest.Start(t, o), servertest.Token)
+	s.client = remote.New(&http.Client{Transport: s}, handlertest.Start(t, o), handlertest.Token)
 	return s
 }
 

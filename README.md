@@ -4,29 +4,63 @@ An experimental, server-first version control system. File contents and the
 log live in a blob store such as S3, and a small database decides which
 changeset each ref points to.
 
-This is early work. [docs/design.md](docs/design.md) explains how it works and
-why. What exists so far:
+scm is a Go library. You bring the stores, the access rules, the logs and the
+metrics, and run the result in a server of your own. The
+[example server](example/scm-server) shows one way to wire it, with the stores
+that come with scm.
 
-- `api/scm/v1/scm.proto`: the server's API, and the best place to start
-  reading.
-- `object`: the immutable objects (blobs, trees and changesets), their IDs and
-  their encoding.
-- `extension/blobstore`: the contract for storing those objects, implementations
-  for local disk and S3, and the tests every implementation must pass.
+This is early work, and the Go packages may change until version 1.
+[docs/design.md](docs/design.md) explains how it works and why.
+
+**The library**
+
+- `repo`: the version control itself: changesets, landing, history, git import and
+  recovery. It works without HTTP.
+- `handler`: the API as an `http.Handler`, on top of `repo`.
+  `handler/handlertest` runs it in tests.
+- `extension/blobstore`: the contract for storing files and the log,
+  implementations for local disk and S3, and the tests every implementation must
+  pass.
 - `extension/refstore`: the same for refs, with SQLite and Postgres
   implementations.
 - `extension/auth`: the contract for who may do what, with access tokens from a
   fixed list.
-- `internal/repo`: the version control itself: changesets, landing, history and
-  git import.
-- `server`: serves the API on top of any stores. `server/servertest` runs it in
-  tests.
-- `cmd/scm-server`: the server program, and the only place that picks the
-  stores.
+- `object`: the immutable objects (blobs, trees and changesets), their IDs and
+  their encoding.
+- `api/scm/v1/scm.proto`: the API, and the best place to start reading.
+
+**What uses it**
+
+- `example/scm-server`: a server, and the only place that picks the stores.
 - `cmd/scm` and `client`: the command line client. `scm --help`
   lists its commands.
 - `client/gitimport`: copies a git repository's history to a server, one
   changeset for each commit.
+
+## Building a server with it
+
+```go
+repos, err := repo.NewService(repo.Options{
+	Blobs: blobs, // your blobstore.Factory and refstore.Factory, which return
+	Refs:  refs,  // the stores of a repository
+	Tracers: tracers, Meters: meters, // OpenTelemetry's, or leave them out
+})
+// ...
+api, err := handler.New(handler.Options{
+	Repos:  repos,
+	Auth:   auth,   // your auth.Provider
+	Logger: logger, // a *slog.Logger, with any handler behind it
+	Tracers: tracers, Meters: meters,
+})
+// ...
+mux.Handle("/", api) // in a server of your own
+```
+
+The easiest start is to copy [example/scm-server](example/scm-server) into your
+repository, without `services_test.go`, and change what you need. What the library
+leaves to you is all there: settings, listening, health checks,
+stopping, where logs and telemetry go, and recovering refs after a
+[backup](example/scm-server/README.md#backups) is restored.
 
 ## Trying it out
 
@@ -37,10 +71,10 @@ make try      # starts a server, makes a first change on it, and opens a shell
 make stop     # stops the server, and keeps its data
 ```
 
-`make try` shows each `scm` command as it runs it. The shell it opens is in a
-checkout, where `scm` works, so you can go on from there. `make start` starts the
-server alone, `make url` prints its address, `make logs` follows its log, and
-`make reset` deletes its data.
+This runs the [example server](example/scm-server). `make try` shows each `scm`
+command as it runs it. The shell it opens is in a checkout, where `scm` works, so
+you can go on from there. `make start` starts the server alone, `make url` prints
+its address, `make logs` follows its log, and `make reset` deletes its data.
 
 This server is like a larger one: it keeps refs in Postgres and everything else
 in S3, for which [SeaweedFS](https://github.com/seaweedfs/seaweedfs) stands in.
@@ -48,86 +82,6 @@ Docker picks free ports for those two. The server gets a free port the first tim
 and keeps it in `.env`, so that a login keeps working. If something else has
 taken that port since, remove the `SCM_PORT` line there, and start again. To
 choose the ports, set `SCM_PORT`, `SCM_POSTGRES_PORT` or `SCM_S3_PORT`.
-
-## Running a server
-
-```sh
-./bazel run --stamp //cmd/scm-server:load   # builds the image for Docker
-
-export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
-docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
-  -e SCM_ADMIN_TOKEN -e SCM_ADMIN_NAME='Your Name' -e SCM_ADMIN_EMAIL=you@example.com \
-  scm-server
-```
-
-Keep the token, because clients log in with it. This server stores everything
-in the `scm-data` volume, using SQLite and plain files. It runs as user 65532,
-so if you mount a folder in place of the volume, that user must be able to write
-to it.
-
-`GET /readyz` answers 200 while the server and its stores work. Inside the
-container, `scm-server healthcheck` asks the same. The image itself doesn't name
-a health check, because its format, OCI, has no place for one.
-[compose.yaml](compose.yaml) shows how to set it.
-
-To update a server that uses Postgres, stop every server, run
-`scm-server migrate` with the new version, and start them again. `make start`
-does that for the one it runs. SQLite needs no such step.
-
-`docker run --rm scm-server help` lists all settings. To run without Docker, use
-`./bazel run //cmd/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
-
-The server speaks plain HTTP, so put a proxy with TLS in front of it before you
-let it listen on a network.
-
-The admin token may do everything. To give others their own, point
-`SCM_TOKENS_FILE` at a file like this one, and restart the server when it
-changes:
-
-```json
-[
-  {
-    "sha256": "<hash of the token>",
-    "name": "Ada",
-    "email": "ada@example.com",
-    "access": "write",
-    "repos": ["*"]
-  }
-]
-```
-
-`printf %s "$TOKEN" | sha256sum` prints the hash. `access` is `read`, `write` or
-`import`, and each includes the ones before it.
-
-To send traces and metrics to an OpenTelemetry collector, set
-`OTEL_EXPORTER_OTLP_ENDPOINT`. Every API call and every storage call is timed,
-and `scm.land.attempts` counts lands by their result.
-
-### Backups
-
-Back up the blob store and the database. The blob store must never be older than
-the database, so copy the database first.
-
-If you restore the database alone, it lacks the newest moves of each ref, and
-the server refuses to land until they are back. The log in the blob store still
-has them:
-
-1. Stop every server that uses the database.
-2. Restore the database. With Postgres, run `scm-server migrate` next, because
-   the backup may come from an older version.
-3. For every ref you know of, run `scm-server recover <repo> <ref>` with the
-   server's settings. That includes refs made after the backup, and the `git/`
-   ones that importing makes. For the server that `make start` runs, that is:
-
-   ```sh
-   ./bazel run //tools:compose -- --project-directory "$PWD" \
-     run --rm scm-server recover <repo> <ref>
-   ```
-
-4. Start the servers again.
-
-If a standby can take over from the database, replicate to it synchronously.
-Otherwise a move that it lacks may not be in the log yet, and goes unnoticed.
 
 ## Development
 
@@ -139,7 +93,7 @@ it. The first build takes a few minutes, and later ones only redo what changed.
 ```sh
 ./bazel build //...                    # everything, checked as "go vet" would
 ./bazel test //...                     # all tests, with the race detector
-./bazel test //internal/repo:repo_test # the tests of one package
+./bazel test //repo:repo_test          # the tests of one package
 ./bazel run //cmd/scm -- --help        # a program, with its arguments
 ```
 
@@ -223,11 +177,8 @@ func TestStore(t *testing.T) {
 }
 ```
 
-To run a server with it, make a copy of this repository and return your store
-from the factory in `cmd/scm-server/stores.go`. You can also write a small
-server program in a repository of your own, as
-[the design doc](docs/design.md#adding-your-own) shows. That one has no
-`recover` command yet, which [restoring a backup](#backups) may need.
+Then return it from a factory in your server. In a copy of the example, that is in
+`stores.go`.
 
 ## Licence
 
