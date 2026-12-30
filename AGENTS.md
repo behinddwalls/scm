@@ -3,7 +3,7 @@
 scm is a server-first version control system in Go. [README.md](README.md) lists
 the packages and says how to run everything. [docs/design.md](docs/design.md)
 explains how it works and why. Read the part about landing before you change
-`internal/repo`.
+`repo`.
 
 ## Check your work
 
@@ -36,8 +36,7 @@ These settle a choice that the rules below don't cover.
   brings the listener, settings, stores, auth, log output and telemetry exporters.
   Library code never reads an environment variable, opens a port or picks an
   implementation. Our server is an example to copy and not a product. Only the `scm`
-  client is released. [Issue 84](https://github.com/behinddwalls/scm/issues/84) moves
-  the code to this.
+  client is released.
 - **RFCs describe the final state.** There is one for each component or feature that
   someone may want to learn about by itself, with the decisions behind it. A small issue
   gets none, and rollout plans and follow-up work go in issues.
@@ -55,15 +54,17 @@ These settle a choice that the rules below don't cover.
 
 ## What depends on what
 
-`//test/dependencies` checks the first three.
+`//test/dependencies` checks the first four.
 
 - `object` imports nothing else from this module.
-- `internal/repo` and `server` know the storage contracts, never an
-  implementation. Only `cmd/scm-server` picks implementations. Tests may use
-  them.
+- `repo` and `handler` know the storage contracts, never an implementation, and
+  `repo` knows nothing of `handler` or the API. Only `example/scm-server` picks
+  implementations. Tests may use them.
+- `example/scm-server` imports nothing under `internal` outside tests, so that
+  anyone can copy it.
 - The client talks to the server through the API in `api` alone. It may share
-  `object`, but never imports `server` or `internal/repo` outside tests.
-- `internal/repo` returns its own errors. `server/errors.go` alone turns them
+  `object`, but never imports `handler` or `repo` outside tests.
+- `repo` returns its own errors. `handler/errors.go` alone turns them
   into API codes and decides what a client may read. An error from storage can
   hold addresses and keys, so it goes to the log and not to the client.
 
@@ -183,6 +184,8 @@ of blobs. Say what you add in the contract's comments, and test it in
 
 - Write checks and tools in Go, or in Python if Go won't do, and not in shell. Only what
   has to run before there is a Go toolchain, such as `./bazel`, stays a shell script.
+- A linter goes in `tools/linter/<name>`. Any other tool gets a folder in `tools` that is
+  named after what it does, such as `tools/fuzz`.
 - Comments say what a reader can't see in the code, such as why something is
   done, in plain and full sentences.
 - Test behavior through the package's own functions. Never skip or weaken a test

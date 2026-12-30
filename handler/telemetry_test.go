@@ -1,4 +1,4 @@
-package server_test
+package handler_test
 
 import (
 	"net/http"
@@ -16,7 +16,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
-	"github.com/behinddwalls/scm/server"
+	"github.com/behinddwalls/scm/handler/handlertest"
 )
 
 // TestTelemetry checks that one land shows up in the client's own trace with
@@ -25,13 +25,11 @@ func TestTelemetry(t *testing.T) {
 	ctx := t.Context()
 	spans, reader := tracetest.NewSpanRecorder(), metric.NewManualReader()
 	o := options(t)
-	o.Tracers = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
-	o.Meters = metric.NewMeterProvider(metric.WithReader(reader))
-	s, err := server.New(o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := httptest.NewServer(s)
+	tracers := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+	meters := metric.NewMeterProvider(metric.WithReader(reader))
+	o.Repo.Tracers, o.Repo.Meters = tracers, meters
+	o.Handler.Tracers, o.Handler.Meters = tracers, meters
+	h := httptest.NewServer(handlertest.New(t, o))
 	c := connectTo(h.URL, "writer")
 	if _, err := c.UploadBlobs(ctx, connect.NewRequest(&scmv1.UploadBlobsRequest{Repo: "demo", Contents: [][]byte{nil}})); err != nil {
 		t.Fatal(err)

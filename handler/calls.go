@@ -1,4 +1,4 @@
-package server
+package handler
 
 import (
 	"context"
@@ -10,17 +10,17 @@ import (
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/refstore"
-	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/repo"
 )
 
 // ServerService
 
-func (s *Server) GetInfo(ctx context.Context, _ *connect.Request[scmv1.GetInfoRequest]) (*connect.Response[scmv1.GetInfoResponse], error) {
+func (s *service) GetInfo(ctx context.Context, _ *connect.Request[scmv1.GetInfoRequest]) (*connect.Response[scmv1.GetInfoResponse], error) {
 	caller := callOf(ctx).caller
 	return connect.NewResponse(&scmv1.GetInfoResponse{
 		Version:     s.options.Version,
-		MaxBlobSize: s.options.MaxBlobSize,
+		MaxBlobSize: s.options.Repos.MaxBlobSize(),
 		UserName:    caller.Name,
 		UserEmail:   caller.Email,
 	}), nil
@@ -28,7 +28,7 @@ func (s *Server) GetInfo(ctx context.Context, _ *connect.Request[scmv1.GetInfoRe
 
 // ChangesetService
 
-func (s *Server) CreateChangeset(ctx context.Context, req *connect.Request[scmv1.CreateChangesetRequest]) (*connect.Response[scmv1.CreateChangesetResponse], error) {
+func (s *service) CreateChangeset(ctx context.Context, req *connect.Request[scmv1.CreateChangesetRequest]) (*connect.Response[scmv1.CreateChangesetResponse], error) {
 	r, by, err := s.open(ctx, req.Msg.Repo, auth.Write)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *Server) CreateChangeset(ctx context.Context, req *connect.Request[scmv1
 	return connect.NewResponse(&scmv1.CreateChangesetResponse{Changeset: changesetProto(id, c)}), nil
 }
 
-func (s *Server) GetChangeset(ctx context.Context, req *connect.Request[scmv1.GetChangesetRequest]) (*connect.Response[scmv1.GetChangesetResponse], error) {
+func (s *service) GetChangeset(ctx context.Context, req *connect.Request[scmv1.GetChangesetRequest]) (*connect.Response[scmv1.GetChangesetResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (s *Server) GetChangeset(ctx context.Context, req *connect.Request[scmv1.Ge
 	return connect.NewResponse(&scmv1.GetChangesetResponse{Changeset: changesetProto(id, c)}), nil
 }
 
-func (s *Server) ListHistory(ctx context.Context, req *connect.Request[scmv1.ListHistoryRequest]) (*connect.Response[scmv1.ListHistoryResponse], error) {
+func (s *service) ListHistory(ctx context.Context, req *connect.Request[scmv1.ListHistoryRequest]) (*connect.Response[scmv1.ListHistoryResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (s *Server) ListHistory(ctx context.Context, req *connect.Request[scmv1.Lis
 	return connect.NewResponse(&scmv1.ListHistoryResponse{Changesets: historyProto(ids, changesets), NextPageToken: next.String()}), nil
 }
 
-func (s *Server) ListFileHistory(ctx context.Context, req *connect.Request[scmv1.ListFileHistoryRequest]) (*connect.Response[scmv1.ListFileHistoryResponse], error) {
+func (s *service) ListFileHistory(ctx context.Context, req *connect.Request[scmv1.ListFileHistoryRequest]) (*connect.Response[scmv1.ListFileHistoryResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ const (
 	maxTreesSize = maxMessageSize / 2
 )
 
-func (s *Server) GetTrees(ctx context.Context, req *connect.Request[scmv1.GetTreesRequest]) (*connect.Response[scmv1.GetTreesResponse], error) {
+func (s *service) GetTrees(ctx context.Context, req *connect.Request[scmv1.GetTreesRequest]) (*connect.Response[scmv1.GetTreesResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func (s *Server) GetTrees(ctx context.Context, req *connect.Request[scmv1.GetTre
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) ListDirectory(ctx context.Context, req *connect.Request[scmv1.ListDirectoryRequest]) (*connect.Response[scmv1.ListDirectoryResponse], error) {
+func (s *service) ListDirectory(ctx context.Context, req *connect.Request[scmv1.ListDirectoryRequest]) (*connect.Response[scmv1.ListDirectoryResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -185,7 +185,7 @@ func (s *Server) ListDirectory(ctx context.Context, req *connect.Request[scmv1.L
 
 // RefService
 
-func (s *Server) GetRef(ctx context.Context, req *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {
+func (s *service) GetRef(ctx context.Context, req *connect.Request[scmv1.GetRefRequest]) (*connect.Response[scmv1.GetRefResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func (s *Server) GetRef(ctx context.Context, req *connect.Request[scmv1.GetRefRe
 	return connect.NewResponse(&scmv1.GetRefResponse{Ref: refProto(ref)}), nil
 }
 
-func (s *Server) ListRefs(ctx context.Context, req *connect.Request[scmv1.ListRefsRequest]) (*connect.Response[scmv1.ListRefsResponse], error) {
+func (s *service) ListRefs(ctx context.Context, req *connect.Request[scmv1.ListRefsRequest]) (*connect.Response[scmv1.ListRefsResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Read)
 	if err != nil {
 		return nil, err
@@ -217,7 +217,7 @@ func (s *Server) ListRefs(ctx context.Context, req *connect.Request[scmv1.ListRe
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) CreateRef(ctx context.Context, req *connect.Request[scmv1.CreateRefRequest]) (*connect.Response[scmv1.CreateRefResponse], error) {
+func (s *service) CreateRef(ctx context.Context, req *connect.Request[scmv1.CreateRefRequest]) (*connect.Response[scmv1.CreateRefResponse], error) {
 	r, by, err := s.open(ctx, req.Msg.Repo, auth.Write)
 	if err != nil {
 		return nil, err
@@ -233,7 +233,7 @@ func (s *Server) CreateRef(ctx context.Context, req *connect.Request[scmv1.Creat
 	return connect.NewResponse(&scmv1.CreateRefResponse{Ref: refProto(ref)}), nil
 }
 
-func (s *Server) Land(ctx context.Context, req *connect.Request[scmv1.LandRequest]) (*connect.Response[scmv1.LandResponse], error) {
+func (s *service) Land(ctx context.Context, req *connect.Request[scmv1.LandRequest]) (*connect.Response[scmv1.LandResponse], error) {
 	r, by, err := s.open(ctx, req.Msg.Repo, auth.Write)
 	if err != nil {
 		return nil, err
@@ -269,7 +269,7 @@ func importedProto(gitCommit string, id object.ID) *scmv1.ImportedCommit {
 	return &scmv1.ImportedCommit{GitCommit: gitCommit, ChangesetId: id.String()}
 }
 
-func (s *Server) FindImportedCommits(ctx context.Context, req *connect.Request[scmv1.FindImportedCommitsRequest]) (*connect.Response[scmv1.FindImportedCommitsResponse], error) {
+func (s *service) FindImportedCommits(ctx context.Context, req *connect.Request[scmv1.FindImportedCommitsRequest]) (*connect.Response[scmv1.FindImportedCommitsResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Import)
 	if err != nil {
 		return nil, err
@@ -290,7 +290,7 @@ func (s *Server) FindImportedCommits(ctx context.Context, req *connect.Request[s
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) ImportCommits(ctx context.Context, req *connect.Request[scmv1.ImportCommitsRequest]) (*connect.Response[scmv1.ImportCommitsResponse], error) {
+func (s *service) ImportCommits(ctx context.Context, req *connect.Request[scmv1.ImportCommitsRequest]) (*connect.Response[scmv1.ImportCommitsResponse], error) {
 	r, _, err := s.open(ctx, req.Msg.Repo, auth.Import)
 	if err != nil {
 		return nil, err
@@ -324,7 +324,7 @@ func (s *Server) ImportCommits(ctx context.Context, req *connect.Request[scmv1.I
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) FinishImport(ctx context.Context, req *connect.Request[scmv1.FinishImportRequest]) (*connect.Response[scmv1.FinishImportResponse], error) {
+func (s *service) FinishImport(ctx context.Context, req *connect.Request[scmv1.FinishImportRequest]) (*connect.Response[scmv1.FinishImportResponse], error) {
 	r, by, err := s.open(ctx, req.Msg.Repo, auth.Import)
 	if err != nil {
 		return nil, err

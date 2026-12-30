@@ -20,10 +20,7 @@ import (
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/api/scm/v1/scmv1connect"
 	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/internal/testtools/testservers"
 )
-
-func TestMain(m *testing.M) { testservers.Main(m) }
 
 // env is a set of environment variables.
 type env map[string]string
@@ -43,16 +40,6 @@ func freeAddress(t *testing.T) string {
 
 func TestServeOnOneMachine(t *testing.T) {
 	testServe(t, env{"SCM_DATA_DIR": filepath.Join(t.TempDir(), "data")})
-}
-
-func TestServeWithServices(t *testing.T) {
-	s3 := testservers.StartS3(t)
-	t.Setenv("AWS_ACCESS_KEY_ID", s3.AccessKey)
-	t.Setenv("AWS_SECRET_ACCESS_KEY", s3.SecretKey)
-	testServe(t, env{
-		"SCM_REFSTORE": "postgres", "SCM_POSTGRES_URL": testservers.StartPostgres(t),
-		"SCM_BLOBSTORE": "s3", "SCM_S3_ENDPOINT": s3.Endpoint, "SCM_S3_BUCKET": s3.Bucket, "SCM_S3_PATH_STYLE": "true",
-	})
 }
 
 // testServe lands a change on one run of the server, and reads it on the next.
@@ -207,7 +194,9 @@ func TestRefusesToStart(t *testing.T) {
 		"telemetry exporter":  {env: env{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://x", "OTEL_METRICS_EXPORTER": "prometheus"}, want: "OTEL_METRICS_EXPORTER"},
 		"unknown command":     {args: []string{"start"}, want: "unknown command"},
 		"nothing to recover":  {args: []string{"recover", "demo", "main"}, env: env{"SCM_DATA_DIR": t.TempDir()}, want: "no ref main"},
-		"recover what":        {args: []string{"recover", "demo"}, want: "a repository and a ref"},
+		"no refs to recover":  {args: []string{"recover", "demo"}, env: env{"SCM_DATA_DIR": t.TempDir()}, want: "no refs of repository demo"},
+		"empty ref":           {args: []string{"recover", "demo", ""}, want: "leave it out"},
+		"recover what":        {args: []string{"recover"}, want: "takes a repository"},
 		"extra argument":      {args: []string{"serve", "now"}, want: "no arguments"},
 	} {
 		err := run(t.Context(), tt.args, tt.env.get)

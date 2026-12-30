@@ -1,4 +1,4 @@
-package server
+package handler
 
 import (
 	"context"
@@ -11,8 +11,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/behinddwalls/scm/extension/auth"
-	"github.com/behinddwalls/scm/internal/repo"
 	"github.com/behinddwalls/scm/object"
+	"github.com/behinddwalls/scm/repo"
 )
 
 // requestErrors are the kinds of errors that say what is wrong with a request.
