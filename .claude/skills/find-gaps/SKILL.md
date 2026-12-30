@@ -104,7 +104,7 @@ A finding needs one of these:
 
 That another system has a feature is not evidence. Neither is that it would be nice.
 
-Then drop a finding if the design leaves it out on purpose and nothing new speaks against that, or if nobody would notice it was fixed. Rank the rest by what it costs the user and how often, and only then by how much work the fix is. Lost or wrong data always comes first, and then what would stop a monorepo from using scm. Merge findings with the same cause. Keep the five best, and name the others in one line each.
+Then drop a finding if the design leaves it out on purpose and nothing new speaks against that, or if nobody would notice it was fixed. Rank the rest by what it costs the user and how often, and only then by how much work the fix is. Lost or wrong data always comes first, and then what would stop a monorepo from using scm. Merge findings with the same cause. Keep the five best, and name the others in one line each. A finding that someone could use to attack a server is never one of those others: it always gets a number, even as a sixth, and step 5 says how to report it.
 
 ## 5. Propose
 
