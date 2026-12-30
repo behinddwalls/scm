@@ -1,9 +1,10 @@
 # Working on scm
 
 scm is a server-first version control system in Go. [README.md](README.md) lists
-the packages and says how to run everything. [docs/design.md](docs/design.md)
-explains how it works and why. Read the part about landing before you change
-`repo`.
+the packages and says how to run everything.
+[docs/Architecture.md](docs/Architecture.md) shows how it works at a high level, and
+links to an RFC for each part. Read [the one on landing](docs/rfc/landing.md) before you
+change `repo`.
 
 ## Check your work
 
@@ -97,10 +98,21 @@ starts in the RFC of its component or feature, `docs/rfc/<name>.md`, or in a new
 there is none. No RFC is named after an issue. The design is merged before anyone writes
 the code.
 
-An RFC captures the problem, the design and the decisions, with the options and the
-reason for each. What has to keep working with older versions and stored data is
-part of the design. `docs/design.md` says how scm works today, so it changes with the
-code and not with the RFC.
+An issue that leaves only a small choice needs no RFC. Its pull request gives the reason
+for the choice, and corrects the RFC if a detail in it changes.
+
+An RFC describes how its part of scm works in the end, and why, for someone who wants to
+learn about it:
+
+- **Edit, don't append.** Rewrite what changes as if it had always been so, and replace a
+  decision that no longer holds. Give the options and the reason for each decision. Git
+  has the history, and the issue has the problem.
+- **Say what has to keep working** with older versions and stored data.
+- **Mark what isn't built.** Such a part starts with a line that names the issue and says
+  how it works until then. The pull request that builds it removes the line. A limit that
+  scm has today may link the issue about it, but plans stay in the issue.
+- **Say it once.** `docs/Architecture.md` shows the whole at a high level and links to
+  every RFC. It leaves the details to them.
 
 A significant design also waits for the approval of Preetam (`behinddwalls` on GitHub).
 That is Preetam's own comment `approve <commit>` on the RFC's pull request, which no agent
@@ -193,4 +205,4 @@ of blobs. Say what you add in the contract's comments, and test it in
 - Commit titles say what the change does, like "Limit how long one land can hold
   up the others".
 - One pull request makes one change, along with its tests. If it changes how scm
-  works or is run, it updates `docs/design.md` or the README too.
+  works or is run, it updates the RFC, `docs/Architecture.md` or the README too.

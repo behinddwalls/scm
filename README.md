@@ -10,7 +10,8 @@ metrics, and run the result in a server of your own. The
 that come with scm.
 
 This is early work, and the Go packages may change until version 1.
-[docs/design.md](docs/design.md) explains how it works and why.
+[docs/Architecture.md](docs/Architecture.md) explains how it works as a whole, and links
+to an RFC for each part.
 
 **The library**
 
@@ -178,7 +179,8 @@ func TestStore(t *testing.T) {
 ```
 
 Then return it from a factory in your server. In a copy of the example, that is in
-`stores.go`.
+`stores.go`. [The RFC on stores](docs/rfc/stores.md) says what the contracts ask for,
+and why.
 
 ## Licence
 
