@@ -1,13 +1,17 @@
-// Command scm-server is the server for scm. This package is the only place that
-// knows which stores there are. To use one of your own, change stores.go in a
-// copy of this repository. The package can't be copied out of it, because it
-// uses an internal one.
+// Command scm-server is an example of a server that is built with scm. It reads
+// settings from the environment, picks stores and an auth provider, and serves the
+// API with JSON logs, telemetry and health checks.
+//
+// To run a server of your own, copy this folder into your repository and change
+// what you need, such as stores.go to use a store of yours. It imports nothing
+// that your code can't, except in services_test.go, which you leave out.
 package main
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,11 +25,11 @@ import (
 
 	"github.com/behinddwalls/scm/extension/auth"
 	"github.com/behinddwalls/scm/extension/auth/static"
-	"github.com/behinddwalls/scm/internal/repo"
-	"github.com/behinddwalls/scm/server"
+	"github.com/behinddwalls/scm/handler"
+	"github.com/behinddwalls/scm/repo"
 )
 
-// version is set when a release is built.
+// version is set by building with --stamp.
 var version = ""
 
 func main() {
@@ -42,8 +46,8 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	if len(args) > 0 {
 		command = args[0]
 	}
-	if command == "recover" && len(args) != 3 {
-		return errors.New("recover takes a repository and a ref, such as scm-server recover project main")
+	if command == "recover" && len(args) != 2 && len(args) != 3 {
+		return errors.New("recover takes a repository, and a ref unless it is for all of them, such as scm-server recover project main")
 	}
 	if command != "recover" && len(args) > 1 {
 		return fmt.Errorf("%s takes no arguments, and settings come from the environment (see scm-server help)", command)
@@ -68,7 +72,13 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 	case "healthcheck":
 		return healthcheck(ctx, c)
 	case "recover":
-		return recoverRef(ctx, c, args[1], args[2])
+		ref := ""
+		if len(args) == 3 {
+			if ref = args[2]; ref == "" {
+				return errors.New("the ref to recover is empty; leave it out to recover all of them")
+			}
+		}
+		return recoverRefs(ctx, c, os.Stdout, args[1], ref)
 	}
 	return fmt.Errorf("unknown command %q (see scm-server help)", command)
 }
@@ -104,7 +114,11 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer t.stop(logger)
 
-	s, err := server.New(server.Options{Blobs: blobs, Refs: refs, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
+	repos, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs, Tracers: t.tracers, Meters: t.meters})
+	if err != nil {
+		return err
+	}
+	api, err := handler.New(handler.Options{Repos: repos, Auth: tokens, Logger: logger, Version: buildVersion(), Tracers: t.tracers, Meters: t.meters})
 	if err != nil {
 		return err
 	}
@@ -113,7 +127,9 @@ func serve(ctx context.Context, c config, logger *slog.Logger) error {
 		return err
 	}
 	logger.Info("serving", "address", l.Addr().String(), "version", buildVersion(), "refstore", c.refStore, "blobstore", c.blobStore, "traces", c.traces, "metrics", c.metrics)
-	err = s.Run(ctx, l)
+	// All repositories share the same stores, so any name will do.
+	ready := func(ctx context.Context) error { return repos.Ready(ctx, "ready") }
+	err = serveAPI(ctx, l, api, ready, logger)
 	logger.Info("stopped", "error", err)
 	return err
 }
@@ -147,9 +163,9 @@ func newAuth(c config) (auth.Provider, error) {
 	return static.New(tokens)
 }
 
-// recoverRef moves a ref to the end of its log, after its database was restored
-// from a backup.
-func recoverRef(ctx context.Context, c config, repoName, ref string) error {
+// recoverRefs moves one ref of a repository to the end of its log, or all refs if
+// ref is empty, after their database was restored from a backup.
+func recoverRefs(ctx context.Context, c config, w io.Writer, repoName, ref string) error {
 	blobs, err := newBlobs(ctx, c)
 	if err != nil {
 		return err
@@ -159,26 +175,41 @@ func recoverRef(ctx context.Context, c config, repoName, ref string) error {
 		return err
 	}
 	defer closeRefs()
-	service, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs})
+	repos, err := repo.NewService(repo.Options{Blobs: blobs, Refs: refs})
 	if err != nil {
 		return err
 	}
-	r, err := service.Repo(repoName)
+	r, err := repos.Repo(repoName)
 	if err != nil {
 		return err
 	}
-	from, to, err := r.Recover(ctx, ref)
+	if ref != "" {
+		from, to, err := r.Recover(ctx, ref)
+		if err != nil {
+			return err
+		}
+		printRecovery(w, repo.Recovery{Ref: ref, From: from, To: to})
+		return nil
+	}
+	all, err := r.RecoverAll(ctx)
+	for _, one := range all {
+		printRecovery(w, one)
+	}
+	if len(all) > 0 {
+		fmt.Fprintf(w, "Refs made after the backup are not in this list. For each of them, run: scm-server recover %s <ref>\n", repoName)
+	}
+	return err
+}
+
+func printRecovery(w io.Writer, r repo.Recovery) {
 	switch {
-	case err != nil:
-		return err
-	case to == 0:
-		return fmt.Errorf("repository %s has no ref %s, and no log of one", repoName, ref)
-	case from == to:
-		fmt.Printf("%s was already at the end of its log, version %d\n", ref, to)
+	case r.Err != nil:
+		fmt.Fprintf(w, "%s was not recovered: %v\n", r.Ref, r.Err)
+	case r.From == r.To:
+		fmt.Fprintf(w, "%s was already at the end of its log, version %d\n", r.Ref, r.To)
 	default:
-		fmt.Printf("%s moved from version %d to %d\n", ref, from, to)
+		fmt.Fprintf(w, "%s moved from version %d to %d\n", r.Ref, r.From, r.To)
 	}
-	return nil
 }
 
 // healthcheck lets a container that has no shell or curl check itself.
