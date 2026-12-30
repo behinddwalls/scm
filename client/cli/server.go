@@ -61,10 +61,13 @@ func (a *App) path(name string) string {
 	return filepath.Join(a.Dir, name)
 }
 
-// ignorePatterns returns the user's own patterns, for files that no checkout
-// should pick up, such as those of an editor.
+// ignoreFile is where the user's own patterns are, for files that no checkout
+// should pick up, such as those of an editor. It need not exist.
+func (a *App) ignoreFile() string { return filepath.Join(a.ConfigDir, "ignore") }
+
+// ignorePatterns returns what is in the ignoreFile.
 func (a *App) ignorePatterns() ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(a.ConfigDir, "ignore"))
+	b, err := os.ReadFile(a.ignoreFile())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
