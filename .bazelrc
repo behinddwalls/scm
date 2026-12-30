@@ -2,6 +2,9 @@
 common --incompatible_strict_action_env
 # The compiler comes from MODULE.bazel, so never look for one on the machine.
 common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# Nor use the one that apple_support brings along. On a Mac, Bazel would pick it to
+# build for the other kind of Mac, and it fails to load.
+common --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
 # There is no C++ here, so don't spend minutes on building its library.
 common --@llvm//config:nostdlibxx
 # go.mod decides which version of a Go module is used.
