@@ -4,7 +4,7 @@ go_test(
     name = "e2e_test",
     srcs = ["e2e_test.go"],
     data = [
-        "//cmd/scm",
+        "//cli/scm",
         "//example/scm-server:compose.yaml",
         "//example/scm-server:load",
         "//tools:compose",
@@ -26,10 +26,10 @@ go_test(
         "composeFile": "$(rlocationpath //example/scm-server:compose.yaml)",
         "composePath": "$(rlocationpath //tools:compose)",
         "loadPath": "$(rlocationpath //example/scm-server:load)",
-        "scmPath": "$(rlocationpath //cmd/scm)",
+        "scmPath": "$(rlocationpath //cli/scm)",
     },
     deps = [
-        "//internal/testtools",
-        "//internal/testtools/testgit",
+        "//test/testutil",
+        "//test/testutil/testgit",
     ],
 )

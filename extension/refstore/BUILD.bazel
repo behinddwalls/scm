@@ -1,9 +1,0 @@
-load("@rules_go//go:def.bzl", "go_library")
-
-go_library(
-    name = "refstore",
-    srcs = ["refstore.go"],
-    importpath = "github.com/behinddwalls/scm/extension/refstore",
-    visibility = ["//visibility:public"],
-    deps = ["//object"],
-)

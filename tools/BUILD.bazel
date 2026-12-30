@@ -14,7 +14,7 @@ config_setting(
     name = "stamped",
     values = {"stamp": "1"},
     visibility = [
-        "//cmd:__subpackages__",
+        "//cli:__subpackages__",
         "//example:__subpackages__",
     ],
 )

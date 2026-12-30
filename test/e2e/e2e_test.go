@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/behinddwalls/scm/internal/testtools"
-	"github.com/behinddwalls/scm/internal/testtools/testgit"
+	"github.com/behinddwalls/scm/test/testutil"
+	"github.com/behinddwalls/scm/test/testutil/testgit"
 )
 
 const token = "e2e-token"
@@ -29,7 +29,7 @@ var composeFile, composePath, loadPath, scmPath string
 // "go test" skips it.
 func find(t *testing.T, path string) string {
 	t.Helper()
-	file := testtools.Find(t, path)
+	file := testutil.Find(t, path)
 	if file == "" {
 		t.Skip("run this test with ./bazel test")
 	}

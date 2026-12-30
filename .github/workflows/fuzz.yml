@@ -39,4 +39,4 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - name: Land from many clients at once, 50 times
-        run: ./bazel test --nocache_test_results --runs_per_test=50 --test_filter=TestConcurrentLands //repo:repo_test
+        run: ./bazel test --nocache_test_results --runs_per_test=50 --test_filter=TestConcurrentLands //test/integration/server:server_test

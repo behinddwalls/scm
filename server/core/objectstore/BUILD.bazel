@@ -1,0 +1,40 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "objectstore",
+    srcs = [
+        "ancestry.go",
+        "blobs.go",
+        "cache.go",
+        "objects.go",
+        "tree.go",
+    ],
+    importpath = "github.com/behinddwalls/scm/server/core/objectstore",
+    # Not for the example, because an importer should not use this.
+    visibility = [
+        "//server:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = [
+        "//platform/base/object",
+        "//server/core/repository",
+        "//server/entity",
+        "//server/extension/blobstore",
+        "@com_github_klauspost_compress//zstd",
+        "@org_golang_x_sync//errgroup",
+    ],
+)
+
+go_test(
+    name = "objectstore_test",
+    srcs = ["objectstore_test.go"],
+    embed = [":objectstore"],
+    deps = [
+        "//platform/base/object",
+        "//server/core/repository",
+        "//server/entity",
+        "//test/testutil/teststores",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_opentelemetry_go_otel_trace//noop",
+    ],
+)

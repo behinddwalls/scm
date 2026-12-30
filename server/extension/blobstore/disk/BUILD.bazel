@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "disk",
+    srcs = ["disk.go"],
+    importpath = "github.com/behinddwalls/scm/server/extension/blobstore/disk",
+    visibility = ["//visibility:public"],
+    deps = ["//server/extension/blobstore"],
+)
+
+go_test(
+    name = "disk_test",
+    srcs = ["disk_test.go"],
+    deps = [
+        ":disk",
+        "//server/extension/blobstore",
+        "//server/extension/blobstore/blobstoretest",
+    ],
+)
