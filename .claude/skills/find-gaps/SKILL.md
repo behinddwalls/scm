@@ -70,7 +70,7 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
   ```
 
 - `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If something has moved, the README says where it is.
-- Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
+- Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME`, `XDG_CONFIG_HOME` and `TMPDIR` set, the last three to folders that you made in there. Otherwise it may use the server that this machine is logged in to, or leave a copy of an imported repository behind.
 - The README's own commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
@@ -85,7 +85,7 @@ docker compose -f example/scm-server/compose.yaml -p <name> port seaweedfs 8333 
 docker compose -f example/scm-server/compose.yaml -p <name> down --volumes       # when you are done, before you delete the clone
 ```
 
-Run `scm-server migrate` and then one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with these addresses. The server that `make start` runs doesn't pass on the two settings that you need here:
+Run `scm-server migrate` and then one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with these addresses. The server that `make start` runs doesn't pass on the two settings that you need here. The proxy and the collector that they need listen on 127.0.0.1 only, because the passwords of these stores are public:
 
 - **A delay.** An S3 server on the same machine answers much faster than a real one. Put a small proxy of your own in front of the stores, and point `SCM_S3_ENDPOINT` and `SCM_POSTGRES_URL` at it. Start with the delays that the documents used for their own numbers, so that you can compare. Say in the report what stood in for S3 and which delay you added.
 - **The server's metrics.** They time every storage call, but don't count bytes, so count those in the proxy. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to a collector that you started.
