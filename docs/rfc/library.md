@@ -68,9 +68,9 @@ result, err := c.Refs.Land(ctx, entity.LandRequest{
 `c.Blobs`, `c.Changesets`, `c.Files`, `c.Refs`, `c.Imports` and `c.Recovery` are the
 controllers. Each operation of the API is one method. It takes a repository's name and
 Go values, and returns types of `entity` and `platform/base/object`. It knows nothing of
-HTTP, the API's messages or access tokens. `Options` also
-sets the largest file, which is 2 GiB by default. `c.MaxBlobSize()` returns it for a
-client that asks, so there is one value and not two.
+HTTP, the API's messages or access tokens. `Options` also sets the largest file, which is
+2 GiB by default. `c.MaxBlobSize()` returns it for a client that asks, so there is one
+value and not two.
 
 **The controllers don't check access.** Whoever can call them can do everything in every
 repository. The host finds out who is calling, and decides whether they may do it, before
