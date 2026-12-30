@@ -34,8 +34,8 @@ Pick one or two that the notes show were used least recently. A question that th
 | Angle | What to find out |
 | --- | --- |
 | Client | How time, memory and disk grow with the files in the repository and in the checkout: checkout, partial checkout, status, commit, sync |
-| Server | How latency, processor and memory hold up with many clients at once, huge folders and huge changesets, and what a second server adds |
-| Storage | How many calls and bytes each operation costs in the blob store and the database, how that grows, and what slow storage does to it |
+| Server | How latency, processor and memory hold up with many clients at once, huge folders and huge changesets, and what a second server adds. Needs Postgres and S3 |
+| Storage | How many calls and bytes each operation costs in the blob store and the database, how that grows, and what slow storage does to it. Needs Postgres and S3. The server's own metrics count the calls |
 | Landing | What happens when many people and agents land on one branch at once: throughput, waiting, conflicts, stacks |
 | History | Whether the log, one file's history and old versions stay quick after hundreds of thousands of changesets |
 | Daily work | A whole job in a shared repository, as one team, a CI job or an agent with only the API. What do they need to see, find, undo or limit? |
@@ -54,17 +54,16 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 
   ```sh
   ./bazel build //cmd/scm //cmd/scm-server
-  SCM_DATA_DIR=<folder>/data SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
-    SCM_REFSTORE=sqlite SCM_BLOBSTORE=disk OTEL_SDK_DISABLED=true \
-    ./bazel run //cmd/scm-server
+  env -i SCM_DATA_DIR=<folder>/data SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
+    bazel-bin/cmd/scm-server/scm-server_/scm-server
   ```
 
-- Give every other `scm-server` command, such as `recover`, the same settings, so that it can't reach a real database.
+- `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If the server has moved, the README says where it is.
 - Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
-- The README's commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Anywhere else, leave them out and say so in the report.
+- The README's commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. There, `make start` gives you a server with Postgres and S3. Anywhere else, leave them out, choose angles that don't need them, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
-Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine allows, and say where you stopped and why. Never give a number that you worked out as if you had measured it. Slow storage changes the result, so say what stood in for S3.
+Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it. Slow storage changes the result, so say what stood in for S3.
 
 When something goes wrong, first rule out your own mistake: read the help and the documentation as the user would. If those misled you, or promise something that didn't happen, that is a finding.
 
