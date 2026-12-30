@@ -57,8 +57,8 @@ mux.Handle("/", api) // in a server of your own
 ```
 
 The easiest start is to copy [example/scm-server](example/scm-server) into your
-repository and change what you need. It imports nothing that your code can't. What
-the library leaves to you is all there: settings, listening, health checks,
+repository, without `services_test.go`, and change what you need. What the library
+leaves to you is all there: settings, listening, health checks,
 stopping, where logs and telemetry go, and recovering refs after a
 [backup](example/scm-server/README.md#backups) is restored.
 
@@ -71,10 +71,10 @@ make try      # starts a server, makes a first change on it, and opens a shell
 make stop     # stops the server, and keeps its data
 ```
 
-This runs the example server. `make try` shows each `scm` command as it runs it. The shell it opens is in a
-checkout, where `scm` works, so you can go on from there. `make start` starts the
-server alone, `make url` prints its address, `make logs` follows its log, and
-`make reset` deletes its data.
+This runs the [example server](example/scm-server). `make try` shows each `scm`
+command as it runs it. The shell it opens is in a checkout, where `scm` works, so
+you can go on from there. `make start` starts the server alone, `make url` prints
+its address, `make logs` follows its log, and `make reset` deletes its data.
 
 This server is like a larger one: it keeps refs in Postgres and everything else
 in S3, for which [SeaweedFS](https://github.com/seaweedfs/seaweedfs) stands in.

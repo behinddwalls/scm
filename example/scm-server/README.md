@@ -1,7 +1,9 @@
 # An example server
 
 `scm-server` is one way to wire scm into a server. To make your own, copy this
-folder into your repository and change what you need.
+folder into your repository and change what you need. Leave out `services_test.go`,
+which uses a package that only this repository can import, and `BUILD.bazel` if you
+don't use Bazel.
 
 | File                       | What it does                                                          |
 | -------------------------- | --------------------------------------------------------------------- |
@@ -82,10 +84,12 @@ has them:
    the backup may come from an older version.
 3. For every repository, run `scm-server recover <repo>` with the server's
    settings. It brings back every ref that the backup has, and says if one failed.
+   If the database has a damaged row, it can't list the refs, and stops before it
+   changes any. Then recover them one by one, as in step 4.
    For the server that `make start` runs, that is:
 
    ```sh
-   ./bazel run //tools:compose -- --file example/scm-server/compose.yaml \
+   ./bazel run //tools:compose -- --file "$PWD/example/scm-server/compose.yaml" \
      --project-directory "$PWD" run --rm scm-server recover <repo>
    ```
 

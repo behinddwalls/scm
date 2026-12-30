@@ -62,7 +62,7 @@ func (r *Repo) Recover(ctx context.Context, name string) (from, to int64, err er
 		last = refstore.Ref{Name: name, Version: version, Changeset: entry.New, Entry: content}
 	}
 	if last.Version == 0 {
-		return 0, 0, fmt.Errorf("repository %s has no ref %s, and no log of one: %w", r.name, name, ErrNotFound)
+		return 0, 0, fmt.Errorf("%w: repository %s has no ref %s, and no log of one", ErrNotFound, r.name, name)
 	}
 	if last.Version == row.Version {
 		return row.Version, row.Version, nil
@@ -88,12 +88,16 @@ type Recovery struct {
 // is ErrNotFound.
 //
 // It can't find refs made after the backup, because a blob store can't list what
-// it has. Recover brings those back by name.
+// it has. And if one row of the database is damaged, it can't list any ref, and
+// fails before it changes anything. Recover works by name in both cases.
 func (r *Repo) RecoverAll(ctx context.Context) ([]Recovery, error) {
 	// All names come first, so that no ref has moved if listing fails.
 	var all []Recovery
 	for after := ""; ; {
 		refs, next, err := r.ListRefs(ctx, "", after, recoverPage)
+		if errors.Is(err, ErrDamaged) {
+			return nil, fmt.Errorf("list the refs of repository %s, which failed before any was recovered, so recover each by its name: %w", r.name, err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("list the refs of repository %s: %w", r.name, err)
 		}
@@ -105,7 +109,7 @@ func (r *Repo) RecoverAll(ctx context.Context) ([]Recovery, error) {
 		}
 	}
 	if len(all) == 0 {
-		return nil, fmt.Errorf("the database has no refs of repository %s: %w", r.name, ErrNotFound)
+		return nil, fmt.Errorf("%w: the database has no refs of repository %s", ErrNotFound, r.name)
 	}
 	failed := 0
 	for i := range all {

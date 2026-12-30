@@ -4,7 +4,7 @@
 //
 // To run a server of your own, copy this folder into your repository and change
 // what you need, such as stores.go to use a store of yours. It imports nothing
-// that your code can't.
+// that your code can't, except in services_test.go, which you leave out.
 package main
 
 import (
@@ -29,7 +29,7 @@ import (
 	"github.com/behinddwalls/scm/repo"
 )
 
-// version is set when a release is built.
+// version is set by building with --stamp.
 var version = ""
 
 func main() {

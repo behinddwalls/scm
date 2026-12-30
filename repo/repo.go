@@ -3,8 +3,9 @@
 //
 // A program gives NewService its stores, and then uses it directly or gives it to
 // the handler package, which serves it over HTTP. This package does not ask who
-// is calling. Its errors can hold addresses and keys from storage, so only those
-// about the request itself are fit for a client.
+// is calling. Its errors can hold addresses and keys from storage. Only those about
+// the request itself are fit for a client: ErrInvalid, ErrNotFound,
+// ErrAlreadyExists and object.ErrInvalid.
 //
 // Everything is written so that a crash at any point leaves a repository that
 // works. Objects are written before anything points at them, and the only

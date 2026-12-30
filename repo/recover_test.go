@@ -2,6 +2,7 @@ package repo
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -221,5 +222,28 @@ func TestRecoverUnknownRef(t *testing.T) {
 	r := newRepo(t)
 	if _, _, err := r.Recover(t.Context(), MainRef); !errors.Is(err, ErrNotFound) {
 		t.Errorf("got %v, want ErrNotFound", err)
+	}
+}
+
+// damagedRow is a ref store with one row that can't be read.
+type damagedRow struct {
+	refstore.Store
+	name string
+}
+
+func (d damagedRow) List(context.Context, string, string, int) ([]refstore.Ref, error) {
+	return nil, fmt.Errorf("row %s: %w", d.name, object.ErrInvalid)
+}
+
+// TestRecoverAllWithDamagedRow checks that the error says what still works.
+func TestRecoverAllWithDamagedRow(t *testing.T) {
+	r := newRepo(t)
+	startMain(t, r, "a")
+	r.refs = damagedRow{r.refs, "other"}
+	if all, err := r.RecoverAll(t.Context()); !errors.Is(err, ErrDamaged) || !strings.Contains(err.Error(), "recover each by its name") {
+		t.Errorf("RecoverAll returned %v, %v, want ErrDamaged and what to do", all, err)
+	}
+	if from, to, err := r.Recover(t.Context(), MainRef); from != 1 || to != 1 || err != nil {
+		t.Errorf("Recover returned %d, %d, %v, want 1, 1", from, to, err)
 	}
 }

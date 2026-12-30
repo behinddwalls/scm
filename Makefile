@@ -3,7 +3,7 @@
 
 RUN := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0
 GO := $(RUN) @rules_go//go --
-COMPOSE := $(RUN) //tools:compose -- --file example/scm-server/compose.yaml --project-directory "$(CURDIR)" --profile server
+COMPOSE := $(RUN) //tools:compose -- --file "$(CURDIR)/example/scm-server/compose.yaml" --project-directory "$(CURDIR)" --profile server
 
 .PHONY: help
 help: ## List these commands
