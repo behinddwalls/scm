@@ -120,8 +120,7 @@ The RFC's pull request says whether its design is significant, and why.
 
 Merge your own pull request without asking anyone once all of this is true, unless
 it needs a person as described below. The owner agreed to that in advance. "Your
-own" includes one that an earlier round of `/craft:loop` opened, and an RFC from a branch
-of this repository that Preetam has approved.
+own" includes one that `/craft:loop` tells a round to finish.
 
 - **Two reviews cover its latest commit.** Only a clean update from `main` needs no
   new review. One is `/craft:review`, done by someone who didn't write the change,
@@ -167,15 +166,11 @@ Rounds of `/craft:loop` start every hour and work through the labelled issues, a
 at once. They build those labelled `ready`, bugs first, and put the design for those
 labelled `needs-design` into an RFC.
 
-A round says in the description of its pull request that a round of `/craft:loop` opened
-it. Rounds finish only such pull requests from a branch of this repository, and RFCs that
-Preetam has approved, because other sessions use `claude/` branches too. Those sessions
-claim and label the issue that they work on as `/craft:loop` describes, but only issues
-that a round claimed count toward the two.
+Any other session that works on an issue claims and labels it as `/craft:loop` describes.
 
 An issue that an agent files gets no label, unless Preetam asked for that label, and ends
-with a line that says an agent wrote it. What `/craft:learn` finds after a round goes in such an issue
-in behinddwalls/plugins.
+with a line that says an agent wrote it. What `/craft:learn` finds after a round goes in
+such an issue in behinddwalls/plugins.
 
 ## Changing a storage contract
 
