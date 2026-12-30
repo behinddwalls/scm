@@ -27,6 +27,32 @@ breaks existing clients, unless the pull request has the `breaking-api` label.
 A program or library from outside is pinned in `MODULE.bazel`,
 `tools/prebuilt.bzl` or `go.mod`. Never rely on one that happens to be installed.
 
+## Design principles
+
+These settle a choice that the rules below don't cover.
+
+- **scm is a library, and the importer brings the server.** scm owns version control,
+  the API as a handler, and the access check on every API call. The importing program
+  brings the listener, settings, stores, auth, log output and telemetry exporters.
+  Library code never reads an environment variable, opens a port or picks an
+  implementation. Our server is an example to copy and not a product. Only the `scm`
+  client is released. [Issue 84](https://github.com/behinddwalls/scm/issues/84) moves
+  the code to this.
+- **RFCs describe the final state.** There is one for each component or feature that
+  someone may want to learn about by itself, with the decisions behind it. A small issue
+  gets none, and rollout plans and follow-up work go in issues.
+- **Use the interface that exists.** Logs go through Go's `log/slog`, and metrics and
+  traces through OpenTelemetry. Don't define our own.
+- **Build only what someone needs now.** Prefer the simplest code that a newcomer can
+  follow. A layer, an option or an interface waits until something uses it, and so do
+  features and more stores.
+- **When these pull apart,** people's data comes first, even before speed. A library
+  free of server code comes before a shorter example. Simpler code comes before
+  convenience, unless people would lose work, get a wrong answer or not know what to do
+  next.
+- **Compatibility.** Stored data always stays readable, and the API breaks only with the
+  owner's yes. The Go packages may change until version 1.
+
 ## What depends on what
 
 `//test/dependencies` checks the first three.
@@ -65,14 +91,13 @@ A review of a change checks these before anything else.
 
 ## Design before you build
 
-A change whose shape isn't clear, or that would be hard to undo, starts with an RFC
-in `docs/rfc/<issue number>-<short-name>.md`. It is merged before anyone writes the
-code.
+A change whose shape isn't clear, or that would be hard to undo, starts in the RFC
+of its component or feature, `docs/rfc/<name>.md`, or in a new one if there is none. No
+RFC is named after an issue. The design is merged before anyone writes the code.
 
 An RFC captures the problem, the design and the decisions, with the options and the
 reason for each. What has to keep working with older versions and stored data is
-part of the design. It never holds a rollout plan or a list of follow-up work,
-which goes in issues. `docs/design.md` says how scm works today, so it changes with the
+part of the design. `docs/design.md` says how scm works today, so it changes with the
 code and not with the RFC.
 
 ## Merging a pull request
@@ -113,7 +138,7 @@ is not such an ask.
 
 `/craft:triage`, from [behinddwalls/plugins](https://github.com/behinddwalls/plugins),
 works through the issues one at a time. It builds those labelled `ready`, bugs first,
-and writes an RFC for those labelled `needs-design`.
+and writes the design for those labelled `needs-design` into an RFC.
 
 `/find-gaps`, in [.claude/skills](.claude/skills/find-gaps/SKILL.md), looks for what scm
 lacks and proposes issues. Only what the owner picks from its list is filed.
@@ -127,8 +152,8 @@ of blobs. Say what you add in the contract's comments, and test it in
 
 ## Style
 
-- Prefer the simplest code that a newcomer can follow. Add an option, a layer or
-  an interface only when something uses it today.
+- Write checks and tools in Go, or in Python if Go won't do, and not in shell. Only what
+  has to run before there is a Go toolchain, such as `./bazel`, stays a shell script.
 - Comments say what a reader can't see in the code, such as why something is
   done, in plain and full sentences.
 - Test behavior through the package's own functions. Never skip or weaken a test
