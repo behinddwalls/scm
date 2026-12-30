@@ -34,7 +34,7 @@ func (c *ImportController) Find(ctx context.Context, repo string, commits []stri
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCount(len(commits)); err != nil {
+	if err := entity.ValidateCount(len(commits)); err != nil {
 		return nil, err
 	}
 	return r.imported(ctx, commits)
@@ -79,7 +79,7 @@ func (c *ImportController) Commits(ctx context.Context, repo string, commits []e
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCount(len(commits)); err != nil {
+	if err := entity.ValidateCount(len(commits)); err != nil {
 		return nil, err
 	}
 	// Look up the commits and all their parents at once.

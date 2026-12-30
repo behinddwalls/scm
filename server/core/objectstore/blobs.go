@@ -65,18 +65,24 @@ func (o *Objects) PutBlob(ctx context.Context, id object.ID, size int64, content
 	packed := make(chan error, 1)
 	go func() {
 		err := packStream(w, id, size, content)
+		packed <- err         // first, so that it is there once the store fails because of it
 		w.CloseWithError(err) // nil ends the blob
-		packed <- err
 	}()
 	err := o.repo.Blobs.Put(ctx, key(object.KindBlob, id), stored)
-	// The store does not read a blob that it already has. Closing the pipe
-	// stops the goroutine, which must not use content after this returns.
-	stored.Close()
-	// If the content is to blame, say so in our own words, because the store may
-	// have put its address around them.
-	var bad *contentError
-	if packErr := <-packed; errors.As(packErr, &bad) {
-		return bad.err
+	select {
+	case packErr := <-packed:
+		// If the content is to blame, say so in our own words, because the store may
+		// have put its address around them.
+		var bad *contentError
+		if errors.As(packErr, &bad) {
+			return bad.err
+		}
+	default:
+		// The store failed, or it already has the blob and did not read it. Closing
+		// the pipe stops the goroutine, which must not use content after this
+		// returns. What it says no longer matters.
+		stored.Close()
+		<-packed
 	}
 	return err
 }

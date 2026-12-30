@@ -26,7 +26,7 @@ func (c *BlobController) FindMissing(ctx context.Context, repo string, ids []obj
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCount(len(ids)); err != nil {
+	if err := entity.ValidateCount(len(ids)); err != nil {
 		return nil, err
 	}
 	return r.objects.MissingBlobs(ctx, ids)
@@ -83,7 +83,7 @@ func (c *BlobController) read(ctx context.Context, repo string, ids []object.ID,
 	if err != nil {
 		return err
 	}
-	if err := checkCount(len(ids)); err != nil {
+	if err := entity.ValidateCount(len(ids)); err != nil {
 		return err
 	}
 

@@ -177,3 +177,15 @@ func ValidateRepoName(name string) error {
 	}
 	return nil
 }
+
+// maxItems is how many IDs, files or commits one request can name.
+const maxItems = 1000
+
+// ValidateCount checks how many IDs, files or commits a request names. The controllers
+// do that too. A host can call it first, before it converts them all.
+func ValidateCount(n int) error {
+	if n > maxItems {
+		return Invalidf("the request names %d items, over the limit of %d", n, maxItems)
+	}
+	return nil
+}

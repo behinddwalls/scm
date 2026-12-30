@@ -16,9 +16,9 @@ import (
 // BUILD.bazel sets it.
 var libraryPaths string
 
-// TestLibraryServesNoHTTP looks at what the library itself imports. What it needs
-// from outside may still use HTTP for something.
-func TestLibraryServesNoHTTP(t *testing.T) {
+// TestLibraryLeavesHTTPAndLogsToTheHost looks at what the library itself imports. What
+// it needs from outside may still use HTTP for something.
+func TestLibraryLeavesHTTPAndLogsToTheHost(t *testing.T) {
 	paths := strings.Fields(libraryPaths)
 	if len(paths) == 0 {
 		testutil.Find(t, "") // fails if Bazel runs this
@@ -34,8 +34,10 @@ func TestLibraryServesNoHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if imported == "net/http" || strings.HasPrefix(imported, "connectrpc.com/") {
-				t.Errorf("%s imports %s. AGENTS.md says why it may not.", path, imported)
+			for _, forbidden := range []string{"net/http", "connectrpc.com", "log"} {
+				if strings.HasPrefix(imported+"/", forbidden+"/") {
+					t.Errorf("%s imports %s. AGENTS.md says why it may not.", path, imported)
+				}
 			}
 		}
 	}

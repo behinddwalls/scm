@@ -16,6 +16,9 @@ func parseID(text string) (object.ID, error) {
 }
 
 func parseIDs(texts []string) ([]object.ID, error) {
+	if err := entity.ValidateCount(len(texts)); err != nil {
+		return nil, err
+	}
 	ids := make([]object.ID, len(texts))
 	for i, text := range texts {
 		var err error

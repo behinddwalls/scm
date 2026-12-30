@@ -2,16 +2,21 @@ package controller_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"math/rand/v2"
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
+	"time"
 
 	"github.com/behinddwalls/scm/platform/base/object"
 	"github.com/behinddwalls/scm/server/entity"
+	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
+	"github.com/behinddwalls/scm/test/testutil/teststores"
 )
 
 func TestBlobs(t *testing.T) {
@@ -122,3 +127,39 @@ func TestPutReturnsReadersError(t *testing.T) {
 		t.Errorf("got %v, want the very error of the reader", err)
 	}
 }
+
+// brokenPut fails when told to, in the middle of a file.
+type brokenPut struct {
+	blobstore.Store
+	fail chan struct{}
+}
+
+var errDown = errors.New("the store is down")
+
+func (b brokenPut) Put(_ context.Context, _ string, r io.Reader) error {
+	go io.Copy(io.Discard, r)
+	<-b.fail
+	return errDown
+}
+
+// TestPutReturnsStoresError has a store that fails while the caller's reader waits, as
+// for a slow client. If that reader then fails too, the store is still the reason.
+func TestPutReturnsStoresError(t *testing.T) {
+	blobs, refs := teststores.New(t)
+	fail := make(chan struct{})
+	r := testrepo.Open(t, blobs.Wrap(func(s blobstore.Store) blobstore.Store { return brokenPut{s, fail} }), refs)
+	synctest.Test(t, func(t *testing.T) {
+		content := readerFunc(func([]byte) (int, error) {
+			close(fail)
+			time.Sleep(time.Second) // here, that ends once Put waits for this reader alone
+			return 0, errors.New("the client is gone")
+		})
+		if err := r.Blobs.Put(t.Context(), testrepo.Name, object.Sum(object.KindBlob, []byte("abcdef")), 6, content); !errors.Is(err, errDown) {
+			t.Errorf("got %v, want the error of the store", err)
+		}
+	})
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }

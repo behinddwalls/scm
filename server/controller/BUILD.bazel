@@ -38,6 +38,7 @@ go_test(
         "changesets_test.go",
         "controller_test.go",
         "export_test.go",
+        "files_test.go",
         "imports_test.go",
         "keys_test.go",
         "land_test.go",

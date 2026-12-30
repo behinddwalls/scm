@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/behinddwalls/scm/platform/base/object"
-
 	"github.com/behinddwalls/scm/server/controller"
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/refstore"

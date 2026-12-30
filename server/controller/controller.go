@@ -36,9 +36,6 @@ import (
 const (
 	defaultMaxBlobSize = 2 << 30
 
-	// maxItems is how many IDs or commits one request can name.
-	maxItems = 1000
-
 	defaultPageSize = 100
 	maxPageSize     = 1000
 
@@ -143,13 +140,6 @@ func (s *shared) open(name string) (*repo, error) {
 
 func signature(p entity.Person) object.Signature {
 	return object.Signature{Name: p.Name, Email: p.Email, Unix: time.Now().Unix()}
-}
-
-func checkCount(n int) error {
-	if n > maxItems {
-		return entity.Invalidf("the request names %d items, over the limit of %d", n, maxItems)
-	}
-	return nil
 }
 
 func pageSize(n int) (int, error) {

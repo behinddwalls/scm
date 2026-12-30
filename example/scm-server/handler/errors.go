@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"slices"
 	"time"
@@ -24,10 +25,26 @@ func (a *answer) Unwrap() error { return a.err }
 
 // clientConn is a connection whose errors are answers. They say what went wrong with
 // it, such as a message over the limit.
-type clientConn struct{ connect.StreamingHandlerConn }
+type clientConn struct {
+	connect.StreamingHandlerConn
+	received int // messages
+}
 
-func (c clientConn) Receive(msg any) error { return asAnswer(c.StreamingHandlerConn.Receive(msg)) }
-func (c clientConn) Send(msg any) error    { return asAnswer(c.StreamingHandlerConn.Send(msg)) }
+// Receive also refuses a request that should be one message and isn't. Connect does
+// that too, but with an error that looks like one from anywhere else.
+func (c *clientConn) Receive(msg any) error {
+	err := c.StreamingHandlerConn.Receive(msg)
+	if err == nil {
+		c.received++
+	}
+	one := c.Spec().StreamType == connect.StreamTypeServer
+	if one && (c.received > 1 || c.received == 0 && errors.Is(err, io.EOF)) {
+		return &answer{connect.NewError(connect.CodeUnimplemented, errors.New("this call takes exactly one message"))}
+	}
+	return asAnswer(err)
+}
+
+func (c *clientConn) Send(msg any) error { return asAnswer(c.StreamingHandlerConn.Send(msg)) }
 
 func asAnswer(err error) error {
 	if e, ok := errors.AsType[*connect.Error](err); ok {
@@ -126,7 +143,7 @@ func (i *interceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) co
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		start := time.Now()
 		ctx, _ = i.measure.startCall(ctx, conn.RequestHeader(), conn.Spec().Procedure)
-		return i.finish(ctx, conn.Spec().Procedure, start, next(ctx, clientConn{conn}))
+		return i.finish(ctx, conn.Spec().Procedure, start, next(ctx, &clientConn{StreamingHandlerConn: conn}))
 	}
 }
 

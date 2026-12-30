@@ -258,6 +258,9 @@ func (s *service) ImportCommits(ctx context.Context, req *connect.Request[scmv1.
 	if err != nil {
 		return nil, err
 	}
+	if err := entity.ValidateCount(len(req.Msg.Commits)); err != nil {
+		return nil, err
+	}
 	commits := make([]entity.GitCommit, len(req.Msg.Commits))
 	for i, c := range req.Msg.Commits {
 		changes, err := parseChanges(c.Changes)

@@ -22,12 +22,13 @@ func (c *FileController) Trees(ctx context.Context, repo string, ids []object.ID
 	return func(yield func(entity.Tree, error) bool) {
 		r, err := c.open(repo)
 		if err == nil {
-			err = checkCount(len(ids))
+			err = entity.ValidateCount(len(ids))
 		}
-		for err == nil && len(ids) > 0 {
+		rest := ids
+		for err == nil && len(rest) > 0 {
 			var trees []entity.Tree
-			batch := ids[:min(len(ids), objectstore.Parallel)]
-			ids = ids[len(batch):]
+			batch := rest[:min(len(rest), objectstore.Parallel)]
+			rest = rest[len(batch):]
 			trees, err = r.trees(ctx, batch)
 			for i := 0; err == nil && i < len(trees); i++ {
 				if !yield(trees[i], nil) {

@@ -11,13 +11,21 @@ STORES = {
     "sqlite": "//server/extension/refstore/sqlite",
 }
 
+# A new package in platform needs a test like this one.
 never_depends_on(
     name = "platform_stands_alone_test",
     packages = ".*",
     target = "//platform/base/object",
 )
 
-# This covers entity, core and the contracts too, because the controllers need them.
+never_depends_on(
+    name = "entity_stands_alone_test",
+    packages = "(api|cli|example|test)(/.*)?|server/(controller|core|extension)(/.*)?",
+    target = "//server/entity",
+)
+
+# This covers core too, because the controllers need it. Go itself refuses a core that
+# imports the controllers.
 never_depends_on(
     name = "controller_needs_only_contracts_test",
     packages = "(api|cli|example|test)(/.*)?|server/extension/[^/]+/.+",
@@ -71,7 +79,7 @@ own_sources(
 go_test(
     name = "dependencies_test",
     size = "small",
-    srcs = ["http_test.go"],
+    srcs = ["library_test.go"],
     data = [":library"],
     x_defs = {"libraryPaths": "$(rlocationpaths :library)"},
     deps = ["//test/testutil"],

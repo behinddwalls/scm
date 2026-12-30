@@ -487,6 +487,18 @@ func TestBadRequests(t *testing.T) {
 			t.Errorf("%s: got %v, want INVALID_ARGUMENT", name, err)
 		}
 	}
+	// A list over the limit is refused before the handler makes room for the IDs in it,
+	// so these malformed ones are not what the client hears about.
+	_, err := c.GetTrees(ctx, connect.NewRequest(&scmv1.GetTreesRequest{Repo: "demo", Ids: make([]string, 1001)}))
+	if err == nil || !strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("too many directories: got %v, want the limit", err)
+	}
+	commits := make([]*scmv1.GitCommit, 1001)
+	commits[0] = &scmv1.GitCommit{Changes: []*scmv1.Change{{Path: "a", Mode: 257}}}
+	_, err = c.ImportCommits(ctx, connect.NewRequest(&scmv1.ImportCommitsRequest{Repo: "demo", Commits: commits}))
+	if err == nil || !strings.Contains(err.Error(), "over the limit") {
+		t.Errorf("too many commits: got %v, want the limit", err)
+	}
 	if _, err := c.GetRef(ctx, connect.NewRequest(&scmv1.GetRefRequest{Repo: "demo", Name: "main"})); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("a missing ref gave %v, want NOT_FOUND", err)
 	}
