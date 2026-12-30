@@ -64,19 +64,19 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 - Put everything that you make, the clone too, in one new temporary folder, and start a server there. This needs no Docker:
 
   ```sh
-  ./bazel build //cmd/scm //cmd/scm-server
+  ./bazel build //cmd/scm //example/scm-server
   env -i SCM_DATA_DIR=<folder>/data SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
-    bazel-bin/cmd/scm-server/scm-server_/scm-server
+    bazel-bin/example/scm-server/scm-server_/scm-server
   ```
 
-- `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If the server has moved, the README says where it is.
+- `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If something has moved, the README says where it is.
 - Copy the client out of `bazel-bin/cmd/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME` and `XDG_CONFIG_HOME` set, the last two to a folder in there. Otherwise one forgotten variable sends it to the server that this machine is logged in to.
 - The README's own commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
 Keep each command and its output. For a measurement, also keep the machine, the sizes, the number of runs and what was cached. Measure at three sizes or more, because one number doesn't show how something grows. Let the largest be as close to a monorepo's as this machine and an hour allow, and say where you stopped and why. Never give a number that you worked out as if you had measured it.
 
-For an angle that needs Postgres and S3, start only those two, with `docker compose -p scm-gaps up -d --wait`. Put `-p scm-gaps` in every Compose command, also when you delete them. Without it, you would use, and then delete, the data of a server that someone runs here with `make start`. Then run `scm-server migrate` and one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with the addresses that `docker compose -p scm-gaps port` prints. The server that `make start` runs doesn't pass on the two settings that you need here:
+For an angle that needs Postgres and S3, start only those two, with `docker compose -f example/scm-server/compose.yaml -p scm-gaps-<random> up -d --wait`. Put the same `-f` and `-p` in every Compose command, also when you delete them. Without your own name after `-p`, you would use, and then delete, the data of a server that someone runs here with `make start`. Then run `scm-server migrate` and one or more servers from above, still with `env -i`. Give them the store settings that `compose.yaml` gives the server, but with the addresses that its `port` command prints. The server that `make start` runs doesn't pass on the two settings that you need here:
 
 - **A delay.** An S3 server on the same machine answers much faster than a real one. Put a small proxy of your own in front of the stores, and point `SCM_S3_ENDPOINT` and `SCM_POSTGRES_URL` at it. Start with the delays that the documents used for their own numbers, so that you can compare. Say in the report what stood in for S3 and which delay you added.
 - **The server's metrics.** They time every storage call, but don't count bytes, so count those in the proxy. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to a collector that you started.
@@ -124,7 +124,7 @@ File one issue for each approved proposal, except a security finding:
 - Write it so that someone who never saw the report can build it: the problem, the steps or numbers with the version of scm, what was expected and what happened, and the acceptance criteria. Ask for nothing that the proposal didn't. Put what you learned elsewhere in your own words, with a link.
 - Leave out names, addresses, tokens and paths from anyone's machine or company, because this repository is public.
 - Give it the labels that the proposal named, unless the owner changed them.
-- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one asks for exactly this and the owner opened it, add the evidence there as a comment instead, and the labels if it has none yet that `/craft:loop` uses. In any other case, file a new one that links it.
+- Check first whether it still happens on the latest `main`, by the rules of step 3. If not, file nothing and say so. Then check whether an issue covers it by now. If an open one asks for exactly this and the owner opened it, add the evidence there as a comment instead, and set the approved label if it has none yet that `/craft:loop` uses. If it is `blocked` and the proposal showed that what it waits for has happened, swap that label for the approved one. In any other case, file a new one that links it.
 - End every issue and comment with a line that says an agent wrote it.
 
 Then add to the notes what became of each proposal in that round, and reply with the links:
