@@ -151,6 +151,8 @@ of blobs. Say what you add in the contract's comments, and test it in
 
 - Write checks and tools in Go, or in Python if Go won't do, and not in shell. Only what
   has to run before there is a Go toolchain, such as `./bazel`, stays a shell script.
+- A linter goes in `tools/linter/<name>`. Any other tool gets a folder in `tools` that is
+  named after what it does, such as `tools/fuzz`.
 - Comments say what a reader can't see in the code, such as why something is
   done, in plain and full sentences.
 - Test behavior through the package's own functions. Never skip or weaken a test
