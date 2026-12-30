@@ -102,8 +102,12 @@ part of the design. `docs/design.md` says how scm works today, so it changes wit
 code and not with the RFC.
 
 A significant design also waits for the approval of Preetam (`behinddwalls` on GitHub).
-`/craft:loop` says what is significant and how the approval is given. That applies to
-every agent, also outside a round of the loop. Here, these are significant, for example:
+That is Preetam's own comment `approve <commit>` on the RFC's pull request, which no agent
+may ever write. `/craft:loop`, on the latest `main` of behinddwalls/plugins, says which
+comments count and what is significant. All of that applies to every agent, also outside a
+round of the loop. RFCs merged before 2026-12-31 need no new approval.
+
+A change that is hard to undo is always significant. So are these, for example:
 
 - a change to what is written to a store, or to what happens to data that is already there
 - a new component, or a change to the rules under "What depends on what"
@@ -124,9 +128,7 @@ own" includes one that an earlier round of `/craft:loop` opened.
   test, and simple enough for a newcomer. The other is Claude Code's own
   `/code-review high`. What they find is fixed. If you think that a finding is wrong,
   a fresh reviewer has to agree, and the pull request says why. A real problem that
-  was there before goes in an issue of its own, without a label. It
-  ends with a line that says an agent wrote it, so that triage leaves the label to a
-  person.
+  was there before goes in an issue of its own.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
   GitHub may let you merge with fewer.
 - **It contains the latest `main`.** Otherwise, update it and let the checks run
@@ -146,7 +148,8 @@ Do these only when Preetam, the owner, asks for that very thing. An issue labell
   `test/dependencies`, `.bazelrc`, `MODULE.bazel` and `api/buf.yaml`.
 - Merge the RFC of a significant design. For this, only the approval described above
   counts as asking. Propose the design and open its pull request without asking.
-- Decide something that changes the goal of scm.
+- Decide something that changes the goal of scm, or that is hard to undo. For the latter,
+  the approval of its RFC is the decision.
 - Push a tag. One such as `v1.2.3` publishes a release.
 - Add the `breaking-api` label.
 
@@ -164,11 +167,13 @@ at once. They build those labelled `ready`, bugs first, and put the design for t
 labelled `needs-design` into an RFC.
 
 A round says in the description of its pull request that a round of `/craft:loop` opened
-it. Rounds never take over a pull request that doesn't say so, because other sessions use
-`claude/` branches too.
+it. Rounds finish only pull requests that say so and come from a branch of this
+repository, because other sessions use `claude/` branches too. Any other session labels
+the issue that it works on `in-progress` before it starts. That issue counts toward the
+two as well.
 
-What `/craft:learn` finds after a round goes in an issue in behinddwalls/plugins, without
-a label and with a line that says an agent wrote it.
+An issue that an agent files gets no label, and ends with a line that says an agent wrote
+it. What `/craft:learn` finds after a round goes in such an issue in behinddwalls/plugins.
 
 ## Changing a storage contract
 
