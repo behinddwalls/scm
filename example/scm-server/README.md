@@ -35,7 +35,7 @@ only the handler does, and that test goes through every call of the API.
 In a checkout of scm:
 
 ```sh
-./bazel run --stamp //example/scm-server:load   # builds the image for Docker
+./tools/bazel run --stamp //example/scm-server:load   # builds the image for Docker
 
 export SCM_ADMIN_TOKEN=$(openssl rand -hex 32)
 docker run -d --name scm-server -p 127.0.0.1:8080:8080 -v scm-data:/data \
@@ -58,7 +58,7 @@ To update a server that uses Postgres, stop every server, run
 does that for the one it runs. SQLite needs no such step.
 
 `docker run --rm scm-server help` lists all settings. To run without Docker, use
-`./bazel run //example/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
+`./tools/bazel run //example/scm-server` and set `SCM_DATA_DIR` to a folder of yours.
 
 The server speaks plain HTTP, so put a proxy with TLS in front of it before you
 let it listen on a network.
@@ -105,7 +105,7 @@ has them:
    For the server that `make start` runs, that is:
 
    ```sh
-   ./bazel run //tools:compose -- --file "$PWD/example/scm-server/compose.yaml" \
+   ./tools/bazel run //tools:compose -- --file "$PWD/example/scm-server/compose.yaml" \
      --project-directory "$PWD" run --rm scm-server recover <repo>
    ```
 

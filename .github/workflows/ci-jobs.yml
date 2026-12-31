@@ -28,7 +28,7 @@ jobs:
       - uses: $/.github/actions/setup
         with:
           build-cache: test
-      - run: ./bazel test //...
+      - run: ./tools/bazel test //...
 
   tidy:
     runs-on: ubuntu-latest
@@ -56,7 +56,7 @@ jobs:
           mkdir "$RUNNER_TEMP/main"
           gh api "repos/$GITHUB_REPOSITORY/tarball/main" |
             tar -xz --strip-components 1 -C "$RUNNER_TEMP/main"
-          ./bazel run //tools:buf -- breaking "$PWD/api" --against "$RUNNER_TEMP/main/api"
+          ./tools/bazel run //tools:buf -- breaking "$PWD/api" --against "$RUNNER_TEMP/main/api"
 
   image:
     runs-on: ubuntu-latest
@@ -69,7 +69,7 @@ jobs:
         with:
           build-cache: image
       - name: Use the image with the scm client
-        run: ./bazel test //test/e2e:e2e_test
+        run: ./tools/bazel test //test/e2e:e2e_test
       - name: Check that "make try" works
         run: |
           make try

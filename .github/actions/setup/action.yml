@@ -1,5 +1,5 @@
 name: setup
-description: Prepares for ./bazel, and brings back what earlier runs downloaded and built.
+description: Prepares for ./tools/bazel, and brings back what earlier runs downloaded and built.
 
 inputs:
   build-cache:

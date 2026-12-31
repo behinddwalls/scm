@@ -47,7 +47,7 @@ func generateFrom(t *testing.T, proto string) (string, error) {
 	t.Helper()
 	buf, plugin := testutil.Find(t, bufPath), testutil.Find(t, pluginPath)
 	if buf == "" || plugin == "" {
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tools/bazel test")
 	}
 	dir := t.TempDir()
 	for name, content := range map[string]string{

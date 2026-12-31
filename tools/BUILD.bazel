@@ -30,7 +30,7 @@ config_setting(
     for platform in PLATFORMS
 ]
 
-# To run it: ./bazel run //tools:buf -- <arguments>
+# To run it: ./tools/bazel run //tools:buf -- <arguments>
 native_binary(
     name = "buf",
     src = ":buf_file",
@@ -50,7 +50,7 @@ for_this_platform(
     target = "file",
 )
 
-# To run it: ./bazel run //tools:compose -- <arguments>
+# To run it: ./tools/bazel run //tools:compose -- <arguments>
 native_binary(
     name = "compose",
     src = ":compose_file",

@@ -12,7 +12,7 @@ PLATFORMS = {
 
 # All archives of a release, with its version in the programs:
 #
-#   ./bazel build --stamp //cli/scm/release
+#   ./tools/bazel build --stamp //cli/scm/release
 filegroup(
     name = "release",
     srcs = ["scm_{}.tar.gz".format(platform) for platform in PLATFORMS],

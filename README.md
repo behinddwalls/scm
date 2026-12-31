@@ -75,15 +75,18 @@ choose the ports, set `SCM_PORT`, `SCM_POSTGRES_PORT` or `SCM_S3_PORT`.
 
 Everything is built and tested with [Bazel](https://bazel.build), which
 downloads the Go toolchain and all else it needs, at fixed versions. You don't
-install Bazel either: the script `./bazel` downloads the right version and runs
-it. The first build takes a few minutes, and later ones only redo what changed.
+install Bazel either: the script `./tools/bazel` downloads the right version and
+runs it. The first build takes a few minutes, and later ones only redo what changed.
 
 ```sh
-./bazel build //...                    # everything, checked as "go vet" would
-./bazel test //...                     # all tests, with the race detector
-./bazel test //cli/command/...         # the tests of one package
-./bazel run //cli/scm -- --help        # a program, with its arguments
+./tools/bazel build //...                    # everything, checked as "go vet" would
+./tools/bazel test //...                     # all tests, with the race detector
+./tools/bazel test //cli/command/...         # the tests of one package
+./tools/bazel run //cli/scm -- --help        # a program, with its arguments
 ```
+
+If you use [direnv](https://direnv.net), run `direnv allow` once. Then `bazel` alone
+runs the same script, from any folder of the repository. Nothing needs direnv.
 
 Tests that need git, Postgres or S3 start one of their own, so nothing has to be
 running first. S3 there is [SeaweedFS](https://github.com/seaweedfs/seaweedfs).
@@ -102,7 +105,7 @@ leaves your own containers alone and cleans up after itself, except that Docker'
 `scm-server` image is then the one it tested:
 
 ```sh
-./bazel test //test/e2e:e2e_test
+./tools/bazel test //test/e2e:e2e_test
 ```
 
 Editors and `go build` keep working, because `go.mod` stays the list of Go

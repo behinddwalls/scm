@@ -37,7 +37,7 @@ func TestArchives(t *testing.T) {
 	paths := strings.Fields(archivePaths)
 	if len(paths) == 0 {
 		testutil.Find(t, "") // fails if Bazel runs this
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tools/bazel test")
 	}
 	if len(paths) != len(platforms) {
 		t.Errorf("there are %d archives, want %d", len(paths), len(platforms))

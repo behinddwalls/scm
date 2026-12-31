@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - name: Fuzz each target for 5 minutes
-        run: ./bazel run //tools/fuzz -- 5m
+        run: ./tools/bazel run //tools/fuzz -- 5m
       - name: Keep the failing inputs
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -39,4 +39,4 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/setup
       - name: Land from many clients at once, 50 times
-        run: ./bazel test --nocache_test_results --runs_per_test=50 --test_filter=TestConcurrentLands //test/integration/server:server_test
+        run: ./tools/bazel test --nocache_test_results --runs_per_test=50 --test_filter=TestConcurrentLands //test/integration/server:server_test
