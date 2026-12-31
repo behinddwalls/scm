@@ -1,22 +1,22 @@
 load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
-    name = "testservers",
-    srcs = ["testservers.go"],
+    name = "testserver",
+    srcs = ["testserver.go"],
     data = [
-        "//tools:postgres",
-        "//tools:postgres_files",
-        "//tools:weed",
+        "//tool:postgres",
+        "//tool:postgres_files",
+        "//tool:weed",
     ],
-    importpath = "github.com/behinddwalls/scm/test/testutil/testservers",
+    importpath = "github.com/behinddwalls/scm/test/testutil/testserver",
     visibility = [
         "//cli:__subpackages__",
         "//server:__subpackages__",
         "//test:__subpackages__",
     ],
     x_defs = {
-        "postgresPath": "$(rlocationpath //tools:postgres)",
-        "weedPath": "$(rlocationpath //tools:weed)",
+        "postgresPath": "$(rlocationpath //tool:postgres)",
+        "weedPath": "$(rlocationpath //tool:weed)",
     },
     deps = [
         "//test/testutil",

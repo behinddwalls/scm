@@ -7,7 +7,7 @@ go_test(
         "//cli/scm",
         "//example/scm-server:compose.yaml",
         "//example/scm-server:load",
-        "//tools:compose",
+        "//tool:compose",
     ],
     # The docker command needs these to find the daemon.
     env_inherit = [
@@ -24,7 +24,7 @@ go_test(
     ],
     x_defs = {
         "composeFile": "$(rlocationpath //example/scm-server:compose.yaml)",
-        "composePath": "$(rlocationpath //tools:compose)",
+        "composePath": "$(rlocationpath //tool:compose)",
         "loadPath": "$(rlocationpath //example/scm-server:load)",
         "scmPath": "$(rlocationpath //cli/scm)",
     },

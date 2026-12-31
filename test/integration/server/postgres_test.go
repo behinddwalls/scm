@@ -12,7 +12,7 @@ import (
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/server/extension/refstore/postgres"
 	"github.com/behinddwalls/scm/server/extension/refstore/refstoretest"
-	"github.com/behinddwalls/scm/test/testutil/testservers"
+	"github.com/behinddwalls/scm/test/testutil/testserver"
 )
 
 func TestPostgresContract(t *testing.T) {
@@ -68,7 +68,7 @@ func TestMigrateKeepsRefs(t *testing.T) {
 // test.
 func newSchema(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	config, err := pgxpool.ParseConfig(testservers.StartPostgres(t))
+	config, err := pgxpool.ParseConfig(testserver.StartPostgres(t))
 	if err != nil {
 		t.Fatal(err)
 	}

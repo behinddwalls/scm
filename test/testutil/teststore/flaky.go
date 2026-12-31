@@ -1,4 +1,4 @@
-package teststores
+package teststore
 
 import (
 	"context"

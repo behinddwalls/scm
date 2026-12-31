@@ -13,7 +13,7 @@ import (
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // altered is a blob store that returns other content for some keys than was
@@ -37,7 +37,7 @@ func (a altered) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 // TestDamagedData checks that damaged data and missing data are told apart from
 // mistakes in the request.
 func TestDamagedData(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	r := testrepo.Open(t, blobs, refs)
 	first := r.StartMain("dir/a")
 	mine := r.Commit(first, r.Write("dir/a", "x"))
@@ -45,7 +45,7 @@ func TestDamagedData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pack := func(content []byte) []byte { return teststores.Packed(t, content) }
+	pack := func(content []byte) []byte { return teststore.Packed(t, content) }
 	blob := object.Sum(object.KindBlob, []byte("original dir/a"))
 	large := pack(bytes.Repeat([]byte("large"), 1<<20))
 
@@ -115,11 +115,11 @@ func TestDamagedData(t *testing.T) {
 
 // TestReady checks that a repository need not exist, and that both stores count.
 func TestReady(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	down := errors.New("down")
 	for name, tt := range map[string]struct {
-		blobs teststores.Blobs
-		refs  teststores.Refs
+		blobs teststore.Blobs
+		refs  teststore.Refs
 		want  error
 	}{
 		"both answer": {blobs, refs, nil},
@@ -137,7 +137,7 @@ func TestReady(t *testing.T) {
 }
 
 func TestDefaults(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	if _, err := controller.New(controller.Options{Blobs: blobs}); err == nil {
 		t.Error("New accepted no ref stores")
 	}

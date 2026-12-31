@@ -19,7 +19,7 @@ import (
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 func TestLand(t *testing.T) {
@@ -178,7 +178,7 @@ func TestLandWithoutSyncing(t *testing.T) {
 // one of its changesets is in conflict, and when storage fails half-way.
 func TestLandStackWhole(t *testing.T) {
 	const height = 5
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	calm := testrepo.Open(t, blobs, refs)
 	first := calm.StartMain("shared")
 	stack := func(name, last string) object.ID {
@@ -301,13 +301,13 @@ type readOnly struct {
 
 func (s readOnly) Put(_ context.Context, key string, _ io.Reader) error {
 	s.t.Errorf("wrote %s", key)
-	return teststores.ErrInjected
+	return teststore.ErrInjected
 }
 
 // TestLandAfterNewerServer checks that a server leaves a ref alone if a newer
 // one has moved it in a way that this one doesn't know.
 func TestLandAfterNewerServer(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	r := testrepo.Open(t, blobs, refs)
 	base := r.StartMain("a")
 	mine := r.Commit(base, r.Write("a", "x"))
@@ -349,7 +349,7 @@ func (h hangingLog) Put(ctx context.Context, key string, r io.Reader) error {
 // TestStorageHangs checks that a land whose storage call hangs gives up in
 // time, that others can then land, and that it can be repeated.
 func TestStorageHangs(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	hanging := hangingLog{armed: new(atomic.Bool), hangs: make(chan struct{})}
 	r := testrepo.Open(t, blobs.Wrap(func(s blobstore.Store) blobstore.Store {
 		wrapped := hanging
@@ -384,7 +384,7 @@ type logDown struct {
 
 func (l logDown) Put(ctx context.Context, key string, r io.Reader) error {
 	if *l.down && strings.HasPrefix(key, "reflog/") {
-		return teststores.ErrInjected
+		return teststore.ErrInjected
 	}
 	return l.Store.Put(ctx, key, r)
 }
@@ -392,7 +392,7 @@ func (l logDown) Put(ctx context.Context, key string, r io.Reader) error {
 // TestLogEntryNotStored checks that a move is only reported once its log entry
 // is stored, and that repeating the request then finishes the job.
 func TestLogEntryNotStored(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	var down bool
 	r := testrepo.Open(t, blobs.Wrap(func(s blobstore.Store) blobstore.Store { return logDown{s, &down} }), refs)
 	first := r.Commit(object.ID{}, r.Write("a", "a"))
@@ -407,7 +407,7 @@ func TestLogEntryNotStored(t *testing.T) {
 	logged := func(version int64) bool { return stored(logKey(entity.MainRef, version)) }
 
 	down = true
-	if ref, err := r.Refs.Create(t.Context(), newRef(entity.MainRef, first)); !errors.Is(err, teststores.ErrInjected) {
+	if ref, err := r.Refs.Create(t.Context(), newRef(entity.MainRef, first)); !errors.Is(err, teststore.ErrInjected) {
 		t.Errorf("CreateRef without a log gave %+v, %v", ref, err)
 	}
 	down = false
@@ -418,7 +418,7 @@ func TestLogEntryNotStored(t *testing.T) {
 	down = true
 	req := testrepo.Landing(mine, "mine")
 	for range 2 {
-		if got, err := r.Refs.Land(t.Context(), req); !errors.Is(err, teststores.ErrInjected) {
+		if got, err := r.Refs.Land(t.Context(), req); !errors.Is(err, teststore.ErrInjected) {
 			t.Errorf("landing without a log gave %+v, %v", got, err)
 		}
 	}

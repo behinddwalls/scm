@@ -1,5 +1,5 @@
 load("@rules_go//go:def.bzl", "go_test")
-load("//tools:dependencies.bzl", "never_depends_on", "own_sources")
+load("//tool:dependencies.bzl", "never_depends_on", "own_sources")
 
 # These tests are the rules in "What depends on what" in AGENTS.md. Who may use
 # server/core, the example and the helpers for tests is in the visibility of each.
@@ -77,7 +77,7 @@ own_sources(
 )
 
 go_test(
-    name = "dependencies_test",
+    name = "dependency_test",
     size = "small",
     srcs = ["library_test.go"],
     data = [":library"],

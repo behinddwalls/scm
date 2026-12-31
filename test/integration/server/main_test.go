@@ -12,16 +12,16 @@ import (
 	"github.com/behinddwalls/scm/server/extension/blobstore/s3"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/server/extension/refstore/postgres"
-	"github.com/behinddwalls/scm/test/testutil/testservers"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/testserver"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
-func TestMain(m *testing.M) { testservers.Main(m) }
+func TestMain(m *testing.M) { testserver.Main(m) }
 
 // newServiceStores returns factories for empty stores on Postgres and S3.
-func newServiceStores(t *testing.T) (teststores.Blobs, teststores.Refs) {
+func newServiceStores(t *testing.T) (teststore.Blobs, teststore.Refs) {
 	t.Helper()
-	db, err := pgxpool.New(t.Context(), testservers.StartPostgres(t))
+	db, err := pgxpool.New(t.Context(), testserver.StartPostgres(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func newServiceStores(t *testing.T) (teststores.Blobs, teststores.Refs) {
 	if err := postgres.Migrate(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	server := testservers.StartS3(t)
+	server := testserver.StartS3(t)
 	run := "test-" + strings.ToLower(crand.Text()) + "-" // other tests use the same services
 	return func(repo string) (blobstore.Store, error) { return s3.New(server.Client(), server.Bucket, run+repo) },
 		func(repo string) (refstore.Store, error) { return postgres.New(db, run+repo), nil }

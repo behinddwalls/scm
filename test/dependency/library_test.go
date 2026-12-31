@@ -1,6 +1,6 @@
-// Package dependencies tests the rules in AGENTS.md about what depends on what. Most
+// Package dependency tests the rules in AGENTS.md about what depends on what. Most
 // of them are in BUILD.bazel.
-package dependencies
+package dependency
 
 import (
 	"go/parser"
@@ -22,7 +22,7 @@ func TestLibraryLeavesHTTPAndLogsToTheHost(t *testing.T) {
 	paths := strings.Fields(libraryPaths)
 	if len(paths) == 0 {
 		testutil.Find(t, "") // fails if Bazel runs this
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tool/bazel test")
 	}
 	for _, path := range paths {
 		file, err := parser.ParseFile(token.NewFileSet(), testutil.Find(t, path), nil, parser.ImportsOnly)

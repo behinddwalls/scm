@@ -4,9 +4,13 @@
 #
 # To update Bazel, change .bazelversion and the checksums here. The release has
 # them, in the files that end in .sha256.
+#
+# Bazelisk and the packaged Bazel run this file in place of the Bazel that they
+# found, which they name in BAZEL_REAL. That one is ignored, because it isn't
+# checked against the checksums here.
 set -euo pipefail
 
-version=$(cat "$(dirname "$0")/.bazelversion")
+version=$(cat "$(dirname "$0")/../.bazelversion")
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64)
     platform=darwin-arm64
