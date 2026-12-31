@@ -14,7 +14,7 @@ go_library(
 
 # Updates the Go code under scm/v1 after a change to scm.proto:
 #
-#   ./tools/bazel run //api:generate
+#   ./tool/bazel run //api:generate
 #
 # The test that comes with this rule fails while the two don't match.
 write_source_files(
@@ -39,15 +39,15 @@ run_binary(
         "generated/scm/v1/scmv1connect/scm.connect.go",
     ],
     args = [
-        "$(execpath //tools:buf)",
+        "$(execpath //tool:buf)",
         "api",
         "$(RULEDIR)/generated",
         "$(execpath @org_golang_google_protobuf//cmd/protoc-gen-go)",
         "$(execpath @com_connectrpc_connect//cmd/protoc-gen-connect-go)",
     ],
-    tool = "//tools/apigen",
+    tool = "//tool/apigen",
     tools = [
-        "//tools:buf",
+        "//tool:buf",
         "@com_connectrpc_connect//cmd/protoc-gen-connect-go",
         "@org_golang_google_protobuf//cmd/protoc-gen-go",
     ],

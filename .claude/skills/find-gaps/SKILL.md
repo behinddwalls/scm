@@ -15,7 +15,7 @@ If the message you are acting on is the owner's answer to an earlier round, go t
 
 ## 1. Read what is settled
 
-- [AGENTS.md](../../../AGENTS.md): the design principles, and the documents that it links. They say how scm works today, what it leaves out on purpose and which limits are accepted. The RFCs in `docs/rfc` hold the details, the numbers measured so far and what isn't built yet.
+- [AGENTS.md](../../../AGENTS.md): the design principles, and the documents that it links. They say how scm works today, what it leaves out on purpose and which limits are accepted. The RFCs in `doc/rfc` hold the details, the numbers measured so far and what isn't built yet.
 - The issues, open and closed. List them with `gh api 'repos/behinddwalls/scm/issues?state=all&per_page=100&page=1'` and the pages after it, and skip entries with a `pull_request` field, which are pull requests.
 - The notes from earlier rounds. They hold which angles were used, what was proposed and what the owner said to it.
 
@@ -64,13 +64,13 @@ Use scm as built from the latest `main`, in a clone of your own, or the newest r
 - Put everything that you make, the clone too, in one new temporary folder, and start a server there. This needs no Docker:
 
   ```sh
-  ./tools/bazel build //cli/scm //example/scm-server
+  ./tool/bazel build //cli/scm //example/scm-server
   env -i SCM_DATA_DIR=<folder>/data SCM_LISTEN=127.0.0.1:<free port> SCM_ADMIN_TOKEN=<random> \
     bazel-bin/example/scm-server/scm-server_/scm-server
   ```
 
 - `env -i` keeps out settings of this machine that would lead to a real database, bucket or collector. Run every `scm-server` command that way, such as `recover`, with the same settings. If something has moved, the README says where it is.
-- Copy the client out of `bazel-bin/cli/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./tools/bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME`, `XDG_CONFIG_HOME` and `TMPDIR` set, the last three to folders that you made in there. Otherwise it may use the server that this machine is logged in to, or leave a copy of an imported repository behind. Set the last three for git and every other system that you compare with too, so that a person's settings don't change the result, and yours don't stay.
+- Copy the client out of `bazel-bin/cli/scm/scm_/scm` and run it from your checkouts. Run every `scm` command, but not `./tool/bazel`, with `SCM_SERVER`, `SCM_TOKEN`, `HOME`, `XDG_CONFIG_HOME` and `TMPDIR` set, the last three to folders that you made in there. Otherwise it may use the server that this machine is logged in to, or leave a copy of an imported repository behind. Set the last three for git and every other system that you compare with too, so that a person's settings don't change the result, and yours don't stay.
 - The README's own commands for Docker, `make`, Compose and the end-to-end test use fixed names for the image, the containers and their data, and installing replaces `~/.local/bin/scm`. Run them only on a machine where nobody uses scm, such as a new cloud session. Start the Docker daemon first if it isn't running. Anywhere else, or if Docker doesn't work, leave them out, and say so in the report.
 - Never fill this machine's disk or cut its network. Give your server a small volume or a container of its own for that.
 
@@ -92,7 +92,7 @@ Run `scm-server migrate` and then one or more servers from above, still with `en
 
 When something goes wrong, first rule out your own mistake: read the help and the documentation as the user would. If those misled you, or promise something that didn't happen, that is a finding.
 
-When you have what you need, stop what you started, run `./tools/bazel clean --expunge` in your clone, and delete what you made, and nothing else.
+When you have what you need, stop what you started, run `./tool/bazel clean --expunge` in your clone, and delete what you made, and nothing else.
 
 ## 4. Keep only what the evidence supports
 

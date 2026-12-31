@@ -18,7 +18,7 @@ import (
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // TestRecoverRefuses checks that Recover changes nothing if the log is not the
@@ -44,7 +44,7 @@ func TestRecoverRefuses(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			blobs, refs := teststores.New(t)
+			blobs, refs := teststore.New(t)
 			r := testrepo.Open(t, blobs, refs)
 			r.StartMain("a")
 			row, err := r.RefStore.Get(t.Context(), entity.MainRef)
@@ -61,7 +61,7 @@ func TestRecoverRefuses(t *testing.T) {
 				t.Fatal(err)
 			}
 			r = testrepo.Open(t, blobs.Wrap(func(s blobstore.Store) blobstore.Store {
-				return altered{s, map[string][]byte{logKey(entity.MainRef, entry.Version): teststores.Packed(t, content)}}
+				return altered{s, map[string][]byte{logKey(entity.MainRef, entry.Version): teststore.Packed(t, content)}}
 			}), refs)
 			if _, _, err := r.Recovery.Recover(t.Context(), testrepo.Name, entity.MainRef); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("got %v, want an error with %q", err, tt.want)
@@ -137,7 +137,7 @@ func TestRecoverAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.BlobStore.Put(t.Context(), logKey("a-first", 4), bytes.NewReader(teststores.Packed(t, entry))); err != nil {
+	if err := r.BlobStore.Put(t.Context(), logKey("a-first", 4), bytes.NewReader(teststore.Packed(t, entry))); err != nil {
 		t.Fatal(err)
 	}
 	all, err = r.Recovery.RecoverAll(t.Context(), testrepo.Name)
@@ -174,7 +174,7 @@ func (d damagedRow) List(context.Context, string, string, int) ([]refstore.Ref, 
 
 // TestRecoverAllWithDamagedRow checks that the error says what still works.
 func TestRecoverAllWithDamagedRow(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	r := testrepo.Open(t, blobs, refs)
 	r.StartMain("a")
 	r = testrepo.Open(t, blobs, refs.Wrap(func(s refstore.Store) refstore.Store { return damagedRow{s, "other"} }))

@@ -17,7 +17,7 @@ import (
 	"github.com/behinddwalls/scm/server/core/repository"
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // TestConcurrentLands is the guarantee that everything else rests on. Several
@@ -27,7 +27,7 @@ import (
 // be.
 func TestConcurrentLands(t *testing.T) {
 	t.Run("sqlite and disk", func(t *testing.T) {
-		blobs, refs := teststores.New(t)
+		blobs, refs := teststore.New(t)
 		testConcurrentLands(t, blobs, refs)
 	})
 	t.Run("postgres and s3", func(t *testing.T) {
@@ -36,7 +36,7 @@ func TestConcurrentLands(t *testing.T) {
 	})
 }
 
-func testConcurrentLands(t *testing.T, blobs teststores.Blobs, refs teststores.Refs) {
+func testConcurrentLands(t *testing.T, blobs teststore.Blobs, refs teststore.Refs) {
 	const servers, clients, each = 3, 4, 8
 	calm := testrepo.Open(t, blobs, refs)
 	first := calm.StartMain("shared")
@@ -65,7 +65,7 @@ func testConcurrentLands(t *testing.T, blobs teststores.Blobs, refs teststores.R
 				for try := 0; ; try++ {
 					// Repeats go to another server.
 					got, err := repos[(client+i+try)%servers].Refs.Land(t.Context(), req)
-					if errors.Is(err, teststores.ErrInjected) || errors.Is(err, entity.ErrContention) {
+					if errors.Is(err, teststore.ErrInjected) || errors.Is(err, entity.ErrContention) {
 						continue
 					}
 					if err != nil {
@@ -152,7 +152,7 @@ func testConcurrentLands(t *testing.T, blobs teststores.Blobs, refs teststores.R
 }
 
 // openLog returns the log of the repository, which no controller shows.
-func openLog(t *testing.T, blobs teststores.Blobs, refs teststores.Refs) *reflog.Log {
+func openLog(t *testing.T, blobs teststore.Blobs, refs teststore.Refs) *reflog.Log {
 	t.Helper()
 	stores, err := repository.NewOpener(blobs, refs, tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider())
 	if err != nil {

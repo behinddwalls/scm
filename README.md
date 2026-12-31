@@ -10,7 +10,7 @@ the metrics, and run the result in a server of your own. The
 that come with scm.
 
 This is early work, and the Go packages may change until version 1.
-[docs/Architecture.md](docs/Architecture.md) explains how it works as a whole, and links
+[doc/Architecture.md](doc/Architecture.md) explains how it works as a whole, and links
 to an RFC for each part.
 
 - `server` is the library. Your program calls `server/controller`, which has every
@@ -40,7 +40,7 @@ result, err := c.Refs.Land(ctx, entity.LandRequest{
 })
 ```
 
-The controllers don't check access, and don't log. [scm as a library](docs/rfc/library.md)
+The controllers don't check access, and don't log. [scm as a library](doc/rfc/library.md)
 says what your server has to do.
 
 The easiest start is to copy [example/scm-server](example/scm-server) into your
@@ -75,14 +75,14 @@ choose the ports, set `SCM_PORT`, `SCM_POSTGRES_PORT` or `SCM_S3_PORT`.
 
 Everything is built and tested with [Bazel](https://bazel.build), which
 downloads the Go toolchain and all else it needs, at fixed versions. You don't
-install Bazel either: the script `./tools/bazel` downloads the right version and
+install Bazel either: the script `./tool/bazel` downloads the right version and
 runs it. The first build takes a few minutes, and later ones only redo what changed.
 
 ```sh
-./tools/bazel build //...                    # everything, checked as "go vet" would
-./tools/bazel test //...                     # all tests, with the race detector
-./tools/bazel test //cli/command/...         # the tests of one package
-./tools/bazel run //cli/scm -- --help        # a program, with its arguments
+./tool/bazel build //...                    # everything, checked as "go vet" would
+./tool/bazel test //...                     # all tests, with the race detector
+./tool/bazel test //cli/command/...         # the tests of one package
+./tool/bazel run //cli/scm -- --help        # a program, with its arguments
 ```
 
 If you use [direnv](https://direnv.net), run `direnv allow` once. Then `bazel` alone
@@ -91,7 +91,7 @@ runs the same script, from any folder of the repository. Nothing needs direnv.
 Tests that need git, Postgres or S3 start one of their own, so nothing has to be
 running first. S3 there is [SeaweedFS](https://github.com/seaweedfs/seaweedfs).
 [test/testutil](test/testutil) does this, and
-[tools/prebuilt.bzl](tools/prebuilt.bzl) has the versions. The tests run on a Mac
+[tool/prebuilt.bzl](tool/prebuilt.bzl) has the versions. The tests run on a Mac
 too, but CI only runs them on Linux, because servers run there.
 
 `make tidy` formats the code and updates the files that are made from others:
@@ -105,7 +105,7 @@ leaves your own containers alone and cleans up after itself, except that Docker'
 `scm-server` image is then the one it tested:
 
 ```sh
-./tools/bazel test //test/e2e:e2e_test
+./tool/bazel test //test/e2e:e2e_test
 ```
 
 Editors and `go build` keep working, because `go.mod` stays the list of Go
@@ -169,7 +169,7 @@ func TestStore(t *testing.T) {
 ```
 
 Then return it from a factory in your server. In a copy of the example, that is in
-`stores.go`. [The RFC on stores](docs/rfc/stores.md) says what the contracts ask for,
+`stores.go`. [The RFC on stores](doc/rfc/stores.md) says what the contracts ask for,
 and why.
 
 ## Licence

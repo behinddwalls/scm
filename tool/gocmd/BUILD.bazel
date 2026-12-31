@@ -1,0 +1,11 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "gocmd",
+    srcs = ["gocmd.go"],
+    data = ["@rules_go//go"],
+    importpath = "github.com/behinddwalls/scm/tool/gocmd",
+    visibility = ["//tool:__subpackages__"],
+    x_defs = {"path": "$(rlocationpath @rules_go//go)"},
+    deps = ["@rules_go//go/runfiles"],
+)

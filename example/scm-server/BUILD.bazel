@@ -16,7 +16,7 @@ go_library(
         "telemetry.go",
     ],
     importpath = "github.com/behinddwalls/scm/example/scm-server",
-    visibility = ["//test/dependencies:__pkg__"],
+    visibility = ["//test/dependency:__pkg__"],
     deps = [
         "//example/scm-server/auth",
         "//example/scm-server/handler",
@@ -55,7 +55,7 @@ go_binary(
     static = "on",
     visibility = ["//visibility:public"],
     x_defs = select({
-        "//tools:stamped": {"main.version": "{STABLE_SCM_VERSION}"},
+        "//tool:stamped": {"main.version": "{STABLE_SCM_VERSION}"},
         "//conditions:default": {},
     }),
 )
@@ -82,7 +82,7 @@ go_test(
 
 # Builds the image for this machine and gives it to Docker, as "scm-server":
 #
-#   ./tools/bazel run //example/scm-server:load
+#   ./tool/bazel run //example/scm-server:load
 image_load(
     name = "load",
     image = ":image",

@@ -17,12 +17,12 @@ import (
 	"github.com/behinddwalls/scm/platform/base/object"
 	"github.com/behinddwalls/scm/server/core/repository"
 	"github.com/behinddwalls/scm/server/entity"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 func newObjects(t *testing.T) *Objects {
 	t.Helper()
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	stores, err := repository.NewOpener(blobs, refs, tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider())
 	if err != nil {
 		t.Fatal(err)

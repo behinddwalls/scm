@@ -52,7 +52,7 @@ func call(ctx context.Context, url, token string, method protoreflect.MethodDesc
 	return err
 }
 
-// needs has the access that each call needs, as docs/rfc/library.md lists it.
+// needs has the access that each call needs, as doc/rfc/library.md lists it.
 var needs = map[protoreflect.Name]auth.Access{
 	"FindMissingBlobs": auth.Write,
 	"UploadBlobs":      auth.Write,
