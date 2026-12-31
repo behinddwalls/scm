@@ -9,7 +9,7 @@ go_test(
         "//api/scm/v1:scm",
         "//cli/core/remote",
         "//test/testutil",
-        "//test/testutil/testservers",
+        "//test/testutil/testserver",
         "@com_connectrpc_connect//:connect",
     ],
 )

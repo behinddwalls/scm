@@ -16,7 +16,7 @@ import (
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/server/extension/blobstore/blobstoretest"
 	"github.com/behinddwalls/scm/server/extension/blobstore/s3"
-	"github.com/behinddwalls/scm/test/testutil/testservers"
+	"github.com/behinddwalls/scm/test/testutil/testserver"
 )
 
 // partSize matches the constant of the same name in package s3. A blob of at
@@ -125,7 +125,7 @@ func TestS3MissingBucket(t *testing.T) {
 // startS3 returns a client for the server under test, and a bucket on it.
 func startS3(t *testing.T) (*awss3.Client, string) {
 	t.Helper()
-	server := testservers.StartS3(t)
+	server := testserver.StartS3(t)
 	return server.Client(), server.Bucket
 }
 

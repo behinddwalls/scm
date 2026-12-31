@@ -17,22 +17,22 @@ import (
 	scmv1 "github.com/behinddwalls/scm/api/scm/v1"
 	"github.com/behinddwalls/scm/cli/core/remote"
 	"github.com/behinddwalls/scm/test/testutil"
-	"github.com/behinddwalls/scm/test/testutil/testservers"
+	"github.com/behinddwalls/scm/test/testutil/testserver"
 )
 
 // serverPath is where Bazel put the server. BUILD.bazel sets it.
 var serverPath string
 
-func TestMain(m *testing.M) { testservers.Main(m) }
+func TestMain(m *testing.M) { testserver.Main(m) }
 
 // TestServeWithServices lands a change on one run of the server, and reads it on the
 // next.
 func TestServeWithServices(t *testing.T) {
-	s3 := testservers.StartS3(t)
+	s3 := testserver.StartS3(t)
 	s := &server{t: t, program: testutil.Find(t, serverPath), address: freeAddress(t)}
 	s.env = append(os.Environ(),
 		"SCM_LISTEN="+s.address, "SCM_ADMIN_TOKEN=admin-token", "SCM_ADMIN_NAME=Ada",
-		"SCM_REFSTORE=postgres", "SCM_POSTGRES_URL="+testservers.StartPostgres(t),
+		"SCM_REFSTORE=postgres", "SCM_POSTGRES_URL="+testserver.StartPostgres(t),
 		"SCM_BLOBSTORE=s3", "SCM_S3_ENDPOINT="+s3.Endpoint, "SCM_S3_BUCKET="+s3.Bucket, "SCM_S3_PATH_STYLE=true",
 		"AWS_ACCESS_KEY_ID="+s3.AccessKey, "AWS_SECRET_ACCESS_KEY="+s3.SecretKey)
 	if out, err := s.command("migrate").CombinedOutput(); err != nil {

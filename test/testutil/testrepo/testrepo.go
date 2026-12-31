@@ -9,7 +9,7 @@ import (
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/server/extension/refstore"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // Name is the name of the repository.
@@ -29,7 +29,7 @@ type Repo struct {
 }
 
 // Open opens the repository that is in the given stores.
-func Open(t *testing.T, blobs teststores.Blobs, refs teststores.Refs) *Repo {
+func Open(t *testing.T, blobs teststore.Blobs, refs teststore.Refs) *Repo {
 	t.Helper()
 	c, err := controller.New(controller.Options{Blobs: blobs, Refs: refs, MaxBlobSize: 32 << 20})
 	if err != nil {
@@ -48,7 +48,7 @@ func Open(t *testing.T, blobs teststores.Blobs, refs teststores.Refs) *Repo {
 // New returns an empty repository on the local disk.
 func New(t *testing.T) *Repo {
 	t.Helper()
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	return Open(t, blobs, refs)
 }
 
@@ -174,7 +174,7 @@ func (r *Repo) Read(id object.ID) (content []byte, err error) {
 
 // OpenFlaky opens the repository on a server of its own, whose storage calls fail at
 // the given rate.
-func OpenFlaky(t *testing.T, blobs teststores.Blobs, refs teststores.Refs, rate float64) *Repo {
+func OpenFlaky(t *testing.T, blobs teststore.Blobs, refs teststore.Refs, rate float64) *Repo {
 	t.Helper()
 	return Open(t, blobs.Flaky(rate), refs.Flaky(rate))
 }
