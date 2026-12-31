@@ -10,7 +10,7 @@ import (
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // lostReply makes the first Create take effect and then report a failure.
@@ -21,12 +21,12 @@ type lostReply struct {
 
 func (l lostReply) Create(ctx context.Context, ref refstore.Ref) (err error) {
 	err = l.Store.Create(ctx, ref)
-	l.once.Do(func() { err = errors.Join(err, teststores.ErrInjected) })
+	l.once.Do(func() { err = errors.Join(err, teststore.ErrInjected) })
 	return err
 }
 
 func TestCreateRefLosesReply(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	r := testrepo.Open(t, blobs, refs.Wrap(func(s refstore.Store) refstore.Store { return lostReply{s, new(sync.Once)} }))
 	id := r.Commit(object.ID{}, r.Write("a", "x"))
 	ref, err := r.Refs.Create(t.Context(), newRef(entity.MainRef, id))

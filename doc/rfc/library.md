@@ -188,8 +188,7 @@ them.
 - **Errors.** Submitqueue declares them where they arise. Ours are in `entity`, because
   `core` returns the same ones as the controllers, and hosts don't import `core`.
 - **Folders.** Submitqueue's hosts are in `service` and ours is in `example`, because we
-  ship no service. Its tools are in `tool` and its documents in `doc`, and ours in `tools`
-  and `docs`. Our API is in `api/scm/v1`, which has the version that its folders lack.
+  ship no service. Our API is in `api/scm/v1`, which has the version that its folders lack.
 - **Contract tests.** Submitqueue keeps its shared suites under
   `test/integration`. Here they sit beside each contract, so outside authors
   find them easily. The tests that run them on a real Postgres or S3 server are in

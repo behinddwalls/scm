@@ -16,7 +16,7 @@ import (
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 func TestBlobs(t *testing.T) {
@@ -147,7 +147,7 @@ func (b brokenPut) Put(_ context.Context, _ string, r io.Reader) error {
 // for a slow client. If that reader fails too before Put returns, the store is still the
 // reason.
 func TestPutReturnsStoresError(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	fail := make(chan struct{})
 	r := testrepo.Open(t, blobs.Wrap(func(s blobstore.Store) blobstore.Store { return brokenPut{s, fail} }), refs)
 	synctest.Test(t, func(t *testing.T) {

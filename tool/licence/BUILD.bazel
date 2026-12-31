@@ -1,0 +1,26 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "licence_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/behinddwalls/scm/tool/licence",
+    visibility = ["//visibility:private"],
+    deps = ["//tool/gocmd"],
+)
+
+go_binary(
+    name = "licence",
+    embed = [":licence_lib"],
+    pure = "on",
+    race = "off",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "licence_test",
+    srcs = ["main_test.go"],
+    data = ["@rules_go//go"],
+    embed = [":licence_lib"],
+    x_defs = {"goPath": "$(rlocationpath @rules_go//go)"},
+    deps = ["//test/testutil"],
+)

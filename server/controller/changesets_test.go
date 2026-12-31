@@ -15,7 +15,7 @@ import (
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/blobstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // TestApplyRandomly checks apply against a plain map of paths, and that the
@@ -246,7 +246,7 @@ func TestFileHistory(t *testing.T) {
 // TestLongFileHistory checks that a call stops searching at some point, and says
 // where to continue even if it found nothing.
 func TestLongFileHistory(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	r := testrepo.Open(t, blobs, refs)
 	first := r.StartMain("rare", "busy")
 	line := []object.ID{first}

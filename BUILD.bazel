@@ -2,7 +2,7 @@ load("@gazelle//:def.bzl", "gazelle")
 
 exports_files(["LICENSE"])
 
-# Writes the Go rules in every BUILD.bazel file: ./bazel run //:gazelle
+# Writes the Go rules in every BUILD.bazel file: ./tool/bazel run //:gazelle
 # gazelle:prefix github.com/behinddwalls/scm
 # gazelle:proto disable
 gazelle(name = "gazelle")

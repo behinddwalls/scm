@@ -2,18 +2,18 @@
 
 scm is a server-first version control system in Go. [README.md](README.md) says
 how to run everything, and [Where things go](#where-things-go) has the folders.
-[docs/Architecture.md](docs/Architecture.md) shows how it works at a high level, and
-links to an RFC for each part. Read [the one on landing](docs/rfc/landing.md) before you
+[doc/Architecture.md](doc/Architecture.md) shows how it works at a high level, and
+links to an RFC for each part. Read [the one on landing](doc/rfc/landing.md) before you
 change how refs move.
 
 ## Check your work
 
 ```sh
-make tidy              # formats, and updates BUILD.bazel files and generated code
-./bazel test //...     # builds, vets and tests everything, with the race detector
+make tidy                 # formats, and updates BUILD.bazel files and generated code
+./tool/bazel test //...   # builds, vets and tests everything, with the race detector
 ```
 
-Use `./bazel`, which downloads the right version of Bazel, and not the `go`
+Use `./tool/bazel`, which downloads the right version of Bazel, and not the `go`
 command, so that everyone builds with the same versions of everything. Tests
 start their own Postgres and S3 server, so nothing is skipped.
 
@@ -26,7 +26,7 @@ everything.
 breaks existing clients, unless the pull request has the `breaking-api` label.
 
 A program or library from outside is pinned in `MODULE.bazel`,
-`tools/prebuilt.bzl` or `go.mod`. Never rely on one that happens to be installed.
+`tool/prebuilt.bzl` or `go.mod`. Never rely on one that happens to be installed.
 
 ## Design principles
 
@@ -95,10 +95,10 @@ scm/                          one Go module, github.com/behinddwalls/scm
 ├── test/
 │   ├── e2e/                  the client against the server's image, with Docker
 │   ├── integration/          the client against a server, or a real Postgres or S3
-│   ├── dependencies/         checks the rules below
+│   ├── dependency/           checks the rules below
 │   └── testutil/             helpers for tests, such as starting Postgres
-├── tools/                    what builds and checks scm. Linters are in linter/<name>
-└── docs/                     Architecture.md, and rfc/ with one RFC per component
+├── tool/                     what builds and checks scm. Linters are in linter/<name>
+└── doc/                      Architecture.md, and rfc/ with one RFC per component
 ```
 
 To find the place for something new, first ask which part it is for:
@@ -124,7 +124,7 @@ shown, needs Preetam's yes.
 
 ## What depends on what
 
-`//test/dependencies` checks all but the last, together with the `visibility` in
+`//test/dependency` checks all but the last, together with the `visibility` in
 `BUILD.bazel` files.
 
 - `platform` imports nothing else from this module.
@@ -166,7 +166,7 @@ A review of a change checks these before anything else.
 ## Design before you build
 
 A change whose shape isn't clear, that would be hard to undo or that is significant
-starts in the RFC of its component or feature, `docs/rfc/<name>.md`, or in a new one if
+starts in the RFC of its component or feature, `doc/rfc/<name>.md`, or in a new one if
 there is none. No RFC is named after an issue. The design is merged before anyone writes
 the code.
 
@@ -183,7 +183,7 @@ learn about it:
 - **Mark what isn't built.** Such a part starts with a line that names the issue and says
   how it works until then. The pull request that builds it removes the line. A limit that
   scm has today may link the issue about it, but plans stay in the issue.
-- **Say it once.** `docs/Architecture.md` shows the whole at a high level and links to
+- **Say it once.** `doc/Architecture.md` shows the whole at a high level and links to
   every RFC. It leaves the details to them.
 
 A significant design also waits for the approval of Preetam (`behinddwalls` on GitHub).
@@ -229,8 +229,8 @@ Do these only when Preetam, the owner, asks for that very thing. An issue labell
 
 - Merge someone else's pull request, or one with the `breaking-api` label.
 - Merge a change to the instructions for agents, such as this file, or one that
-  loosens what the checks run or refuse. That is mostly set in `.github`, `tools`,
-  `test/dependencies`, `.bazelrc`, `MODULE.bazel` and `api/buf.yaml`.
+  loosens what the checks run or refuse. That is mostly set in `.github`, `tool`,
+  `test/dependency`, `.bazelrc`, `MODULE.bazel` and `api/buf.yaml`.
 - Merge the RFC of a significant design. For this, only the approval described above
   counts as asking. Propose the design and open its pull request without asking.
 - Decide something that changes the goal of scm, or that is hard to undo. For the latter,
@@ -271,9 +271,9 @@ of blobs. Say what you add in the contract's comments, and test it in
 ## Style
 
 - Write checks and tools in Go, or in Python if Go won't do, and not in shell. Only what
-  has to run before there is a Go toolchain, such as `./bazel`, stays a shell script.
-- A linter goes in `tools/linter/<name>`. Any other tool gets a folder in `tools` that is
-  named after what it does, such as `tools/fuzz`.
+  has to run before there is a Go toolchain, such as `./tool/bazel`, stays a shell script.
+- A linter goes in `tool/linter/<name>`. Any other tool gets a folder in `tool` that is
+  named after what it does, such as `tool/fuzz`.
 - Comments say what a reader can't see in the code, such as why something is
   done, in plain and full sentences.
 - Test behavior through the package's own functions. Never skip or weaken a test
@@ -281,4 +281,4 @@ of blobs. Say what you add in the contract's comments, and test it in
 - Commit titles say what the change does, like "Limit how long one land can hold
   up the others".
 - One pull request makes one change, along with its tests. If it changes how scm
-  works or is run, it updates the RFC, `docs/Architecture.md` or the README too.
+  works or is run, it updates the RFC, `doc/Architecture.md` or the README too.

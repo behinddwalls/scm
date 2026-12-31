@@ -53,6 +53,6 @@ go_test(
         "//server/extension/blobstore",
         "//server/extension/refstore",
         "//test/testutil/testrepo",
-        "//test/testutil/teststores",
+        "//test/testutil/teststore",
     ],
 )

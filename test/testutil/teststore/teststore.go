@@ -1,6 +1,6 @@
-// Package teststores has stores for tests: empty ones on the local disk, and ones
+// Package teststore has stores for tests: empty ones on the local disk, and ones
 // that fail at random.
-package teststores
+package teststore
 
 import (
 	"encoding/binary"

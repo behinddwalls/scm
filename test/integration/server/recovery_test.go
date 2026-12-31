@@ -9,17 +9,17 @@ import (
 	"github.com/behinddwalls/scm/server/entity"
 	"github.com/behinddwalls/scm/server/extension/refstore"
 	"github.com/behinddwalls/scm/test/testutil/testrepo"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 // TestRestoredDatabase puts back an old state of the database, and checks that
 // nothing can land on it until it is recovered.
 func TestRestoredDatabase(t *testing.T) {
-	t.Run("sqlite and disk", func(t *testing.T) { testRestoredDatabase(t, teststores.New) })
+	t.Run("sqlite and disk", func(t *testing.T) { testRestoredDatabase(t, teststore.New) })
 	t.Run("postgres and s3", func(t *testing.T) { testRestoredDatabase(t, newServiceStores) })
 }
 
-func testRestoredDatabase(t *testing.T, newStores func(*testing.T) (teststores.Blobs, teststores.Refs)) {
+func testRestoredDatabase(t *testing.T, newStores func(*testing.T) (teststore.Blobs, teststore.Refs)) {
 	row := func(r *testrepo.Repo) refstore.Ref {
 		t.Helper()
 		ref, err := r.RefStore.Get(t.Context(), entity.MainRef)

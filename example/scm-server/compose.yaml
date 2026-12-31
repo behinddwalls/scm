@@ -4,7 +4,7 @@
 #
 # "make start" also starts the server, which uses them.
 #
-# The versions of both are also in tools/prebuilt.bzl, for the tests that start
+# The versions of both are also in tool/prebuilt.bzl, for the tests that start
 # their own. Change them together.
 #
 # The passwords here are for local use only, so every port is published on
@@ -70,7 +70,7 @@ services:
   # starting several servers doesn't have each of them try.
   migrate:
     profiles: [server]
-    image: scm-server # from ./bazel run //example/scm-server:load
+    image: scm-server # from ./tool/bazel run //example/scm-server:load
     pull_policy: never
     command: [migrate]
     environment: &stores
