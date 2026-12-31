@@ -1,7 +1,7 @@
-// Package testservers starts the servers that tests need: Postgres, and one with
+// Package testserver starts the servers that tests need: Postgres, and one with
 // the API of Amazon S3. Under "go test", which doesn't have them, a test that
 // asks for one is skipped.
-package testservers
+package testserver
 
 import (
 	"bytes"
@@ -141,10 +141,10 @@ func find(t *testing.T, path string) string {
 	t.Helper()
 	program := testutil.Find(t, path)
 	if program == "" {
-		t.Skip("this test needs a server that only Bazel provides, so run it with ./bazel test")
+		t.Skip("this test needs a server that only Bazel provides, so run it with ./tool/bazel test")
 	}
 	if running == nil {
-		t.Fatal("this package needs a TestMain that calls testservers.Main")
+		t.Fatal("this package needs a TestMain that calls testserver.Main")
 	}
 	return program
 }

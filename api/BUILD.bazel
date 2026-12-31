@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library")
 
@@ -13,7 +14,7 @@ go_library(
 
 # Updates the Go code under scm/v1 after a change to scm.proto:
 #
-#   ./bazel run //api:generate
+#   ./tool/bazel run //api:generate
 #
 # The test that comes with this rule fails while the two don't match.
 write_source_files(
@@ -26,7 +27,7 @@ write_source_files(
     },
 )
 
-genrule(
+run_binary(
     name = "lint_and_generate",
     srcs = [
         "buf.gen.yaml",
@@ -37,20 +38,16 @@ genrule(
         "generated/scm/v1/scm.pb.go",
         "generated/scm/v1/scmv1connect/scm.connect.go",
     ],
-    cmd = """
-        buf=$$PWD/$(execpath //tools:buf)
-        out=$$PWD/$(RULEDIR)/generated
-        # buf.gen.yaml names the plugins, and buf looks for them on the path.
-        go_plugin=$(execpath @org_golang_google_protobuf//cmd/protoc-gen-go)
-        connect_plugin=$(execpath @com_connectrpc_connect//cmd/protoc-gen-connect-go)
-        export PATH=$$PWD/$$(dirname $$go_plugin):$$PWD/$$(dirname $$connect_plugin):$$PATH
-        export HOME=$$(mktemp -d)
-        cd $$(dirname $(execpath buf.yaml))
-        $$buf lint
-        $$buf generate --output $$out
-    """,
+    args = [
+        "$(execpath //tool:buf)",
+        "api",
+        "$(RULEDIR)/generated",
+        "$(execpath @org_golang_google_protobuf//cmd/protoc-gen-go)",
+        "$(execpath @com_connectrpc_connect//cmd/protoc-gen-connect-go)",
+    ],
+    tool = "//tool/apigen",
     tools = [
-        "//tools:buf",
+        "//tool:buf",
         "@com_connectrpc_connect//cmd/protoc-gen-connect-go",
         "@org_golang_google_protobuf//cmd/protoc-gen-go",
     ],

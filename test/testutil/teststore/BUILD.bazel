@@ -1,12 +1,12 @@
 load("@rules_go//go:def.bzl", "go_library")
 
 go_library(
-    name = "teststores",
+    name = "teststore",
     srcs = [
         "flaky.go",
-        "teststores.go",
+        "teststore.go",
     ],
-    importpath = "github.com/behinddwalls/scm/test/testutil/teststores",
+    importpath = "github.com/behinddwalls/scm/test/testutil/teststore",
     visibility = [
         "//cli:__subpackages__",
         "//server:__subpackages__",

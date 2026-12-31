@@ -33,7 +33,7 @@ go_test(
         "//server/core/objectstore",
         "//server/core/repository",
         "//server/entity",
-        "//test/testutil/teststores",
+        "//test/testutil/teststore",
         "@io_opentelemetry_go_otel_metric//noop",
         "@io_opentelemetry_go_otel_trace//noop",
     ],

@@ -12,7 +12,7 @@ import (
 	"github.com/behinddwalls/scm/server/core/objectstore"
 	"github.com/behinddwalls/scm/server/core/repository"
 	"github.com/behinddwalls/scm/server/entity"
-	"github.com/behinddwalls/scm/test/testutil/teststores"
+	"github.com/behinddwalls/scm/test/testutil/teststore"
 )
 
 func TestParseEntry(t *testing.T) {
@@ -31,7 +31,7 @@ func TestParseEntry(t *testing.T) {
 // TestSettleAfterReading checks that Settled writes all records of a move, even if
 // its log entry is already stored and has been read.
 func TestSettleAfterReading(t *testing.T) {
-	blobs, refs := teststores.New(t)
+	blobs, refs := teststore.New(t)
 	open := func() *Log {
 		t.Helper()
 		stores, err := repository.NewOpener(blobs, refs, tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider())

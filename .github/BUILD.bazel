@@ -20,7 +20,7 @@ ACTIONS = glob(
 native_test(
     name = "actionlint_test",
     size = "small",
-    src = "//tools:actionlint",
+    src = "//tool:actionlint",
     out = "actionlint",
     args = [
         # It would use these two programs if the machine had them.
@@ -36,7 +36,7 @@ native_test(
 native_test(
     name = "zizmor_test",
     size = "small",
-    src = "//tools:zizmor",
+    src = "//tool:zizmor",
     out = "zizmor",
     args = [
         "--offline",

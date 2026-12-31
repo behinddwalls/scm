@@ -1,7 +1,7 @@
 """Programs that builds and tests run, downloaded for each platform.
 
 Each program becomes one repository for each platform, such as
-@postgres_linux_amd64. //tools:BUILD.bazel picks the one for the machine.
+@postgres_linux_amd64. //tool:BUILD.bazel picks the one for the machine.
 """
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")

@@ -10,7 +10,7 @@ common --@llvm//config:nostdlibxx
 # go.mod decides which version of a Go module is used.
 common --check_direct_dependencies=error
 # Says which version this is, for builds that ask for it with --stamp.
-common --workspace_status_command=tools/version.sh
+common --workspace_status_command=tool/version.sh
 
 # Tests look for data races. The programs that people run are built without this.
 common --@rules_go//go/config:race

@@ -2,7 +2,7 @@
 // and the scm program, as someone would use them. It needs Docker, so Bazel
 // runs it only when it is named:
 //
-//	./bazel test //test/e2e:e2e_test
+//	./tool/bazel test //test/e2e:e2e_test
 package e2e
 
 import (
@@ -31,7 +31,7 @@ func find(t *testing.T, path string) string {
 	t.Helper()
 	file := testutil.Find(t, path)
 	if file == "" {
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tool/bazel test")
 	}
 	return file
 }
