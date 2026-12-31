@@ -9,11 +9,11 @@ change how refs move.
 ## Check your work
 
 ```sh
-make tidy              # formats, and updates BUILD.bazel files and generated code
-./bazel test //...     # builds, vets and tests everything, with the race detector
+make tidy                 # formats, and updates BUILD.bazel files and generated code
+./tools/bazel test //...  # builds, vets and tests everything, with the race detector
 ```
 
-Use `./bazel`, which downloads the right version of Bazel, and not the `go`
+Use `./tools/bazel`, which downloads the right version of Bazel, and not the `go`
 command, so that everyone builds with the same versions of everything. Tests
 start their own Postgres and S3 server, so nothing is skipped.
 
@@ -271,7 +271,7 @@ of blobs. Say what you add in the contract's comments, and test it in
 ## Style
 
 - Write checks and tools in Go, or in Python if Go won't do, and not in shell. Only what
-  has to run before there is a Go toolchain, such as `./bazel`, stays a shell script.
+  has to run before there is a Go toolchain, such as `./tools/bazel`, stays a shell script.
 - A linter goes in `tools/linter/<name>`. Any other tool gets a folder in `tools` that is
   named after what it does, such as `tools/fuzz`.
 - Comments say what a reader can't see in the code, such as why something is

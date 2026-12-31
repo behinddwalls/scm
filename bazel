@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# The launcher is now tools/bazel. This stays until nothing runs it from here.
-exec "$(dirname "$0")/tools/bazel" "$@"
