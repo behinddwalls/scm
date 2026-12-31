@@ -15,6 +15,7 @@ go_library(
         "//cli:__subpackages__",
         "//server:__subpackages__",
         "//test:__subpackages__",
+        "//tool:__subpackages__",
     ],
     x_defs = {
         "path": "$(rlocationpath //tool:git)",

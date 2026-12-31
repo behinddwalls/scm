@@ -1,0 +1,2 @@
+# Bazelisk looks for our launcher here, and not in a folder called tools.
+BAZELISK_WRAPPER_DIRECTORY=tool

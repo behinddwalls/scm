@@ -10,6 +10,7 @@ change how refs move.
 
 ```sh
 make tidy                 # formats, and updates BUILD.bazel files and generated code
+make lint                 # checks the names of folders
 ./tool/bazel test //...   # builds, vets and tests everything, with the race detector
 ```
 
@@ -118,6 +119,9 @@ To find the place for something new, first ask which part it is for:
   and so is `TestConcurrentLands`. They may use `server/core`, so that this test still
   reads the ref log and finds each move in it exactly once. The test of the example with
   a real Postgres and S3 is in `test/integration/example`, and runs the built program.
+
+The name of a folder is singular, such as `doc` and not `docs`. `make lint` checks that,
+except in a folder such as `.github`, where the program that reads it chooses the names.
 
 No folder is called `internal`. A new folder at the top, or in a component beside those
 shown, needs Preetam's yes.
