@@ -106,6 +106,10 @@ func TestSavedToken(t *testing.T) {
 	for _, test := range []struct{ name, content, want string }{
 		{"as make start writes it", "SCM_ADMIN_TOKEN=abc\nSCM_PORT=1\n", "abc"},
 		{"with quotes", "SCM_ADMIN_TOKEN=\"abc\"\n", "abc"},
+		{"with single quotes", "SCM_ADMIN_TOKEN='abc'\n", "abc"},
+		{"with a comment", "SCM_ADMIN_TOKEN=abc  # mine\n", "abc"},
+		{"with quotes and a comment", "SCM_ADMIN_TOKEN=\"abc\" # mine\n", "abc"},
+		{"with a # inside", "SCM_ADMIN_TOKEN=a#bc\n", "a#bc"},
 		{"twice", "SCM_ADMIN_TOKEN=abc\nSCM_ADMIN_TOKEN=def", "def"},
 		{"none", "# SCM_ADMIN_TOKEN=abc\nSCM_PORT=1\n", ""},
 		{"empty", "SCM_ADMIN_TOKEN=\n", ""},

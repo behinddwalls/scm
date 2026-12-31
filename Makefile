@@ -11,7 +11,7 @@ help: ## List these commands
 
 .PHONY: try
 try: start ## Start the server, make a first change on it, and open a shell to go on
-	@$(RUN) //tools/try -- "$$($(MAKE) --no-print-directory url)"
+	@$(RUN) --stamp //tools/try -- "$$($(MAKE) --no-print-directory url)"
 
 # This stops the old server first, because an update of the database needs that.
 .PHONY: start

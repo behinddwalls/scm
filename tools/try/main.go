@@ -93,14 +93,26 @@ func savedToken(path string) (string, error) {
 	token := ""
 	for line := range strings.Lines(string(content)) {
 		if value, ok := strings.CutPrefix(line, "SCM_ADMIN_TOKEN="); ok {
-			// Whoever wrote the line by hand may have put quotes around the token.
-			token = strings.Trim(strings.TrimSpace(value), `"'`)
+			token = unquote(strings.TrimSpace(value))
 		}
 	}
 	if token == "" {
 		return "", fmt.Errorf("%s has no SCM_ADMIN_TOKEN, which \"make start\" adds", path)
 	}
 	return token, nil
+}
+
+// unquote reads a value that someone may have written by hand, with quotes around it or a
+// comment behind it. Compose, which gives the token to the server, leaves both out.
+func unquote(value string) string {
+	for _, quote := range []string{`"`, `'`} {
+		if rest, ok := strings.CutPrefix(value, quote); ok {
+			value, _, _ = strings.Cut(rest, quote)
+			return value
+		}
+	}
+	value, _, _ = strings.Cut(value, " #")
+	return strings.TrimSpace(value)
 }
 
 func copyProgram(from, to string) error {

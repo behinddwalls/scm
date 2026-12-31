@@ -114,7 +114,11 @@ func newModule(t *testing.T) string {
 	// The go command needs these.
 	t.Setenv("GOCACHE", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	root := t.TempDir()
+	// The go command prints paths without links, and on a Mac this folder is behind one.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range module {
 		write(t, filepath.Join(root, name), content)
 	}
