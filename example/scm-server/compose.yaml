@@ -70,7 +70,7 @@ services:
   # starting several servers doesn't have each of them try.
   migrate:
     profiles: [server]
-    image: scm-server # from ./bazel run //example/scm-server:load
+    image: scm-server # from ./tools/bazel run //example/scm-server:load
     pull_policy: never
     command: [migrate]
     environment: &stores

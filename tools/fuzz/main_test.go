@@ -36,7 +36,7 @@ func FuzzFails(f *testing.F) {
 
 func TestFuzz(t *testing.T) {
 	if testutil.Find(t, goPath) == "" {
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tools/bazel test")
 	}
 	// The go command needs these, and all cases share what it builds.
 	t.Setenv("GOCACHE", t.TempDir())

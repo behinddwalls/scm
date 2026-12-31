@@ -23,8 +23,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup
-      - run: ./bazel test //...
-      - run: ./bazel build --stamp //cli/scm/release
+      - run: ./tools/bazel test //...
+      - run: ./tools/bazel build --stamp //cli/scm/release
       - name: Check that scm says which version it is
         run: |
           tar -xzf bazel-bin/cli/scm/release/scm_Linux_x86_64.tar.gz -C "$RUNNER_TEMP" scm

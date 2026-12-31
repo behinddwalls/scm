@@ -1,7 +1,7 @@
 // Command licences writes the licences of Go and of every library inside a program to a
 // file. Most of them ask for that wherever the program is handed out.
 //
-//	./bazel run //tools/licences -- ./cli/scm cli/scm/release/THIRD_PARTY_LICENSES
+//	./tools/bazel run //tools/licences -- ./cli/scm cli/scm/release/THIRD_PARTY_LICENSES
 package main
 
 import (
@@ -19,7 +19,7 @@ import (
 func main() {
 	root := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
 	if root == "" || len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: ./bazel run //tools/licences -- <package> <file>")
+		fmt.Fprintln(os.Stderr, "usage: ./tools/bazel run //tools/licences -- <package> <file>")
 		os.Exit(2)
 	}
 	if err := update(root, os.Args[1], os.Args[2]); err != nil {

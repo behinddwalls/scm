@@ -14,7 +14,7 @@ go_library(
 
 # Updates the Go code under scm/v1 after a change to scm.proto:
 #
-#   ./bazel run //api:generate
+#   ./tools/bazel run //api:generate
 #
 # The test that comes with this rule fails while the two don't match.
 write_source_files(

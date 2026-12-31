@@ -1,7 +1,8 @@
 # Shortcuts for work that takes several commands. Everything else is one Bazel
-# command, such as "./bazel build //..." or "./bazel test //platform/base/object:object_test".
+# command, such as "./tools/bazel build //..." or
+# "./tools/bazel test //platform/base/object:object_test".
 
-RUN := ./bazel run --noshow_progress --ui_event_filters=-info --show_result=0
+RUN := ./tools/bazel run --noshow_progress --ui_event_filters=-info --show_result=0
 GO := $(RUN) @rules_go//go --
 COMPOSE := $(RUN) //tools:compose -- --file "$(CURDIR)/example/scm-server/compose.yaml" --project-directory "$(CURDIR)" --profile server
 
@@ -17,7 +18,7 @@ try: start ## Start the server, make a first change on it, and open a shell to g
 .PHONY: start
 start: ## Build the server, and start it with Postgres and an S3 server
 	$(RUN) //tools/env
-	./bazel run --stamp //example/scm-server:load
+	./tools/bazel run --stamp //example/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
 	@echo "The server is at $$($(MAKE) --no-print-directory url). The token to log in with is in .env, unless your shell sets SCM_ADMIN_TOKEN."
@@ -40,22 +41,22 @@ logs: ## Follow what the server logs
 
 .PHONY: test
 test: ## Build and test everything
-	./bazel test //...
+	./tools/bazel test //...
 
 # Where "make install" puts scm.
 BIN ?= $(HOME)/.local/bin
 
 .PHONY: install
 install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
-	./bazel build --stamp //cli/scm
+	./tools/bazel build --stamp //cli/scm
 	mkdir -p $(BIN)
-	install -m 755 "$$(./bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cli/scm)" $(BIN)/scm
+	install -m 755 "$$(./tools/bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cli/scm)" $(BIN)/scm
 
 .PHONY: tidy
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
 	$(GO) fmt ./...
-	./bazel mod tidy
-	./bazel run //:gazelle
+	./tools/bazel mod tidy
+	./tools/bazel run //:gazelle
 	$(RUN) //tools/licences -- ./cli/scm cli/scm/release/THIRD_PARTY_LICENSES
-	./bazel run //api:generate
+	./tools/bazel run //api:generate

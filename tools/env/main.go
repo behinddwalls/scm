@@ -19,7 +19,7 @@ import (
 func main() {
 	root := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
 	if root == "" {
-		fmt.Fprintln(os.Stderr, "usage: ./bazel run //tools/env")
+		fmt.Fprintln(os.Stderr, "usage: ./tools/bazel run //tools/env")
 		os.Exit(2)
 	}
 	if err := complete(filepath.Join(root, ".env")); err != nil {

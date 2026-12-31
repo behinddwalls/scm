@@ -141,7 +141,7 @@ func find(t *testing.T, path string) string {
 	t.Helper()
 	program := testutil.Find(t, path)
 	if program == "" {
-		t.Skip("this test needs a server that only Bazel provides, so run it with ./bazel test")
+		t.Skip("this test needs a server that only Bazel provides, so run it with ./tools/bazel test")
 	}
 	if running == nil {
 		t.Fatal("this package needs a TestMain that calls testservers.Main")

@@ -24,7 +24,7 @@ var scmPath string
 func main() {
 	root := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
 	if root == "" || len(os.Args) != 2 || os.Args[1] == "" {
-		fmt.Fprintln(os.Stderr, `usage: ./bazel run //tools/try -- <address of the server>, or "make try"`)
+		fmt.Fprintln(os.Stderr, `usage: ./tools/bazel run //tools/try -- <address of the server>, or "make try"`)
 		os.Exit(2)
 	}
 	if err := try(root, os.Args[1]); err != nil {

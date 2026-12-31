@@ -1,6 +1,6 @@
 // Command fuzz runs every fuzz target of scm for the given time each, such as 30s or 5m:
 //
-//	./bazel run //tools/fuzz -- 5m
+//	./tools/bazel run //tools/fuzz -- 5m
 //
 // Bazel's go_test can't guide a fuzzer by coverage, so this uses "go test", which accepts
 // only one target in one package at a time.
@@ -19,7 +19,7 @@ import (
 func main() {
 	root := os.Getenv("BUILD_WORKSPACE_DIRECTORY")
 	if root == "" || len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: ./bazel run //tools/fuzz -- <time per target>")
+		fmt.Fprintln(os.Stderr, "usage: ./tools/bazel run //tools/fuzz -- <time per target>")
 		os.Exit(2)
 	}
 	if err := fuzz(root, os.Args[1], os.Stdout, os.Stderr); err != nil {

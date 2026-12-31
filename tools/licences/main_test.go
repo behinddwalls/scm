@@ -109,7 +109,7 @@ func TestUpdateRefusesALibraryWithoutALicence(t *testing.T) {
 func newModule(t *testing.T) string {
 	t.Helper()
 	if testutil.Find(t, goPath) == "" {
-		t.Skip("run this test with ./bazel test")
+		t.Skip("run this test with ./tools/bazel test")
 	}
 	// The go command needs these.
 	t.Setenv("GOCACHE", t.TempDir())
