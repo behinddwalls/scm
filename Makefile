@@ -11,12 +11,12 @@ help: ## List these commands
 
 .PHONY: try
 try: start ## Start the server, make a first change on it, and open a shell to go on
-	./tools/try.sh
+	@$(RUN) --stamp //tools/try -- "$$($(MAKE) --no-print-directory url)"
 
 # This stops the old server first, because an update of the database needs that.
 .PHONY: start
 start: ## Build the server, and start it with Postgres and an S3 server
-	./tools/env.sh
+	$(RUN) //tools/env
 	./bazel run --stamp //example/scm-server:load
 	$(COMPOSE) down
 	$(COMPOSE) up -d --wait
@@ -55,7 +55,7 @@ install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
 	$(GO) fmt ./...
-	./tools/licences.sh $(GO) > cli/scm/release/THIRD_PARTY_LICENSES
 	./bazel mod tidy
 	./bazel run //:gazelle
+	$(RUN) //tools/licences -- ./cli/scm cli/scm/release/THIRD_PARTY_LICENSES
 	./bazel run //api:generate

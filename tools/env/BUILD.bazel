@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "env_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/behinddwalls/scm/tools/env",
+    visibility = ["//visibility:private"],
+)
+
+go_binary(
+    name = "env",
+    embed = [":env_lib"],
+    pure = "on",
+    race = "off",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "env_test",
+    srcs = ["main_test.go"],
+    embed = [":env_lib"],
+)

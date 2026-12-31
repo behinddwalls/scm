@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "try_lib",
+    srcs = ["main.go"],
+    data = ["//cli/scm"],
+    importpath = "github.com/behinddwalls/scm/tools/try",
+    visibility = ["//visibility:private"],
+    x_defs = {"scmPath": "$(rlocationpath //cli/scm)"},
+    deps = [
+        "@org_golang_x_term//:term",
+        "@rules_go//go/runfiles",
+    ],
+)
+
+go_binary(
+    name = "try",
+    embed = [":try_lib"],
+    pure = "on",
+    race = "off",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "try_test",
+    srcs = ["main_test.go"],
+    embed = [":try_lib"],
+)
