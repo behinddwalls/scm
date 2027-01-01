@@ -12,10 +12,10 @@ scm grep -i --revision main 'retry' server   # only the folder server
 scm grep -F --repo project 'a.b()'           # plain text, with no checkout
 ```
 
-It prints the path, line number and line of each matching line, once, then the skipped
-paths, and at the end the changeset that it searched. `scm grep` asks again while
-`next_page_token` is set, also when a page is empty, and prints the changeset only after
-the last page. With `--repo` and no revision, it searches `main`. In a checkout, a folder
+It prints each match and each skipped path in the order the pages give them, and a
+matching line once. At the end it prints the changeset that it searched. `scm grep` asks
+again while `next_page_token` is set, also when a page is empty, and prints the changeset
+only after the last page. With `--repo` and no revision, it searches `main`. In a checkout, a folder
 is relative to the current folder. A checkout of only some folders still searches the whole
 changeset, unless you name a folder. Local edits are not searched.
 
@@ -90,11 +90,11 @@ must be text, not binary and not a symlink, and it must be over 1 MiB or have a 
 over 64 KiB. For a file whose text is stored, the size is the length of that text, the
 blob ID of the text is the ID in the tree, and the text is searched: not binary, at most
 1 MiB, and no line over 64 KiB. Otherwise the record is `ErrDamaged`. If a call has to
-stop in the middle of a record, it stops matching but still reads the rest. Lines read
-only to finish the checksum are not matched again on the next call. The next call reads
-the record again, and starts at the next path and line still to examine. A skipped path
-uses line 0. Text records don't go into the cache for trees and changesets, where they
-would push those out.
+stop in the middle of a record, it stops matching but still reads the rest. Those later
+lines were not examined. The next call reads the record again and examines them, starting
+at the next path and line that have not been examined. A skipped path that was already
+returned is not returned again. Text records don't go into the cache for trees and
+changesets, where they would push those out.
 
 A tree's ID stands for everything below it. So a record is never out of date, and two
 revisions share the records of all directories that are the same in both.
@@ -131,10 +131,12 @@ list calls. `cut` is true when the line was cut. One call stops at `page_size` m
 skipped paths together, after about 1,000 store calls, or after 5 seconds of work or 20
 with waiting, and says where to continue. A page can be empty without being the last. The
 token holds the changeset, so that all pages search the same one even if the ref moves,
-and the pattern, folder, flags, and the next path and line still to examine. A skipped
-path is a place to continue, as a match is, with line 0. A line that was examined and did
-not match is also a place to continue, so an empty page still moves on. The next call
-starts at that path and line. A token is refused if the pattern, folder or flags differ.
+and the pattern, folder, flags, and the next path and line not yet examined. After a
+match on line N, that is line N+1, or the next path if the file has no later line. After
+a skipped path, that is the next path. After a line that did not match, that is the
+following line, or the next path. An empty page still names a later place, so the search
+moves on. The next call starts at that path and line, and does not return an earlier
+match or skipped path again. A token is refused if the pattern, folder or flags differ.
 A call that stops early keeps the records that it has made.
 
 A caller needs read access to the repository, which the host checks as for every other
