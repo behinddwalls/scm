@@ -60,8 +60,8 @@ holds:
   non-empty list of positions.
 - `changesets` is the changeset in the key, followed by its 511 first parents, newest
   first. Each ID is the text other records use. The ancestry records say what those
-  parents are. If an ancestry record is itself damaged, that is `ErrDamaged` too, and
-  the error names that ancestry record.
+  parents are, as listing history already trusts those records. If an ancestry record
+  is itself damaged, that is `ErrDamaged` too, and the error names that ancestry record.
 - Every position in `paths` and `large` is inside those 512. Each list names a position
   only once, in ascending order. No position is in both `paths` and `large`.
 - `previous` is the ancestors 512, 1,024 and so on further back, as many as exist, up to
@@ -114,18 +114,20 @@ next record.
 
 ### Making a record
 
-The first search that needs a record and finds none makes it. It reads the 512 changesets,
-as it would without records, answers from them, and stores the record. A call makes at
-most one record, and only if it hasn't read other changesets before. Otherwise it stops
-there, and the next call makes it. So no call reads more than about 512 changesets. This
-has four effects:
+A search that needs a record and finds none makes it only if that call has not yet read
+other changesets. It reads the 512 changesets, as it would without records, answers from
+them, and stores the record. A call makes at most one record. If it has already read other
+changesets, it stops there, and the next call makes the record. So no call reads more than
+about 512 changesets. In the example above, if the record of changeset 1,024 is missing
+after the newest 276 have been read, this call stops, and the next call makes that record.
+This has four effects:
 
 - **Landing does nothing extra** and takes as long as before.
 - **Older and newly imported repositories need no migration.** The first search of a
   long history takes about a third longer than one without records, and each part of it is
   slow only once. A search that is stopped keeps the records it has made.
 - **Older servers ignore these records.** A newer server can read a repository that an
-  older one wrote, because a missing record is made on the first search. Rolling back is
+  older one wrote, because a missing record is made on a later search. Rolling back is
   safe for the same reason.
 - **Records can be removed** from the store at any time, and the next search makes them
   again. The blob store has no call that deletes a key, so this removal is done on the
@@ -138,7 +140,7 @@ Two servers that make the same record at once write the same content. The change
 
 | What fails                              | What happens                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| A record is missing, and one belongs to that changeset | It is made                                                           |
+| A record is missing, and one belongs to that changeset | It is made, if this call has not yet read other changesets. Otherwise the call stops, and the next call makes it |
 | A record can't be stored                | The search still answers, because it has read the changesets. The failed store call is measured with the other store calls, and a later search tries again |
 | A record fails the checks above         | `ErrDamaged`, which names the damaged record. If that is the path record, removing it from the store repairs it, because a record that fails the checks is not cached. If an ancestry record is damaged, removing the path record does not help |
 | The store is slow or down               | The call fails, and can be repeated                                                             |
