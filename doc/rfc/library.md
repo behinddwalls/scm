@@ -8,6 +8,10 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
+> Path records for [history](history.md) are not built yet
+> ([#60](https://github.com/behinddwalls/scm/issues/60)). Until then, the library only has
+> ancestry records as derived data.
+
 ## The parts
 
 [AGENTS.md](../../AGENTS.md#where-things-go) has the whole folder tree. The library is
@@ -142,7 +146,7 @@ stores. The host sets the time limit, and these calls are not measured.
 | `blobstore`        | Local disk, S3-compatible                        | Google Cloud Storage, Azure            |
 | `refstore`         | SQLite, Postgres                                 | MySQL, DynamoDB, S3 conditional writes |
 | Merging            | Refuse same-file edits. There is no contract yet | Line merge, then an AI resolver        |
-| Derived data       | Ancestry records. There is no contract yet       | Blame, search index                    |
+| Derived data       | Ancestry records, and path records for [history](history.md). There is no contract yet | Blame, search index |
 | Metrics and traces | OpenTelemetry, or off                            | Any OpenTelemetry exporter             |
 
 Signing in, permissions, logs and the protocol have no contract, because the library
