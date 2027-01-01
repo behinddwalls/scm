@@ -23,7 +23,8 @@ distance. The records can be rebuilt from the changesets.
 
 `scm log --file` lists the changesets that changed one file. A **path record** says which
 paths changed in 512 changesets in a row, so the server reads one record in place of those
-512, and then only the changesets that the record names.
+512, and then only the changesets that the record names. Checking that record also reads
+ancestry records, as below.
 
 ### What a path record holds
 
@@ -39,10 +40,11 @@ record:
 | `large`      | The positions of changesets with more than 1,000 changed paths. Their paths are not in `paths`                    |
 | `previous`   | The next 32 changesets further back that a record belongs to, whether or not it has been made, so that the server can read these at once |
 
-The JSON uses those field names. A changeset ID is written as text, as in other records. A
-path hash is 8 lower-case hex digits. A position is counted from 0 in `changesets`. Path
-keys are written in sorted order, so two servers that make the same record write the same
-content.
+The JSON uses those field names. `paths` is an object. A changeset ID is written as text,
+as in other records. A path hash is 8 lower-case hex digits, and no key is repeated. A
+position is counted from 0 in `changesets`. Positions in each `paths` value, and in
+`large`, are sorted and name each position once. Path keys are written in sorted order, so
+two servers that make the same record write the same content.
 
 The server always reads a changeset that a record names, and looks for the whole path in
 it. So two paths with the same hash cost a read, and never give a wrong answer. The same
@@ -52,11 +54,14 @@ larger than about 10 MB before it is compressed.
 Before a server uses a record, it checks it. The record is `ErrDamaged` unless all of this
 holds:
 
-- It is JSON with `changesets`, `paths`, `large` and `previous`. A missing field is
-  damaged. `paths` and `large` may be empty.
+- It is JSON with `changesets`, `paths`, `large` and `previous`. A missing field, or a
+  field that is null, is damaged. `paths` and `large` may be empty. `paths` is an object
+  whose keys are each 8 lower-case hex digits, with no key repeated.
 - `changesets` is the changeset in the key, followed by its 511 first parents, newest
-  first. The ancestry records say what those parents are.
-- Every position in `paths` and `large` is inside those 512.
+  first. Each ID is the text other records use. The ancestry records say what those
+  parents are. If an ancestry record is itself damaged, that is `ErrDamaged` too.
+- Every position in `paths` and `large` is inside those 512, and each list names a
+  position only once.
 - `previous` is the ancestors 512, 1,024 and so on further back, as many as exist, up to
   32. It is empty only when no earlier record belongs on this line.
 
@@ -64,7 +69,10 @@ A record that fails these checks can name the wrong changesets, or skip the rest
 history. Those checks do not read the 512 changesets, so they cannot tell whether `paths`
 names every change. The search trusts a record that passes them for which changesets to
 skip. If a well-formed record left a change out, file history would leave that changeset
-out. Deleting the object repairs it, because the next search makes it again. A server that
+out. Checking every path against the changesets would read those 512 again, which is what
+the record is there to avoid. When this is built, a test compares random histories with and
+without records, as [#60](https://github.com/behinddwalls/scm/issues/60) asks. Deleting the
+object repairs a wrong record once no server still has it in its cache. A server that
 writes such records needs the next number in the key, so that old records are not read.
 
 ### Finding a file's changesets
@@ -79,9 +87,10 @@ For `scm log --file docs/setup.md` on a history of 1,300 changesets:
    there is nothing before it.
 
 One call stops when it has listed as many changesets as the page asks for, or after it has
-read 512 records or 512 changesets, and says where to continue. A page can therefore be
-empty without being the last. A page that ends in the middle of a record continues there
-one by one, up to the next record.
+read 512 records or 512 changesets, and says where to continue. Checking a record reads
+ancestry records as well, because each ancestry record lists 32 parents. A page can
+therefore be empty without being the last. A page that ends in the middle of a record
+continues there one by one, up to the next record.
 
 ### Making a record
 
@@ -107,9 +116,9 @@ Two servers that make the same record at once write the same content. The change
 
 | What fails                              | What happens                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| A record is missing                     | It is made                                                                                      |
+| A record is missing, and one belongs to that changeset | It is made                                                           |
 | A record can't be stored                | The search still answers, because it has read the changesets. The metric of store calls has the failure, and a later search tries again |
-| A record fails the checks above         | `ErrDamaged`, which names the key. Deleting that object repairs it, because it is made again. A server caches a record only after these checks |
+| A record fails the checks above         | `ErrDamaged`, which names the key. Deleting that object repairs it once no server still caches it. A server caches a record only after these checks |
 | The store is slow or down               | The call fails, and can be repeated                                                             |
 
 ### How fast it is
@@ -117,7 +126,9 @@ Two servers that make the same record at once write the same content. The change
 A prototype used a history of 100,300 changesets, with 30 ms added to each blob store
 call. The changed paths are those of the Kubernetes repository's main line, 10 per
 changeset, repeated once its 60,334 changesets ran out. The file changed once. The times
-with records, and the time to make one record, were measured on that history.
+with records, and the time to make one record, were measured on that history, before the
+checks above were added. Those checks also read ancestry records, so a later measurement
+has to include them.
 
 |                                         | Time               |
 | --------------------------------------- | ------------------ |
