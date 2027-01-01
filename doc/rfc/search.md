@@ -23,9 +23,10 @@ changeset, unless you name a folder. Local edits are not searched.
 
 One revision, which can be any changeset or ref, and all of it or one folder. The answer
 is complete for that changeset, except for text files over 1 MiB or with a line of over 64
-KiB, such as generated ones. They are skipped, and named in the answer. Binary files and
-symlinks are left out, as `git grep -I` does. A file is binary if there is a zero byte in
-its first 8,000 bytes, as in git.
+KiB, such as generated ones. They are skipped, and named in `skipped_paths`. Binary files
+and symlinks are left out and not named, as `git grep -I` does. A file is binary if there
+is a zero byte in its first 8,000 bytes, as in git. A file that is binary or a symlink is
+left out even if it is also over 1 MiB or has a long line.
 
 A pattern is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), or
 plain text, of at most 1,000 bytes. Each line is matched by itself. A line of over 1,000
@@ -66,21 +67,28 @@ A record belongs to a directory, and its key has the ID of the directory's tree:
 | More than that                                 | `<repo>/derived/text/1/<tree ID>` only says that it is split. `<tree ID>.0`, `<tree ID>.1` and so on have the files directly in it, 100 each. Every folder in it has records of its own |
 
 A record is a format number and one compressed stream. For each file, it has the path from
-the directory, the size and the text. For a skipped file, it has only the path. Skipped
-files count toward the 100. The files directly in a folder come first, and then its
-folders, both by name. Answers come in the same order. The record under a key is
-determined only by that tree, in this order.
+the directory, the size and the text. For a skipped text file, it has only the path.
+Every file counts toward the 100, including a skipped file, a binary file and a symlink.
+Binary files and symlinks are left out of the record. The files directly in a folder come
+first, and then its folders, both by name. Answers come in the same order. The record
+under a key is determined only by that tree, in this order.
 
 The server reads a record as a stream and holds one file at a time, so that a record of
 100 large files doesn't fill its memory. It returns matches only once it has read the
-record to its end, where the checksum is. After that, every file of the tree is in the
-record or is a skipped path. A path the record leaves out is read, and must be binary, a
-symlink, over 1 MiB, or have a line of over 64 KiB. For a file whose text is stored, the
-size and the text match the blob that the tree names. Otherwise the record is `ErrDamaged`.
-If a call has to stop in the middle of a record, it stops matching but still reads the
-rest. The next call reads the record again, and goes on at the path and line where the
-last one stopped. Text records don't go into the cache for trees and changesets, where
-they would push those out.
+record to its end, where the checksum is. After that, the paths are exactly the files that
+belong in that record, in that order. An unsplit record has every text file in the
+directory and below it, except a binary file or a symlink. A split marker has no files.
+Part `n` covers the files directly in the directory, from `n` times 100, and holds each of
+those that is not binary and not a symlink. A missing path, an extra path, or a path out
+of order is `ErrDamaged`. A path the record leaves out is a symlink, by the tree, or a
+binary file, which is read to confirm it. A path stored with only the path is read, and
+must be over 1 MiB or have a line of over 64 KiB. For a file whose text is stored, the
+size is the length of that text, and the blob ID of the text is the ID in the tree.
+Otherwise the record is `ErrDamaged`. If a call has to stop in the middle of a
+record, it stops matching but still reads the rest. The next call reads the record again,
+and continues after the last line already returned or examined. A skipped path uses line
+0, and the next call continues after that path. Text records don't go into the cache for
+trees and changesets, where they would push those out.
 
 A tree's ID stands for everything below it. So a record is never out of date, and two
 revisions share the records of all directories that are the same in both.
@@ -88,13 +96,14 @@ revisions share the records of all directories that are the same in both.
 ### Making a record
 
 The first search that needs a record makes it. It counts the files below the directory by
-reading trees, and stops counting at 101. To decide whether a file is skipped, it reads
-that file. It stores the text only of a file that is not skipped. It writes a record as a
-stream too. One call holds at most 32 files in memory for this, however many records it
-makes. Landing does nothing extra, older repositories need no migration, and records can
-be deleted at any time and are made again. An unknown format is `ErrUnknownFormat`. That
-record is left in place, and the server is too old for it. A new format uses a new number
-in the key.
+reading trees, and stops counting at 101. To decide whether a file is skipped or left
+out, it reads that file. It stores the text only of a file that is searched. It writes a
+record as a stream too. One call holds at most 32 files in memory for this, however many records it makes.
+Landing does nothing extra, and older repositories need no migration. A text record may
+be deleted and is made again. Nothing deletes one until
+[#49](https://github.com/behinddwalls/scm/issues/49) is built. An unknown format is
+`ErrUnknownFormat`. That record is left in place, and the server is too old for it. A new
+format uses a new number in the key.
 
 After a land, only the directories that changed need new records. For example, a change to
 `server/refs/move.go` changes the trees of `server/refs`, `server` and the root. If
@@ -111,14 +120,15 @@ again, and the files directly in `server` and in the root.
 | `pattern`, `plain_text`, `ignore_case`               | `matches`: `path`, `line_number`, `line` as bytes, and `cut`     |
 | `page_size`, up to 1,000, and `page_token`           | `skipped_paths`, and `next_page_token`   |
 
-`page_size` is at most 1,000. Zero means 100. `cut` is true when the line was cut. One call
-stops at `page_size` matches and skipped paths together, after about 1,000 store calls, or
-after 5 seconds of work or 20 with waiting, and says where to continue. A page can be
-empty without being the last. The token holds the changeset, so that all pages search the
-same one even if the ref moves, and the pattern, folder, flags, next path, and line to go
-on from. A skipped path is a place to continue, as a match is. A token is refused if the
-pattern, folder or flags differ. A call that stops early keeps the records that it has
-made.
+`page_size` is at most 1,000. Zero means 100. A negative size is refused, as on the other
+list calls. `cut` is true when the line was cut. One call stops at `page_size` matches and
+skipped paths together, after about 1,000 store calls, or after 5 seconds of work or 20
+with waiting, and says where to continue. A page can be empty without being the last. The
+token holds the changeset, so that all pages search the same one even if the ref moves,
+and the pattern, folder, flags, and the next path and line to continue from. A skipped
+path is a place to continue, as a match is, with line 0. The next call continues after
+that path and line. A token is refused if the pattern, folder or flags differ. A call that
+stops early keeps the records that it has made.
 
 A caller needs read access to the repository, which the host checks as for every other
 call.
@@ -130,7 +140,7 @@ call.
 | The pattern is not valid, or too large                    | A request error that says why                                                                            |
 | The revision or the folder does not exist                 | Not found, as when a file is read                                                                        |
 | The path is a file                                        | A request error, as when a directory is listed                                                           |
-| `page_size` is over 1,000, or the token is not valid      | A request error                                                                                          |
+| `page_size` is negative or over 1,000, or the token is bad | A request error                                                                                          |
 | A record is missing                                       | It is made                                                                                               |
 | A record can't be stored                                  | The search still answers from the files it read. The metric of store calls has the failure               |
 | A record can't be read as one, or does not match its tree | `ErrDamaged`, which names the key. Deleting that object repairs it                                       |
