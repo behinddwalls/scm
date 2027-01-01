@@ -69,9 +69,11 @@ the repository limits. `main` includes a changeset when that changeset is on `ma
 changeset that landed as a rebased copy is not itself on `main`; the copy is. If the ref
 does not exist yet, the library refuses a changeset that is not on `main`, and every
 changeset if there is no `main` yet. It returns `ErrNotFromMain`, which the host turns
-into `PERMISSION_DENIED`. If the ref already exists, `OnlyFromMain` does not change the
-answer: `CreateRef` succeeds if the ref already points at that changeset, and says that
-the ref exists if it points at another. `scm land` then lands, and `Allow` checks the
+into `PERMISSION_DENIED`. After a land that rebased, the changeset on `main` is the
+copy, and a limited caller who names a changeset for a new ref names one that is on
+`main`. If the ref already exists, `OnlyFromMain` does not change the answer:
+`CreateRef` succeeds if the ref already points at that changeset, and says that the
+ref exists if it points at another. `scm land` then lands, and `Allow` checks the
 paths. The host refuses all of `c.Imports` to such a caller by itself.
 
 ## In the client
@@ -110,7 +112,8 @@ of access tokens:
 - A rule names one repository, and `*` is refused.
 - If `SCM_PATH_RULES_FILE` is set and the file can't be read, the server doesn't start.
   It also doesn't start if a repository's name or a path is not valid, a rule has no
-  writers, or a writer is empty or has no token. A caller without an email address matches
+  writers, or a writer is empty, has no token, or has no write access to that
+  repository. A caller without an email address matches
   no writer. It can't tell that a valid name is misspelled, and
   such a rule protects nothing. So it logs all rules when it starts.
 

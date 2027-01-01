@@ -98,9 +98,11 @@ When someone lands a change through the example server:
    A conflict or a refusal leaves the ref where it was. `handler` turns the
    result into the API's message, and logs and measures the call.
 
-The first `scm land` of a new repository calls `CreateRef`, not `Land`. A caller whom
-a rule limits cannot make that first ref. If `main` already exists, `CreateRef` says
-so, and `scm land` then lands, where `Allow` checks the paths.
+The first `scm land` of a new repository calls `CreateRef` for the checkout's ref,
+not `Land`. A caller whom a rule limits cannot create a ref that does not exist yet.
+If that ref already points at the changeset, `CreateRef` succeeds. If it points at
+another changeset, `CreateRef` says the ref exists, and `scm land` then lands, where
+`Allow` checks the paths.
 
 Limits that protect the server's memory are the controllers' own, such as how many IDs
 one call may name. The size of a message belongs to the host. So methods that return
