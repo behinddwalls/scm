@@ -98,9 +98,9 @@ revisions share the records of all directories that are the same in both.
 The first search that needs a record makes it. It counts the files below the directory by
 reading trees, and stops counting at 101. To decide whether a file is skipped or left
 out, it reads that file. It stores the text only of a file that is searched. It writes a
-record as a stream too. One call holds at most 32 files in memory for this, however many records it makes.
-Landing does nothing extra, and older repositories need no migration. A text record may
-be deleted and is made again. Nothing deletes one until
+record as a stream too. One call holds at most 32 files in memory for this, however many
+records it makes. Landing does nothing extra, and older repositories need no migration.
+A text record may be deleted and is made again. Nothing deletes one until
 [#49](https://github.com/behinddwalls/scm/issues/49) is built. An unknown format is
 `ErrUnknownFormat`. That record is left in place, and the server is too old for it. A new
 format uses a new number in the key.
@@ -140,7 +140,7 @@ call.
 | The pattern is not valid, or too large                    | A request error that says why                                                                            |
 | The revision or the folder does not exist                 | Not found, as when a file is read                                                                        |
 | The path is a file                                        | A request error, as when a directory is listed                                                           |
-| `page_size` is negative or over 1,000, or the token is bad | A request error                                                                                          |
+| A negative or oversized `page_size`, or a bad token       | A request error                                                                                          |
 | A record is missing                                       | It is made                                                                                               |
 | A record can't be stored                                  | The search still answers from the files it read. The metric of store calls has the failure               |
 | A record can't be read as one, or does not match its tree | `ErrDamaged`, which names the key. Deleting that object repairs it                                       |
