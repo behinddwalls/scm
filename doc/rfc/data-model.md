@@ -4,8 +4,8 @@ What the server stores, and where.
 
 ## Objects
 
-Everything except a ref is immutable and named by the SHA-256 hash of its
-content. Any server can cache these objects without coordinating.
+Blobs, trees and changesets are immutable and named by the SHA-256 hash of
+their content. Any server can cache these objects without coordinating.
 
 | Object    | What it holds                                                                           | Stored in  |
 | --------- | --------------------------------------------------------------------------------------- | ---------- |
@@ -40,7 +40,15 @@ content. Any server can cache these objects without coordinating.
 <repo>/copy/<hash of ref name>/<changeset ID>     what a rebased changeset landed as
 <repo>/gitcommit/<first 2 hex>/<git commit>       what a git commit was imported as
 <repo>/derived/ancestry/1/<changeset ID>          speeds up reading history
+<repo>/derived/text/1/<tree ID>                   the text of a directory, for searching
+<repo>/derived/text/1/<tree ID>.<number>          the same, for a directory with many files
 ```
+
+> `derived/text` is not built yet ([#61](https://github.com/behinddwalls/scm/issues/61)).
+
+What is under `derived` repeats what other objects say, and is named by the object it
+repeats, not by a hash of the record. [History](history.md) describes ancestry records.
+[Search](search.md) describes how a text record is checked.
 
 Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.

@@ -8,6 +8,10 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
+> [Search](search.md) is not built yet
+> ([#61](https://github.com/behinddwalls/scm/issues/61)). Until then, the library only has
+> ancestry records as derived data, and no search.
+>
 > [Limits on paths](path-access.md) are not built yet
 > ([#66](https://github.com/behinddwalls/scm/issues/66)). Until then, whoever may write to a
 > repository may change every path in it.
@@ -76,7 +80,7 @@ and then passes that decision into the call:
 
 | Access | Operations                                                                               |
 | ------ | ---------------------------------------------------------------------------------------- |
-| Read   | Download blobs, get and list changesets, list directories, read files, get and list refs |
+| Read   | Download blobs, get and list changesets, list directories, read and search files, get and list refs |
 | Write  | Also find missing blobs, upload blobs, create changesets, create refs, land              |
 | Import | Also everything of `c.Imports`, which records any author and date that it is given       |
 | Host   | Everything of `c.Recovery`. No client should reach it                                    |
@@ -160,7 +164,7 @@ stores. The host sets the time limit, and these calls are not measured.
 | `blobstore`        | Local disk, S3-compatible                        | Google Cloud Storage, Azure            |
 | `refstore`         | SQLite, Postgres                                 | MySQL, DynamoDB, S3 conditional writes |
 | Merging            | Refuse same-file edits. There is no contract yet | Line merge, then an AI resolver        |
-| Derived data       | Ancestry records. There is no contract yet       | Blame, search index                    |
+| Derived data       | Ancestry records, and text for [searching](search.md). There is no contract yet | Blame |
 | Metrics and traces | OpenTelemetry, or off                            | Any OpenTelemetry exporter             |
 
 Signing in, permissions, logs and the protocol have no contract, because the library
