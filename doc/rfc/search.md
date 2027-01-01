@@ -29,8 +29,9 @@ is a zero byte in its first 8,000 bytes, as in git. A file that is binary or a s
 left out even if it is also over 1 MiB or has a long line.
 
 A pattern is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), or
-plain text, of at most 1,000 bytes. Each line is matched by itself. A line of over 1,000
-bytes is cut to the part around its first match.
+plain text, of at most 1,000 bytes. Each line is matched by itself. A line ends at a
+newline, and a last line without one still counts. Line numbers start at 1. A line of over
+1,000 bytes is cut to the part around its first match.
 
 A pattern must not keep a server busy. The time that Go takes grows with the length of the
 text times the size of the compiled pattern, and a short pattern can be huge when
@@ -52,10 +53,13 @@ directly in it is slower: after any change in it, all of them are read again.
 
 Reading each file by itself is too slow, because each is a call to the blob store. The
 server therefore keeps copies of the text of up to 100 files together, in **text
-records**. It reads the tree of the folder, and from that tree it knows the child folders
-and, when a directory is split, how many files are directly in it. So it knows which
-records to read. The store cannot list keys. A missing record is made. A part past the last
-one is not asked for. Then it matches every line. There is no index of words.
+records**. It counts the files in the folder and below it by reading trees, and stops at
+101. If that count is at most 100, it reads the one record of that folder. If the count is
+over 100, the folder is split: it reads each part of the files directly in it, and does
+the same for each child folder. The tree says how many files are directly in a split
+folder, so it knows which parts to read. The store cannot list keys. A missing record is
+made. A part past the last one is not asked for. Then it matches every line. There is no
+index of words.
 
 ### Text records
 
@@ -81,14 +85,16 @@ directory and below it, except a binary file or a symlink. A split marker has no
 Part `n` covers the files directly in the directory, from `n` times 100, and holds each of
 those that is not binary and not a symlink. A missing path, an extra path, or a path out
 of order is `ErrDamaged`. A path the record leaves out is a symlink, by the tree, or a
-binary file, which is read to confirm it. A path stored with only the path is read, and
-must be over 1 MiB or have a line of over 64 KiB. For a file whose text is stored, the
-size is the length of that text, and the blob ID of the text is the ID in the tree.
-Otherwise the record is `ErrDamaged`. If a call has to stop in the middle of a
-record, it stops matching but still reads the rest. The next call reads the record again,
-and continues after the last line already returned or examined. A skipped path uses line
-0, and the next call continues after that path. Text records don't go into the cache for
-trees and changesets, where they would push those out.
+binary file, which is read to confirm it. A path stored with only the path is read. It
+must be text, not binary and not a symlink, and it must be over 1 MiB or have a line of
+over 64 KiB. For a file whose text is stored, the size is the length of that text, the
+blob ID of the text is the ID in the tree, and the text is searched: not binary, at most
+1 MiB, and no line over 64 KiB. Otherwise the record is `ErrDamaged`. If a call has to
+stop in the middle of a record, it stops matching but still reads the rest. Lines read
+only to finish the checksum are not matched again on the next call. The next call reads
+the record again, and starts at the next path and line still to examine. A skipped path
+uses line 0. Text records don't go into the cache for trees and changesets, where they
+would push those out.
 
 A tree's ID stands for everything below it. So a record is never out of date, and two
 revisions share the records of all directories that are the same in both.
@@ -125,10 +131,11 @@ list calls. `cut` is true when the line was cut. One call stops at `page_size` m
 skipped paths together, after about 1,000 store calls, or after 5 seconds of work or 20
 with waiting, and says where to continue. A page can be empty without being the last. The
 token holds the changeset, so that all pages search the same one even if the ref moves,
-and the pattern, folder, flags, and the next path and line to continue from. A skipped
-path is a place to continue, as a match is, with line 0. The next call continues after
-that path and line. A token is refused if the pattern, folder or flags differ. A call that
-stops early keeps the records that it has made.
+and the pattern, folder, flags, and the next path and line still to examine. A skipped
+path is a place to continue, as a match is, with line 0. A line that was examined and did
+not match is also a place to continue, so an empty page still moves on. The next call
+starts at that path and line. A token is refused if the pattern, folder or flags differ.
+A call that stops early keeps the records that it has made.
 
 A caller needs read access to the repository, which the host checks as for every other
 call.
@@ -139,7 +146,7 @@ call.
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | The pattern is not valid, or too large                    | A request error that says why                                                                            |
 | The revision or the folder does not exist                 | Not found, as when a file is read                                                                        |
-| The path is a file                                        | A request error, as when a directory is listed                                                           |
+| The path is a file or a symlink                           | A request error, as when a directory is listed                                                           |
 | A negative or oversized `page_size`, or a bad token       | A request error                                                                                          |
 | A record is missing                                       | It is made                                                                                               |
 | A record can't be stored                                  | The search still answers from the files it read. The metric of store calls has the failure               |
