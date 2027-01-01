@@ -90,9 +90,11 @@ When someone lands a change through the example server:
 1. `handler` reads the access token from the request, and `auth` says that it belongs to
    Ada. Without a known token, the request ends here.
 2. `handler` asks `auth` whether Ada may write in `project`. If not, it ends here.
-3. `handler` calls `c.Refs.Land` with Ada's name and email address.
-4. `Land` moves the ref, and returns the new head, a conflict or an error. `handler`
-   turns that into the API's message, and logs and measures the call.
+3. If a rule of `project` limits Ada, `handler` fills in `Allow`. It calls
+   `c.Refs.Land` with Ada's name and email address.
+4. If `Allow` is set, `Land` asks it about each path that landing would change.
+   Then it moves the ref, and returns the new head, a conflict or an error.
+   `handler` turns that into the API's message, and logs and measures the call.
 
 Limits that protect the server's memory are the controllers' own, such as how many IDs
 one call may name. The size of a message belongs to the host. So methods that return
@@ -171,9 +173,11 @@ them.
   sets `Allow` for every land and `OnlyFromMain` for every new ref, and refuses all of
   `c.Imports`. If it forgets one, that way is open. See [Access to paths](path-access.md).
 - **Only the text of request errors reaches a client.** For any other error, a client gets
-  a fixed text. The only exceptions are the host's own errors that a controller hands
-  back: a refusal from `Allow`, and an upload that stopped. In the example, a test uses
-  stores that fail with an address in their error, and with an API code on it.
+  a fixed text. The host also tells the client when `ErrNotFromMain` says a ref may only
+  be made from `main`. The only other exceptions are the host's own errors that a
+  controller hands back: a refusal from `Allow`, and an upload that stopped. In the
+  example, a test uses stores that fail with an address in their error, and with an API
+  code on it.
 - **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
   own, so copied files still import ours until those lines are changed. The example's
   README gives the command that changes them. Otherwise, edits to the copied access checks
