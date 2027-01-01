@@ -15,9 +15,10 @@ scm grep -F --repo project 'a.b()'           # plain text, with no checkout
 It prints each match and each skipped path in the order the pages give them, and a
 matching line once. At the end it prints the changeset that it searched. `scm grep` asks
 again while `next_page_token` is set, also when a page is empty, and prints the changeset
-only after the last page. With `--repo` and no revision, it searches `main`. In a checkout, a folder
-is relative to the current folder. A checkout of only some folders still searches the whole
-changeset, unless you name a folder. Local edits are not searched.
+only after the last page. With `--repo` and no revision, it searches `main`. In a
+checkout, a folder is relative to the current folder. A checkout of only some folders
+still searches the whole changeset, unless you name a folder. Local edits are not
+searched.
 
 ## What is searched
 
@@ -79,9 +80,9 @@ Binary files and symlinks are left out of the record. The files directly in a fo
 first, and then its folders, both by name. Answers come in the same order. The record
 under a key is determined only by that tree, in this order.
 
-The server reads a record as a stream and holds one file at a time, so that a record of
-100 large files doesn't fill its memory. It returns matches only once it has read the
-record to its end, where the checksum is. After that, the paths are exactly the files that
+The server reads a stored record as a stream and holds one file at a time, so that a
+record of 100 large files doesn't fill its memory. It returns matches from that record
+only once it has read the record to its end, where the checksum is. After that, the paths are exactly the files that
 belong in that record, in that order. An unsplit record has every text file in the
 directory and below it, except a binary file or a symlink. A split marker has no files.
 Part `n` covers the files directly in the directory, from `n` times 100, and holds each of
@@ -103,11 +104,15 @@ revisions share the records of all directories that are the same in both.
 
 ### Making a record
 
-The first search that needs a record makes it. It counts the files below the directory by
-reading trees, and stops counting at 101. To decide whether a file is skipped or left
-out, it reads that file. It stores the text only of a file that is searched. It writes a
-record as a stream too. One call holds at most 32 files in memory for this, however many
-records it makes. Landing does nothing extra, and older repositories need no migration.
+The first search that needs a record makes it. It counts the files in the directory and
+below it by reading trees, and stops counting at 101. To decide whether a file is skipped
+or left out, it reads that file, and matches it then. It stores the text only of a file
+that is searched. It writes a record as a stream too. If the call stops before the record
+is stored, nothing of that record is kept, and the token still names the next place not
+yet examined. The next call reads those files again, and does not return a match or a
+skipped path that an earlier page already returned. One call holds at most 32 files in
+memory for this, however many records it makes. Landing does nothing extra, and older
+repositories need no migration.
 A text record may be deleted and is made again. Nothing deletes one until
 [#49](https://github.com/behinddwalls/scm/issues/49) is built. An unknown format is
 `ErrUnknownFormat`. That record is left in place, and the server is too old for it. A new
@@ -138,9 +143,10 @@ match on line N, that is line N+1, or the next path if the file has no later lin
 a skipped path, that is the next path. After a line that did not match, that is the
 following line, or the next path. A file with no lines has no line to examine, so the
 next place is the next path. An empty page still names a later place, so the search
-moves on. The next call starts at that path and line, and does not return an earlier
-match or skipped path again. A token is refused if the pattern, folder or flags differ.
-A call that stops early keeps the records that it has made.
+moves on. A page that examined nothing is returned only when the search is done. The
+next call starts at that path and line, and does not return an earlier match or skipped
+path again. A token is refused if the pattern, folder or flags differ. A call that stops
+early keeps the records that it has made.
 
 A caller needs read access to the repository, which the host checks as for every other
 call. [Path rules](path-access.md) limit changing a path, and not reading it, so a search
@@ -155,7 +161,7 @@ returns every file of the revision.
 | The path is a file or a symlink                           | A request error, as when a directory is listed                                                           |
 | A negative or oversized `page_size`, or a bad token       | A request error                                                                                          |
 | A record is missing                                       | It is made                                                                                               |
-| A record can't be stored                                  | The search still answers from the files it read. The metric of store calls has the failure               |
+| A record can't be stored                                  | Every file read for it is still searched. The metric of store calls has the failure                      |
 | A record can't be read as one, or does not match its tree | `ErrDamaged`, which names the key. Deleting that object repairs it                                       |
 | A record has an unknown format                            | `ErrUnknownFormat`. The record is left in place                                                          |
 | A file is missing or damaged                              | `ErrDamaged`, as when the file itself is read. No record is stored, and no answer leaves it out silently |
