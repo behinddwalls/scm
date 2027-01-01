@@ -74,7 +74,7 @@ func plurals(files []string) []string {
 	return slices.Compact(found)
 }
 
-// plural guesses from the end of a name, so it misses such as "children" and "apis".
+// plural guesses from the end of a name, so it misses such as "children".
 func plural(name string) bool {
 	if !strings.HasSuffix(name, "s") || slices.Contains(singular, name) {
 		return false
