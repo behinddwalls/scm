@@ -57,13 +57,15 @@ it. So two paths with the same hash cost a read, and never give a wrong answer. 
 goes for `large`, which keeps a huge import from making a huge record. No record can be
 larger than about 10 MB before it is compressed.
 
-Before a server uses a record, it checks it. The record is `ErrDamaged` unless all of this
-holds:
+Before a server uses a record, it checks it. The stored bytes are unpacked as for every
+other record. If that fails, the record is `ErrDamaged`, and the error names it. The
+record is also `ErrDamaged` unless all of this holds:
 
 - It is JSON with `changesets`, `paths`, `large` and `previous`. A missing field, or a
   field that is null, is damaged. `paths` and `large` may be empty. `paths` is an object
-  whose keys are each 8 lower-case hex digits, with no key repeated. Each value is a
-  non-empty list of positions.
+  whose keys are each 8 lower-case hex digits, with no key repeated. The check looks at
+  the JSON text for a repeated key, because decoding into an object keeps one of the
+  lists. Each value is a non-empty list of positions.
 - `changesets` is the changeset in the key, followed by its 511 first parents, newest
   first. Each ID is the text other records use. The ancestry records say what those
   parents are, as listing history already trusts those records. If an ancestry record
@@ -100,7 +102,8 @@ For `scm log --file docs/setup.md` on a history of 1,300 changesets:
 1. The newest 276 are not in a record yet, because the last full 512 end at changeset
    1,024. The server looks through them one by one.
 2. It reads the record of changeset 1,024. That names changeset 700, which the server
-   reads and lists.
+   reads and lists. The search also reads every changeset whose position is in `large`,
+   and looks for the whole path in it.
 3. It reads the record of changeset 512, which `previous` named. That names none, and
    there is nothing before it.
 
@@ -112,8 +115,10 @@ It does not use the newer record that covers that changeset.
 One call stops when it has listed as many changesets as the page asks for, or after it has
 read 512 records or 512 changesets, and says where to continue. Making a missing record
 still finishes those 512 changesets, even if the page is already full, and then stores the
-record. That limit does not count the ancestry records that checking a path record reads.
-Checking `changesets` reads about 16 ancestry records, because each lists 32 parents. The
+record. If the page is already full, the next page continues at the changeset after the
+last one listed, not after those 512. That limit does not count the ancestry records that
+checking a path record reads. Checking `changesets` reads about 16 ancestry records,
+because each lists 32 parents. The
 same reads also reach the first entry of `previous`. Each later entry of `previous` is
 looked up through ancestry records as well, and that takes further reads. A page can
 therefore be empty without being the last. A page that ends in the middle of a record
@@ -131,14 +136,15 @@ and the next call makes that record. This has four effects:
 
 - **Landing does nothing extra** and takes as long as before.
 - **Older and newly imported repositories need no migration.** The first search of a
-  long history takes about a third longer than one without records, and each part of it is
-  slow only once. A search that is stopped keeps the records it has made.
+  long history takes about a third longer than one without records. That time was scaled,
+  as the speed section says. Each part of the search is slow only once. A search that is
+  stopped keeps the records it has made.
 - **Older servers ignore these records.** A newer server can read a repository that an
   older one wrote, because a missing record is made on a later search. Rolling back is
   safe for the same reason.
-- **Records can be removed** from the store at any time, and the next search makes them
-  again. The blob store has no call that deletes a key, so this removal is done on the
-  store itself.
+- **Records can be removed** from the store at any time. The next search makes a removed
+  record again only after no server still holds it in the cache. The blob store has no
+  call that deletes a key, so this removal is done on the store itself.
 
 Two servers that make the same record at once write the same content. The changesets in
 `previous` are looked up at the same time, through the ancestry records.

@@ -52,8 +52,8 @@ Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.
 
 Nothing is deleted, except that a path record may be removed from the store so that
-the next search makes it again. The blob store has no call that deletes a key, so
-that removal is done on the store itself. Unused objects otherwise stay until
-garbage collection is designed
+a later search makes it again, once no server still holds it in the cache. The blob
+store has no call that deletes a key, so that removal is done on the store itself.
+Unused objects otherwise stay until garbage collection is designed
 ([#49](https://github.com/behinddwalls/scm/issues/49)), because deleting safely
 during uploads needs its own care.
