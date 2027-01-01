@@ -73,11 +73,19 @@ names every change. The search trusts a record that passes them for which change
 skip. If a well-formed record left a change out, file history would leave that changeset
 out. Checking every path against the changesets would read those 512 again, which is what
 the record is there to avoid. When this is built, a test compares random histories with and
-without records, as [#60](https://github.com/behinddwalls/scm/issues/60) asks. A record
-that fails the checks is not cached, so deleting it repairs it at once. A well-formed
-wrong record may already be cached, and the cache does not expire, so repairing that one
-means deleting it and restarting the servers. The corrected server uses the next number
-in the key, so that old records are not read.
+without records, as [#60](https://github.com/behinddwalls/scm/issues/60) asks.
+
+The server caches a path record only after it passes these checks. It does not read a path
+record through `Load`, which caches the unpacked bytes before anything checks them. A
+record that fails the checks is therefore not cached. The blob store has no call that
+deletes a key, and writing a key that is already stored may keep the bytes that are there.
+The server cannot remove a damaged path record, and it cannot replace one by writing it
+again. Someone removes that object from the store itself. The next search then finds no
+record and makes it again. A well-formed wrong record may already be cached. The cache
+has no time limit, and it drops an entry only when the cache is full or the server
+restarts, so removing that record repairs a server once its cached copy is gone. If a bug
+in the server wrote wrong records, the fixed version uses the next number in the key, so
+that it does not read them.
 
 ### Finding a file's changesets
 
@@ -90,11 +98,19 @@ For `scm log --file docs/setup.md` on a history of 1,300 changesets:
 3. It reads the record of changeset 512, which `previous` named. That names none, and
    there is nothing before it.
 
+A page can start at any changeset, including one that a record covers but that is not the
+record's key. From a changeset that is not a record's key, the search looks through
+changesets one by one until it reaches the next older record, or the end of the history.
+It does not use the newer record that covers that changeset.
+
 One call stops when it has listed as many changesets as the page asks for, or after it has
-read 512 records or 512 changesets, and says where to continue. Checking a record reads
-ancestry records as well, because each ancestry record lists 32 parents. A page can
-therefore be empty without being the last. A page that ends in the middle of a record
-continues there one by one, up to the next record.
+read 512 records or 512 changesets, and says where to continue. That limit does not count
+the ancestry records that checking a path record reads. Checking `changesets` reads about
+16 ancestry records, because each lists 32 parents. The same reads also reach the first
+entry of `previous`. Each later entry of `previous` is looked up through ancestry records
+as well, and that takes further reads. A page can therefore be empty without being the
+last. A page that ends in the middle of a record continues there one by one, up to the
+next record.
 
 ### Making a record
 
@@ -111,7 +127,9 @@ has four effects:
 - **Older servers ignore these records.** A newer server can read a repository that an
   older one wrote, because a missing record is made on the first search. Rolling back is
   safe for the same reason.
-- **Records can be deleted** at any time, and are made again.
+- **Records can be removed** from the store at any time, and the next search makes them
+  again. The blob store has no call that deletes a key, so this removal is done on the
+  store itself.
 
 Two servers that make the same record at once write the same content. The changesets in
 `previous` are looked up at the same time, through the ancestry records.
@@ -121,8 +139,8 @@ Two servers that make the same record at once write the same content. The change
 | What fails                              | What happens                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | A record is missing, and one belongs to that changeset | It is made                                                           |
-| A record can't be stored                | The search still answers, because it has read the changesets. The metric of store calls has the failure, and a later search tries again |
-| A record fails the checks above         | `ErrDamaged`, which names the damaged record. If that is the path record, deleting it repairs it, because a record that fails the checks is not cached. If an ancestry record is damaged, deleting the path record does not help |
+| A record can't be stored                | The search still answers, because it has read the changesets. The failed store call is measured with the other store calls, and a later search tries again |
+| A record fails the checks above         | `ErrDamaged`, which names the damaged record. If that is the path record, removing it from the store repairs it, because a record that fails the checks is not cached. If an ancestry record is damaged, removing the path record does not help |
 | The store is slow or down               | The call fails, and can be repeated                                                             |
 
 ### How fast it is
@@ -131,8 +149,9 @@ A prototype used a history of 100,300 changesets, with 30 ms added to each blob 
 call. The changed paths are those of the Kubernetes repository's main line, 10 per
 changeset, repeated once its 60,334 changesets ran out. The file changed once. The times
 with records, and the time to make one record, were measured on that history, before the
-checks above were added. Those checks also read ancestry records, about 16 for each path
-record, so a later measurement has to include them.
+checks above were added. Those checks also read ancestry records: about 16 for each path
+record to check `changesets`, and further reads to check `previous`. A later measurement
+has to include them. The limit on one call does not count those reads.
 
 |                                         | Time               |
 | --------------------------------------- | ------------------ |
