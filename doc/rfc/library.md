@@ -92,11 +92,15 @@ When someone lands a change through the example server:
 2. `handler` asks `auth` whether Ada may write in `project`. If not, it ends here.
 3. If a rule of `project` limits Ada, `handler` fills in `Allow`. It calls
    `c.Refs.Land` with Ada's name and email address.
-4. `Land` rebases if the ref has moved, and returns a conflict without moving the
-   ref. If `Allow` is set, it asks about each path that landing would change.
-   It moves the ref only if nothing refused, and returns the new head, a
-   conflict or an error. `handler` turns that into the API's message, and logs
-   and measures the call.
+4. `Land` rebases if the ref has moved, and may return a conflict without moving
+   the ref. A clean rebase goes on. If `Allow` is set, `Land` asks it about each
+   path that landing would change. It moves the ref only if nothing refused.
+   A conflict or a refusal leaves the ref where it was. `handler` turns the
+   result into the API's message, and logs and measures the call.
+
+The first `scm land` of a new repository calls `CreateRef`, not `Land`. A caller whom
+a rule limits cannot make that first ref. If `main` already exists, `CreateRef` says
+so, and `scm land` then lands, where `Allow` checks the paths.
 
 Limits that protect the server's memory are the controllers' own, such as how many IDs
 one call may name. The size of a message belongs to the host. So methods that return

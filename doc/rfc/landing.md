@@ -37,8 +37,8 @@ move a ref whose newest entry has a format it doesn't know.
 8. (Not built yet, [#66](https://github.com/behinddwalls/scm/issues/66). Until then, the
    server goes on with the next step.) If the host
    [limits who may change some paths](path-access.md), the server asks it about every
-   path that the changesets to be landed change, whether or not they were rebased. If the
-   host refuses one, nothing lands.
+   path that the changesets to be landed change, after any rebase. If the host
+   refuses one, nothing lands.
 9. The server moves the ref with one conditional update, which succeeds only if
    the version is unchanged. If it has changed, the server goes back to step 4,
    and after a set number of tries returns a retryable error.

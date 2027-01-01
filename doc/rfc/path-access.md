@@ -40,8 +40,9 @@ landed:
 
 1. The server finds that both changesets would land, and rebases them.
 2. It asks `Allow` about `infra/dns.yaml` and `docs/setup.md`.
-3. `Allow` refuses the first. Nothing lands, and Ada sees: `infra/dns.yaml can't be
-   changed: only some people may change infra`.
+3. `Allow` refuses the first. Nothing lands, and Ada sees that `infra/dns.yaml`
+   can't be changed, because only some people may change `infra`. The message
+   also names `scm land <changeset ID>` and `scm uncommit`.
 4. Ada sends Grace the changeset's ID, and Grace runs `scm land <changeset ID>`. Or Ada runs
    `scm uncommit`, takes back the edit to `infra/dns.yaml`, and commits the rest again.
 
@@ -51,7 +52,7 @@ landed:
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Create a changeset         | Everything. It changes no ref, and someone else can then land it                                                               |
 | Land                       | Land changesets if none of them, after the rebase, changes a path that a rule keeps from them                                 |
-| Create a ref               | Only at a changeset that `main` includes. Otherwise a ref could hold a change that couldn't land                               |
+| Create a ref               | A new ref, only at a changeset on `main`. Otherwise a ref could hold a change that couldn't land                               |
 | Import                     | Nothing. An import brings in whole histories and can move `main`, so it is for those who may change every path                 |
 | Recover a ref              | Not reachable by any client                                                                                                    |
 
@@ -64,10 +65,14 @@ landed:
 - **A repeated request** that has landed gets its first result, and is not checked again.
 
 For `CreateRef`, the host sets `OnlyFromMain` in the request of a caller whom a rule of
-the repository limits. The library then refuses a changeset that `main` doesn't include,
-and every changeset if there is no `main` yet. It returns `ErrNotFromMain`, which the host
-turns into `PERMISSION_DENIED`. The host refuses all of `c.Imports` to such a caller by
-itself.
+the repository limits. `main` includes a changeset when that changeset is on `main`. A
+changeset that landed as a rebased copy is not itself on `main`; the copy is. If the ref
+does not exist yet, the library refuses a changeset that is not on `main`, and every
+changeset if there is no `main` yet. It returns `ErrNotFromMain`, which the host turns
+into `PERMISSION_DENIED`. If the ref already exists, `OnlyFromMain` does not change the
+answer: `CreateRef` succeeds if the ref already points at that changeset, and says that
+the ref exists if it points at another. `scm land` then lands, and `Allow` checks the
+paths. The host refuses all of `c.Imports` to such a caller by itself.
 
 ## In the client
 
@@ -122,8 +127,9 @@ token may not do something. `scm land` shows the text. For a host, both are new 
 that it can leave out. The metric of lands counts a refused one as `refused`.
 
 The tests of the example go through every call that can move a ref, as someone whom a rule
-limits: a single changeset, a stack, a rebased one, a new ref, the first ref of a
-repository, and an import.
+limits: a single changeset, a stack, a rebased one, a land on a ref other than `main`, a
+new ref, the first ref of a repository, `scm land` from a checkout that began before
+`main` existed, and an import.
 
 ## Decisions
 
