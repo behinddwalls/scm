@@ -8,6 +8,10 @@ its logs, and call scm's controllers from there. The model is
 [uber/submitqueue](https://github.com/uber/submitqueue/blob/main/AGENTS.md), whose
 rule is: "The library owns behavior; the host owns integration."
 
+> Path records for [history](history.md) are not built yet
+> ([#60](https://github.com/behinddwalls/scm/issues/60)). Until then, the library only has
+> ancestry records as derived data.
+>
 > [Limits on paths](path-access.md) are not built yet
 > ([#66](https://github.com/behinddwalls/scm/issues/66)). Until then, whoever may write to a
 > repository may change every path in it.

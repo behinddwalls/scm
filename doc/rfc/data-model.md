@@ -40,11 +40,20 @@ content. Any server can cache these objects without coordinating.
 <repo>/copy/<hash of ref name>/<changeset ID>     what a rebased changeset landed as
 <repo>/gitcommit/<first 2 hex>/<git commit>       what a git commit was imported as
 <repo>/derived/ancestry/1/<changeset ID>          speeds up reading history
+<repo>/derived/paths/1/<changeset ID>             which paths 512 changesets changed
 ```
+
+> `derived/paths` is not built yet ([#60](https://github.com/behinddwalls/scm/issues/60)).
+> Until then, nothing is stored under that key, and nothing there is removed.
+
+What is under `derived` repeats what other objects say. [History](history.md) describes it.
 
 Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.
 
-Nothing is deleted. Unused objects stay until garbage collection is designed
+Nothing is deleted, except that a path record may be removed from the store so that
+a later search makes it again, once no server still holds it in the cache. The blob
+store has no call that deletes a key, so that removal is done on the store itself.
+Unused objects otherwise stay until garbage collection is designed
 ([#49](https://github.com/behinddwalls/scm/issues/49)), because deleting safely
 during uploads needs its own care.
