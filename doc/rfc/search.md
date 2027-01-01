@@ -82,8 +82,8 @@ under a key is determined only by that tree, in this order.
 
 The server reads a stored record as a stream and holds one file at a time, so that a
 record of 100 large files doesn't fill its memory. It returns matches from that record
-only once it has read the record to its end, where the checksum is. After that, the paths are exactly the files that
-belong in that record, in that order. An unsplit record has every text file in the
+only once it has read the record to its end, where the checksum is. After that, the
+paths are exactly the files that belong in that record, in that order. An unsplit record has every text file in the
 directory and below it, except a binary file or a symlink. A split marker has no files.
 Part `n` covers the files directly in the directory, from `n` times 100, and holds each of
 those that is not binary and not a symlink. A missing path, an extra path, or a path out
@@ -109,10 +109,12 @@ below it by reading trees, and stops counting at 101. To decide whether a file i
 or left out, it reads that file, and matches it then. It stores the text only of a file
 that is searched. It writes a record as a stream too. If the call stops before the record
 is stored, nothing of that record is kept, and the token still names the next place not
-yet examined. The next call reads those files again, and does not return a match or a
-skipped path that an earlier page already returned. One call holds at most 32 files in
-memory for this, however many records it makes. Landing does nothing extra, and older
-repositories need no migration.
+yet examined. The next call starts at that token and reads the files of the missing
+record again. Reading a file that an earlier page already examined does not end the
+page, and does not return that match or skipped path again. The call stops for time or
+for store calls only after it has examined a later place, unless the search is done.
+One call holds at most 32 files in memory for this, however many records it makes.
+Landing does nothing extra, and older repositories need no migration.
 A text record may be deleted and is made again. Nothing deletes one until
 [#49](https://github.com/behinddwalls/scm/issues/49) is built. An unknown format is
 `ErrUnknownFormat`. That record is left in place, and the server is too old for it. A new
@@ -161,7 +163,7 @@ returns every file of the revision.
 | The path is a file or a symlink                           | A request error, as when a directory is listed                                                           |
 | A negative or oversized `page_size`, or a bad token       | A request error                                                                                          |
 | A record is missing                                       | It is made                                                                                               |
-| A record can't be stored                                  | Every file read for it is still searched. The metric of store calls has the failure                      |
+| A record can't be stored                                  | Files read for it are still searched. The token names the next file not yet read. The metric of store calls has the failure |
 | A record can't be read as one, or does not match its tree | `ErrDamaged`, which names the key. Deleting that object repairs it                                       |
 | A record has an unknown format                            | `ErrUnknownFormat`. The record is left in place                                                          |
 | A file is missing or damaged                              | `ErrDamaged`, as when the file itself is read. No record is stored, and no answer leaves it out silently |
