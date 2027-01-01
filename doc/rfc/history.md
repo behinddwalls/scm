@@ -29,7 +29,13 @@ ancestry records, as below.
 ### What a path record holds
 
 The changesets on a line of first parents are counted from the first one. Every 512th has
-a path record, which covers it and the 511 before it. The key is
+a path record, which covers it and the 511 before it. A changeset's ancestry record stores
+its depth, the number of ancestors, so the count is that depth plus one. A record belongs
+to a changeset when that count is a multiple of 512. Counting back from the tip would put
+the records on different changesets each time the history grows. The path record is still
+checked against the parent chain, so a depth that does not match that chain does not by
+itself make a search skip a change. If the ancestry record cannot be read, that is
+`ErrDamaged`, and the error names that ancestry record. The key is
 `<repo>/derived/paths/1/<changeset ID>`. The content is JSON, compressed like every other
 record:
 
@@ -104,23 +110,24 @@ changesets one by one until it reaches the next older record, or the end of the 
 It does not use the newer record that covers that changeset.
 
 One call stops when it has listed as many changesets as the page asks for, or after it has
-read 512 records or 512 changesets, and says where to continue. That limit does not count
-the ancestry records that checking a path record reads. Checking `changesets` reads about
-16 ancestry records, because each lists 32 parents. The same reads also reach the first
-entry of `previous`. Each later entry of `previous` is looked up through ancestry records
-as well, and that takes further reads. A page can therefore be empty without being the
-last. A page that ends in the middle of a record continues there one by one, up to the
-next record.
+read 512 records or 512 changesets, and says where to continue. Making a missing record
+still finishes those 512 changesets, even if the page is already full, and then stores the
+record. That limit does not count the ancestry records that checking a path record reads.
+Checking `changesets` reads about 16 ancestry records, because each lists 32 parents. The
+same reads also reach the first entry of `previous`. Each later entry of `previous` is
+looked up through ancestry records as well, and that takes further reads. A page can
+therefore be empty without being the last. A page that ends in the middle of a record
+continues there one by one, up to the next record.
 
 ### Making a record
 
 A search that needs a record and finds none makes it only if that call has not yet read
 other changesets. It reads the 512 changesets, as it would without records, answers from
-them, and stores the record. A call makes at most one record. If it has already read other
-changesets, it stops there, and the next call makes the record. So no call reads more than
-about 512 changesets. In the example above, if the record of changeset 1,024 is missing
-after the newest 276 have been read, this call stops, and the next call makes that record.
-This has four effects:
+them, and stores the record, even if the page is already full. A call makes at most one
+record. If it has already read other changesets, it stops there, and the next call makes
+the record. So no call reads more than about 512 changesets. In the example above, if the
+record of changeset 1,024 is missing after the newest 276 have been read, this call stops,
+and the next call makes that record. This has four effects:
 
 - **Landing does nothing extra** and takes as long as before.
 - **Older and newly imported repositories need no migration.** The first search of a
