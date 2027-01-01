@@ -1,4 +1,0 @@
-#!/bin/sh
-# The jobs in ci-jobs.yml come from main, and still call this path. Once they call
-# tool/bazel, this folder goes.
-exec "$(dirname "$0")/../tool/bazel" "$@"

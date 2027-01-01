@@ -1,5 +1,0 @@
-# See the comment in bazel, beside this file.
-alias(
-    name = "buf",
-    actual = "//tool:buf",
-)
