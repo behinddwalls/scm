@@ -143,7 +143,8 @@ match or skipped path again. A token is refused if the pattern, folder or flags 
 A call that stops early keeps the records that it has made.
 
 A caller needs read access to the repository, which the host checks as for every other
-call.
+call. [Path rules](path-access.md) limit changing a path, and not reading it, so a search
+returns every file of the revision.
 
 ### When something fails
 

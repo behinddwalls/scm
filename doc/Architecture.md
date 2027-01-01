@@ -10,6 +10,7 @@ works in the finished project, and why:
 | How a change gets onto a branch, conflicts, and what a crash leaves behind | [Landing](rfc/landing.md)         |
 | Listing changesets, and those that changed one file                       | [History](rfc/history.md)         |
 | Finding text in files, without a checkout                                 | [Search](rfc/search.md)           |
+| Keeping some folders for a few people to change                           | [Access to paths](rfc/path-access.md) |
 | The storage contracts, the choice of database, and adding your own store  | [Stores](rfc/stores.md)           |
 | The packages, who owns what, and what your own server has to do            | [scm as a library](rfc/library.md) |
 | Containers, settings and running several servers                          | [Running a server](rfc/server.md) |

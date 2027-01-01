@@ -34,12 +34,17 @@ move a ref whose newest entry has a format it doesn't know.
    Ancestors that the ref does not have yet are rebased and landed in the same
    move, so a stack of up to 100 changesets lands completely or not at all. An
    ancestor that already landed as a rebased copy is skipped.
-8. The server moves the ref with one conditional update, which succeeds only if
+8. (Not built yet, [#66](https://github.com/behinddwalls/scm/issues/66). Until then, the
+   server goes on with the next step.) If the host
+   [limits who may change some paths](path-access.md), the server asks it about every
+   path that the changesets to be landed change, after any rebase. If the host
+   refuses one, nothing lands.
+9. The server moves the ref with one conditional update, which succeeds only if
    the version is unchanged. If it has changed, the server goes back to step 4,
    and after a set number of tries returns a retryable error.
-9. The server writes the new ref log entry, then the land record, and only then
-   replies that the change landed. If it can't store them, it returns a
-   retryable error, and repeating the request finishes the job.
+10. The server writes the new ref log entry, then the land record, and only then
+    replies that the change landed. If it can't store them, it returns a
+    retryable error, and repeating the request finishes the job.
 
 Step 5 replaces a multi-table transaction. A ref can't move past a version until
 that version's log entry exists. So only the newest entry can ever be missing,
