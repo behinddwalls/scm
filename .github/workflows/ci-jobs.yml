@@ -45,6 +45,7 @@ jobs:
           make tidy
           git add --all
           git diff --cached --exit-code
+      - run: make lint
       # For a deliberate break, label the pull request "breaking-api" and push.
       - name: Check that the API stays compatible with main
         if: >-
