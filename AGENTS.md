@@ -210,8 +210,8 @@ own" includes one that `/craft:loop` tells a round to finish.
 - **Two reviews cover its latest commit.** Only a clean update from `main` needs no
   new review. One is `/craft:review`, done by someone who didn't write the change,
   such as a fresh subagent. It also looks at the design: clear boundaries, easy to
-  test, and simple enough for a newcomer. The other is Claude Code's own
-  `/code-review high`. What they find is fixed. If you think that a finding is wrong,
+  test, and simple enough for a newcomer. The other is a standard code review that
+  the reviewing model provides. What they find is fixed. If you think that a finding is wrong,
   a fresh reviewer has to agree, and the pull request says why. A real problem that
   was there before goes in an issue of its own.
 - **Every check in CI has passed on the latest commit.** Look for yourself, because
