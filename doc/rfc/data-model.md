@@ -44,6 +44,7 @@ content. Any server can cache these objects without coordinating.
 ```
 
 > `derived/paths` is not built yet ([#60](https://github.com/behinddwalls/scm/issues/60)).
+> Until then, nothing is stored under that key.
 
 What is under `derived` repeats what other objects say. [History](history.md) describes it.
 

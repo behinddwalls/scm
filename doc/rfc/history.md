@@ -35,14 +35,37 @@ record:
 | Field        | What it holds                                                                                                    |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | `changesets` | The IDs of the 512, newest first                                                                                 |
-| `paths`      | For each path that changed, the first 4 bytes of its SHA-256 hash, and the positions in `changesets` that changed it |
+| `paths`      | For each path that changed, the first 4 bytes of the SHA-256 of the path as the changeset stores it, and the positions in `changesets` that changed it |
 | `large`      | The positions of changesets with more than 1,000 changed paths. Their paths are not in `paths`                    |
 | `previous`   | The next 32 changesets further back that a record belongs to, whether or not it has been made, so that the server can read these at once |
+
+The JSON uses those field names. A changeset ID is written as text, as in other records. A
+path hash is 8 lower-case hex digits. A position is counted from 0 in `changesets`. Path
+keys are written in sorted order, so two servers that make the same record write the same
+content.
 
 The server always reads a changeset that a record names, and looks for the whole path in
 it. So two paths with the same hash cost a read, and never give a wrong answer. The same
 goes for `large`, which keeps a huge import from making a huge record. No record can be
 larger than about 10 MB before it is compressed.
+
+Before a server uses a record, it checks it. The record is `ErrDamaged` unless all of this
+holds:
+
+- It is JSON with `changesets`, `paths`, `large` and `previous`. A missing field is
+  damaged. `paths` and `large` may be empty.
+- `changesets` is the changeset in the key, followed by its 511 first parents, newest
+  first. The ancestry records say what those parents are.
+- Every position in `paths` and `large` is inside those 512.
+- `previous` is the ancestors 512, 1,024 and so on further back, as many as exist, up to
+  32. It is empty only when no earlier record belongs on this line.
+
+A record that fails these checks can name the wrong changesets, or skip the rest of the
+history. Those checks do not read the 512 changesets, so they cannot tell whether `paths`
+names every change. The search trusts a record that passes them for which changesets to
+skip. If a well-formed record left a change out, file history would leave that changeset
+out. Deleting the object repairs it, because the next search makes it again. A server that
+writes such records needs the next number in the key, so that old records are not read.
 
 ### Finding a file's changesets
 
@@ -55,9 +78,10 @@ For `scm log --file docs/setup.md` on a history of 1,300 changesets:
 3. It reads the record of changeset 512, which `previous` named. That names none, and
    there is nothing before it.
 
-One call stops after it has read 512 records or 512 changesets, and says where to
-continue. A page can therefore be empty without being the last. A page that ends in the
-middle of a record continues there one by one, up to the next record.
+One call stops when it has listed as many changesets as the page asks for, or after it has
+read 512 records or 512 changesets, and says where to continue. A page can therefore be
+empty without being the last. A page that ends in the middle of a record continues there
+one by one, up to the next record.
 
 ### Making a record
 
@@ -65,12 +89,15 @@ The first search that needs a record and finds none makes it. It reads the 512 c
 as it would without records, answers from them, and stores the record. A call makes at
 most one record, and only if it hasn't read other changesets before. Otherwise it stops
 there, and the next call makes it. So no call reads more than about 512 changesets. This
-has three effects:
+has four effects:
 
 - **Landing does nothing extra** and takes as long as before.
 - **Older and newly imported repositories need no migration.** The first search of a
   long history takes about a third longer than one without records, and each part of it is
   slow only once. A search that is stopped keeps the records it has made.
+- **Older servers ignore these records.** A newer server can read a repository that an
+  older one wrote, because a missing record is made on the first search. Rolling back is
+  safe for the same reason.
 - **Records can be deleted** at any time, and are made again.
 
 Two servers that make the same record at once write the same content. The changesets in
@@ -82,14 +109,15 @@ Two servers that make the same record at once write the same content. The change
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | A record is missing                     | It is made                                                                                      |
 | A record can't be stored                | The search still answers, because it has read the changesets. The metric of store calls has the failure, and a later search tries again |
-| A record can't be read as one, doesn't have 512 changesets starting with the one in its key, or names a position outside them | `ErrDamaged`, which names the key. Deleting that object repairs it, because it is made again. A server caches a record only after these checks |
+| A record fails the checks above         | `ErrDamaged`, which names the key. Deleting that object repairs it, because it is made again. A server caches a record only after these checks |
 | The store is slow or down               | The call fails, and can be repeated                                                             |
 
 ### How fast it is
 
-Measured with a prototype on 100,300 changesets, with 30 ms added to each blob store call.
-The changed paths are those of the Kubernetes repository's main line, 10 per changeset,
-repeated once its 60,334 changesets ran out. The file changed once.
+A prototype used a history of 100,300 changesets, with 30 ms added to each blob store
+call. The changed paths are those of the Kubernetes repository's main line, 10 per
+changeset, repeated once its 60,334 changesets ran out. The file changed once. The times
+with records, and the time to make one record, were measured on that history.
 
 |                                         | Time               |
 | --------------------------------------- | ------------------ |
@@ -99,11 +127,14 @@ repeated once its 60,334 changesets ran out. The file changed once.
 | With records, again on the same server  | 0.2 seconds        |
 | Making one record                       | 1.4 seconds, of which 1.0 is reading the changesets |
 
-The first two times are worked out from 7,680 changesets and from 10 records. The 195
-records take 8 MB, where the changesets take 64 MB. Both ways found the same changesets,
-for this file and for one that changed 2,898 times.
+The first two times are worked out from searching 7,680 changesets and from making 10
+records, then scaled to 100,300. The 195 records take 8 MB, where the changesets take
+64 MB. Both ways found the same changesets, for this file and for one that changed 2,898
+times.
 
-## Decisions
+### Decisions
+
+These decisions are part of the design that is not built yet.
 
 **What is stored for each range?** The paths themselves, as short hashes. A Bloom filter
 would only say whether a path changed somewhere in the range. The server would then have
