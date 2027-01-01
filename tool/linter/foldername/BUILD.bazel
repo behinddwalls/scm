@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "foldername_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/behinddwalls/scm/tool/linter/foldername",
+    visibility = ["//visibility:private"],
+)
+
+go_binary(
+    name = "foldername",
+    embed = [":foldername_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "foldername_test",
+    srcs = ["main_test.go"],
+    embed = [":foldername_lib"],
+    deps = ["//test/testutil/testgit"],
+)
