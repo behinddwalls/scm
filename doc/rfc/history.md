@@ -56,12 +56,14 @@ holds:
 
 - It is JSON with `changesets`, `paths`, `large` and `previous`. A missing field, or a
   field that is null, is damaged. `paths` and `large` may be empty. `paths` is an object
-  whose keys are each 8 lower-case hex digits, with no key repeated.
+  whose keys are each 8 lower-case hex digits, with no key repeated. Each value is a
+  non-empty list of positions.
 - `changesets` is the changeset in the key, followed by its 511 first parents, newest
   first. Each ID is the text other records use. The ancestry records say what those
-  parents are. If an ancestry record is itself damaged, that is `ErrDamaged` too.
-- Every position in `paths` and `large` is inside those 512, and each list names a
-  position only once.
+  parents are. If an ancestry record is itself damaged, that is `ErrDamaged` too, and
+  the error names that ancestry record.
+- Every position in `paths` and `large` is inside those 512. Each list names a position
+  only once, in ascending order. No position is in both `paths` and `large`.
 - `previous` is the ancestors 512, 1,024 and so on further back, as many as exist, up to
   32. It is empty only when no earlier record belongs on this line.
 
@@ -71,9 +73,11 @@ names every change. The search trusts a record that passes them for which change
 skip. If a well-formed record left a change out, file history would leave that changeset
 out. Checking every path against the changesets would read those 512 again, which is what
 the record is there to avoid. When this is built, a test compares random histories with and
-without records, as [#60](https://github.com/behinddwalls/scm/issues/60) asks. Deleting the
-object repairs a wrong record once no server still has it in its cache. A server that
-writes such records needs the next number in the key, so that old records are not read.
+without records, as [#60](https://github.com/behinddwalls/scm/issues/60) asks. A record
+that fails the checks is not cached, so deleting it repairs it at once. A well-formed
+wrong record may already be cached, and the cache does not expire, so repairing that one
+means deleting it and restarting the servers. The corrected server uses the next number
+in the key, so that old records are not read.
 
 ### Finding a file's changesets
 
@@ -118,7 +122,7 @@ Two servers that make the same record at once write the same content. The change
 | --------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | A record is missing, and one belongs to that changeset | It is made                                                           |
 | A record can't be stored                | The search still answers, because it has read the changesets. The metric of store calls has the failure, and a later search tries again |
-| A record fails the checks above         | `ErrDamaged`, which names the key. Deleting that object repairs it once no server still caches it. A server caches a record only after these checks |
+| A record fails the checks above         | `ErrDamaged`, which names the damaged record. If that is the path record, deleting it repairs it, because a record that fails the checks is not cached. If an ancestry record is damaged, deleting the path record does not help |
 | The store is slow or down               | The call fails, and can be repeated                                                             |
 
 ### How fast it is
@@ -127,8 +131,8 @@ A prototype used a history of 100,300 changesets, with 30 ms added to each blob 
 call. The changed paths are those of the Kubernetes repository's main line, 10 per
 changeset, repeated once its 60,334 changesets ran out. The file changed once. The times
 with records, and the time to make one record, were measured on that history, before the
-checks above were added. Those checks also read ancestry records, so a later measurement
-has to include them.
+checks above were added. Those checks also read ancestry records, about 16 for each path
+record, so a later measurement has to include them.
 
 |                                         | Time               |
 | --------------------------------------- | ------------------ |
