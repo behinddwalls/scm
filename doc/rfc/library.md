@@ -99,10 +99,11 @@ When someone lands a change through the example server:
    result into the API's message, and logs and measures the call.
 
 The first `scm land` of a new repository calls `CreateRef` for the checkout's ref,
-not `Land`. A caller whom a rule limits cannot create a ref that does not exist yet.
-If that ref already points at the changeset, `CreateRef` succeeds. If it points at
-another changeset, `CreateRef` says the ref exists, and `scm land` then lands, where
-`Allow` checks the paths.
+not `Land`. For a caller whom a rule limits, the host sets `OnlyFromMain`. A missing
+ref may be created only at a changeset that is on `main`, and not at all if there is
+no `main` yet. If that ref already points at the changeset, `CreateRef` succeeds. If
+it points at another changeset, `CreateRef` says the ref exists, and `scm land` then
+lands, where `Allow` checks the paths.
 
 Limits that protect the server's memory are the controllers' own, such as how many IDs
 one call may name. The size of a message belongs to the host. So methods that return
@@ -135,7 +136,7 @@ functions, such as `Recover`, and not a command of `scm-server`.
 | The request can't work as it stands                     | An error for which `IsRequestError` is true                          | The error's text                                                  |
 | The content that the host passes in stops with an error | The host's own error, so that the host can recognize it              | What went wrong with the upload, such as a message over the limit |
 | The call was canceled or ran out of time                | An error, while the call's context says which                        | That it was canceled or took too long                             |
-| The host's `Allow` refuses a path                       | The host's own error                                                 | That the caller may not change this path, and the rule            |
+| The host's `Allow` refuses a path                       | The host's own error                                                 | That the caller may not change this path, and the rule, and names `scm land <changeset ID>` and `scm uncommit` |
 | A ref may only be made from `main`, and isn't           | `ErrNotFromMain`                                                     | That the caller may only make refs from `main`                    |
 | Others kept moving the ref first                        | `ErrContention`                                                      | To try again                                                      |
 | A store is slow or down                                 | The store's error. Repeating a land with the same request ID is safe | That it can't be done now                                         |

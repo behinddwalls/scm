@@ -65,8 +65,9 @@ landed:
 - **A repeated request** that has landed gets its first result, and is not checked again.
 
 For `CreateRef`, the host sets `OnlyFromMain` in the request of a caller whom a rule of
-the repository limits. `main` includes a changeset when that changeset is on `main`. A
-changeset that landed as a rebased copy is not itself on `main`; the copy is. If the ref
+the repository limits. A changeset is on `main` when it is `main`'s current changeset
+or an ancestor of it. A changeset that landed as a rebased copy is not itself on
+`main`; the copy is. If the ref
 does not exist yet, the library refuses a changeset that is not on `main`, and every
 changeset if there is no `main` yet. It returns `ErrNotFromMain`, which the host turns
 into `PERMISSION_DENIED`. After a land that rebased, the changeset on `main` is the
