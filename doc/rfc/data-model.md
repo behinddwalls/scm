@@ -4,8 +4,8 @@ What the server stores, and where.
 
 ## Objects
 
-Everything except a ref is immutable and named by the SHA-256 hash of its
-content. Any server can cache these objects without coordinating.
+Blobs, trees and changesets are immutable and named by the SHA-256 hash of
+their content. Any server can cache these objects without coordinating.
 
 | Object    | What it holds                                                                           | Stored in  |
 | --------- | --------------------------------------------------------------------------------------- | ---------- |
@@ -47,8 +47,8 @@ content. Any server can cache these objects without coordinating.
 > `derived/text` is not built yet ([#61](https://github.com/behinddwalls/scm/issues/61)).
 
 What is under `derived` repeats what other objects say, and is named by the object it
-repeats, not by a hash of the record. A reader checks it, as [History](history.md) and
-[Search](search.md) describe.
+repeats, not by a hash of the record. [History](history.md) describes ancestry records.
+[Search](search.md) describes how a text record is checked.
 
 Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.
