@@ -11,6 +11,10 @@ rule is: "The library owns behavior; the host owns integration."
 > Path records for [history](history.md) are not built yet
 > ([#60](https://github.com/behinddwalls/scm/issues/60)). Until then, the library only has
 > ancestry records as derived data.
+>
+> [Limits on paths](path-access.md) are not built yet
+> ([#66](https://github.com/behinddwalls/scm/issues/66)). Until then, whoever may write to a
+> repository may change every path in it.
 
 ## The parts
 
@@ -71,7 +75,8 @@ value and not two.
 
 **The controllers don't check access.** Whoever can call them can do everything in every
 repository. The host finds out who is calling, and decides whether they may do it, before
-it calls a controller:
+it calls a controller. A host can also [keep some paths for a few people](path-access.md),
+and then passes that decision into the call:
 
 | Access | Operations                                                                               |
 | ------ | ---------------------------------------------------------------------------------------- |
@@ -89,9 +94,20 @@ When someone lands a change through the example server:
 1. `handler` reads the access token from the request, and `auth` says that it belongs to
    Ada. Without a known token, the request ends here.
 2. `handler` asks `auth` whether Ada may write in `project`. If not, it ends here.
-3. `handler` calls `c.Refs.Land` with Ada's name and email address.
-4. `Land` moves the ref, and returns the new head, a conflict or an error. `handler`
-   turns that into the API's message, and logs and measures the call.
+3. If a rule of `project` limits Ada, `handler` fills in `Allow`. It calls
+   `c.Refs.Land` with Ada's name and email address.
+4. `Land` rebases if the ref has moved, and may return a conflict without moving
+   the ref. A clean rebase goes on. If `Allow` is set, `Land` asks it about each
+   path that landing would change. It moves the ref only if nothing refused.
+   A conflict or a refusal leaves the ref where it was. `handler` turns the
+   result into the API's message, and logs and measures the call.
+
+The first `scm land` of a new repository calls `CreateRef` for the checkout's ref,
+not `Land`. For a caller whom a rule limits, the host sets `OnlyFromMain`. A missing
+ref may be created only at a changeset that is on `main`, and not at all if there is
+no `main` yet. If that ref already points at the changeset, `CreateRef` succeeds. If
+it points at another changeset, `CreateRef` says the ref exists, and `scm land` then
+lands, where `Allow` checks the paths.
 
 Limits that protect the server's memory are the controllers' own, such as how many IDs
 one call may name. The size of a message belongs to the host. So methods that return
@@ -124,6 +140,8 @@ functions, such as `Recover`, and not a command of `scm-server`.
 | The request can't work as it stands                     | An error for which `IsRequestError` is true                          | The error's text                                                  |
 | The content that the host passes in stops with an error | The host's own error, so that the host can recognize it              | What went wrong with the upload, such as a message over the limit |
 | The call was canceled or ran out of time                | An error, while the call's context says which                        | That it was canceled or took too long                             |
+| The host's `Allow` refuses a path                       | The host's own error                                                 | That the caller may not change this path, and the rule, and names `scm land <changeset ID>` and `scm uncommit` |
+| A ref may only be made from `main`, and isn't           | `ErrNotFromMain`                                                     | That the caller may only make refs from `main`                    |
 | Others kept moving the ref first                        | `ErrContention`                                                      | To try again                                                      |
 | A store is slow or down                                 | The store's error. Repeating a land with the same request ID is safe | That it can't be done now                                         |
 | A newer server wrote to the repository                  | `ErrUnknownFormat`. The host has to be updated                       | That the server is too old for this repository                    |
@@ -164,9 +182,15 @@ them.
   for one level of access less than it needs, every call that names a repository must be
   refused as forbidden, before anything else in it is looked at. Only `GetInfo` names
   none.
+- **A host that limits paths does so in three places.** For callers whom a rule limits, it
+  sets `Allow` for every land and `OnlyFromMain` for every new ref, and refuses all of
+  `c.Imports`. If it forgets one, that way is open. See [Access to paths](path-access.md).
 - **Only the text of request errors reaches a client.** For any other error, a client gets
-  a fixed text. In the example, a test uses stores that fail with an address in their
-  error, and with an API code on it.
+  a fixed text. The host also tells the client when `ErrNotFromMain` says a ref may only
+  be made from `main`. The only other exceptions are the host's own errors that a
+  controller hands back: a refusal from `Allow`, and an upload that stopped. In the
+  example, a test uses stores that fail with an address in their error, and with an API
+  code on it.
 - **A copy uses its own `auth`, `handler` and `handlertest`.** They are packages of their
   own, so copied files still import ours until those lines are changed. The example's
   README gives the command that changes them. Otherwise, edits to the copied access checks
