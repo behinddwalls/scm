@@ -52,6 +52,10 @@ install: ## Build scm, and copy it to ~/.local/bin or the folder in BIN
 	mkdir -p $(BIN)
 	install -m 755 "$$(./tool/bazel cquery --ui_event_filters=-info --noshow_progress --stamp --output=files //cli/scm)" $(BIN)/scm
 
+.PHONY: lint
+lint: ## Check the names of folders
+	$(RUN) //tool/linter/foldername
+
 .PHONY: tidy
 tidy: ## Format the code, and update every file that is made from others
 	$(GO) mod tidy
