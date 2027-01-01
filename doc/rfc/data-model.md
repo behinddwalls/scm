@@ -46,8 +46,9 @@ content. Any server can cache these objects without coordinating.
 
 > `derived/text` is not built yet ([#61](https://github.com/behinddwalls/scm/issues/61)).
 
-What is under `derived` repeats what other objects say. [History](history.md) and
-[Search](search.md) describe it.
+What is under `derived` repeats what other objects say, and is named by the object it
+repeats, not by a hash of the record. A reader checks it, as [History](history.md) and
+[Search](search.md) describe.
 
 Blobs are stored per repository, so knowing a hash never exposes a file from a
 repository you can't read.

@@ -12,9 +12,12 @@ scm grep -i --revision main 'retry' server   # only the folder server
 scm grep -F --repo project 'a.b()'           # plain text, with no checkout
 ```
 
-It prints the path, line number and line of each match, and at the end the changeset that
-it searched. A checkout of only some folders still searches the whole changeset, unless
-you name a folder. Local edits are not searched.
+It prints the path, line number and line of each matching line, once, and at the end the
+changeset that it searched. `scm grep` asks again while `next_page_token` is set, also when
+a page is empty, and prints the changeset only after the last page. With `--repo` and no
+revision, it searches `main`. In a checkout, a folder is relative to the current folder. A
+checkout of only some folders still searches the whole changeset, unless you name a folder.
+Local edits are not searched.
 
 ## What is searched
 
@@ -48,8 +51,10 @@ directly in it is slower: after any change in it, all of them are read again.
 
 Reading each file by itself is too slow, because each is a call to the blob store. The
 server therefore keeps copies of the text of up to 100 files together, in **text
-records**. It reads all records of the folder and matches every line. There is no index of
-words.
+records**. It reads the tree of the folder, and from that tree it knows the child folders
+and, when a directory is split, how many files are directly in it. So it knows which
+records to read. The store cannot list keys. A missing record is made. A part past the last
+one is not asked for. Then it matches every line. There is no index of words.
 
 ### Text records
 
@@ -61,26 +66,31 @@ A record belongs to a directory, and its key has the ID of the directory's tree:
 | More than that                                 | `<repo>/derived/text/1/<tree ID>` only says that it is split. `<tree ID>.0`, `<tree ID>.1` and so on have the files directly in it, 100 each. Every folder in it has records of its own |
 
 A record is a format number and one compressed stream. For each file, it has the path from
-the directory, the size and the text. For a skipped file, it has only the path. The files
-directly in a folder come first, and then its folders, both by name. Answers come in the
-same order.
+the directory, the size and the text. For a skipped file, it has only the path, and the
+blob's contents are not read. Skipped files count toward the 100. The files directly in a
+folder come first, and then its folders, both by name. Answers come in the same order. The
+record under a key is determined only by that tree, in this order.
 
 The server reads a record as a stream and holds one file at a time, so that a record of
 100 large files doesn't fill its memory. It returns matches only once it has read the
-record to its end, where the checksum is. If a call has to stop in the middle of a record,
-it stops matching but still reads the rest. The next call reads the record again, and goes
-on matching at the line where the last one stopped. Text records don't go into the cache
-for trees and changesets, where they would push those out.
+record to its end, where the checksum is. After that, its paths are exactly the files that
+belong in that record, according to the tree, and each stored size is the length of the
+text stored with it. Otherwise the record is `ErrDamaged`. If a call has to stop in the
+middle of a record, it stops matching but still reads the rest. The next call reads the
+record again, and goes on matching at the line where the last one stopped. Text records
+don't go into the cache for trees and changesets, where they would push those out.
 
 A tree's ID stands for everything below it. So a record is never out of date, and two
 revisions share the records of all directories that are the same in both.
 
 ### Making a record
 
-The first search that needs a record makes it. It counts the files below the directory by reading trees, and stops counting at
-101. It writes a record as a stream too. One call holds at most 32 files in memory for
-this, however many records it makes. Landing does nothing extra, older repositories need
-no migration, and records can be deleted at any time and are made again.
+The first search that needs a record makes it. It counts the files below the directory by
+reading trees, and stops counting at 101. It writes a record as a stream too. One call
+holds at most 32 files in memory for this, however many records it makes. Landing does
+nothing extra, older repositories need no migration, and records can be deleted at any
+time and are made again. An unknown format is `ErrUnknownFormat`. That record is left in
+place, and the server is too old for it. A new format uses a new number in the key.
 
 After a land, only the directories that changed need new records. For example, a change to
 `server/refs/move.go` changes the trees of `server/refs`, `server` and the root. If
@@ -97,25 +107,32 @@ again, and the files directly in `server` and in the root.
 | `pattern`, `plain_text`, `ignore_case`               | `matches`: `path`, `line_number`, `line` as bytes, and `cut`     |
 | `page_size`, up to 1,000, and `page_token`           | `skipped_paths`, and `next_page_token`   |
 
-One call stops at `page_size` matches and skipped paths, after about 1,000 store calls, or
+`page_size` is at most 1,000. Zero means 100. `cut` is true when the line was cut. One call
+stops at `page_size` matches and skipped paths together, after about 1,000 store calls, or
 after 5 seconds of work or 20 with waiting, and says where to continue. A page can be
 empty without being the last. The token holds the changeset, so that all pages search the
-same one even if the ref moves, and the file and line to go on from. A call that stops
-early keeps the records that it has made.
+same one even if the ref moves, and the pattern, folder, flags, and next path to go on
+from. A skipped path is a place to continue, as a match is. A token is refused if the
+pattern, folder or flags differ. A call that stops early keeps the records that it has
+made.
 
 A caller needs read access to the repository, which the host checks as for every other
 call.
 
 ### When something fails
 
-| What fails                            | What happens                                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| The pattern is not valid, or too large | A request error that says why                                                                                |
-| A record is missing                   | It is made                                                                                                   |
-| A record can't be stored              | The search still answers from the files it read. The metric of store calls has the failure                   |
-| A record can't be read as one         | `ErrDamaged`, which names the key. Deleting that object repairs it                                           |
-| A file is missing or damaged          | `ErrDamaged`, as when the file itself is read. No record is stored, and no answer leaves it out silently     |
-| The server is too old for the call    | `scm grep` says so                                                                                           |
+| What fails                                                | What happens                                                                                             |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The pattern is not valid, or too large                    | A request error that says why                                                                            |
+| The revision or the folder does not exist                 | Not found, as when a file is read                                                                        |
+| The path is a file                                        | A request error, as when a directory is listed                                                           |
+| `page_size` is over 1,000, or the token is not valid      | A request error                                                                                          |
+| A record is missing                                       | It is made                                                                                               |
+| A record can't be stored                                  | The search still answers from the files it read. The metric of store calls has the failure               |
+| A record can't be read as one, or does not match its tree | `ErrDamaged`, which names the key. Deleting that object repairs it                                       |
+| A record has an unknown format                            | `ErrUnknownFormat`. The record is left in place                                                          |
+| A file is missing or damaged                              | `ErrDamaged`, as when the file itself is read. No record is stored, and no answer leaves it out silently |
+| The server is too old for the call                        | `scm grep` says so                                                                                       |
 
 ## How fast it is
 
