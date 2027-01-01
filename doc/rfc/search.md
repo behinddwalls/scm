@@ -55,11 +55,13 @@ Reading each file by itself is too slow, because each is a call to the blob stor
 server therefore keeps copies of the text of up to 100 files together, in **text
 records**. It counts the files in the folder and below it by reading trees, and stops at
 101. If that count is at most 100, it reads the one record of that folder. If the count is
-over 100, the folder is split: it reads each part of the files directly in it, and does
-the same for each child folder. The tree says how many files are directly in a split
-folder, so it knows which parts to read. The store cannot list keys. A missing record is
-made. A part past the last one is not asked for. Then it matches every line. There is no
-index of words.
+over 100, the folder is split: it reads the marker at that folder's tree ID, then each
+part of the files directly in it, and does the same for each child folder. A missing
+marker is made. The marker must have no files. A marker that cannot be read as one is
+`ErrDamaged`, and one with an unknown format is `ErrUnknownFormat`. The tree says how
+many files are directly in a split folder, so it knows which parts to read. The store
+cannot list keys. A missing record is made. A part past the last one is not asked for.
+Then it matches every line. There is no index of words.
 
 ### Text records
 
@@ -134,7 +136,8 @@ token holds the changeset, so that all pages search the same one even if the ref
 and the pattern, folder, flags, and the next path and line not yet examined. After a
 match on line N, that is line N+1, or the next path if the file has no later line. After
 a skipped path, that is the next path. After a line that did not match, that is the
-following line, or the next path. An empty page still names a later place, so the search
+following line, or the next path. A file with no lines has no line to examine, so the
+next place is the next path. An empty page still names a later place, so the search
 moves on. The next call starts at that path and line, and does not return an earlier
 match or skipped path again. A token is refused if the pattern, folder or flags differ.
 A call that stops early keeps the records that it has made.
