@@ -19,7 +19,9 @@ The server ships as one container image that runs in two ways.
   Bazel builds it for amd64 and arm64. It is not published, because the server is
   [an example](library.md#decisions).
 - **Settings.** Environment variables, and a mounted file for access tokens.
-  Secrets are never baked into the image.
+  [Limits on paths](path-access.md) add a mounted rules file
+  ([#66](https://github.com/behinddwalls/scm/issues/66)). Until then, there is no such
+  file. Secrets are never baked into the image.
 - **Database changes.** Schema migrations run as a separate `migrate` command,
   so several servers never race to apply them. Its README says how
   to update.
