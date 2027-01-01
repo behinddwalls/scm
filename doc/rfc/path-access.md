@@ -100,8 +100,11 @@ of access tokens:
   `infra/dns` can narrow the one for `infra`, and never opens it.
 - A path is compared without regard to upper and lower case, or to the two ways of writing
   an accent in Unicode. On some computers, `Infra` and `infra` are the same folder.
+- Names are compared in full. After that comparison, `infra` covers `infra` and the paths
+  below it, and not `infrastructure`.
 - A rule names one repository, and `*` is refused.
-- The server doesn't start if a repository's name or a path is not valid, a rule has no
+- If `SCM_PATH_RULES_FILE` is set and the file can't be read, the server doesn't start.
+  It also doesn't start if a repository's name or a path is not valid, a rule has no
   writers, or a writer is empty or has no token. A caller without an email address matches
   no writer. It can't tell that a valid name is misspelled, and
   such a rule protects nothing. So it logs all rules when it starts.
@@ -119,7 +122,8 @@ token may not do something. `scm land` shows the text. For a host, both are new 
 that it can leave out. The metric of lands counts a refused one as `refused`.
 
 The tests of the example go through every call that can move a ref, as someone whom a rule
-limits: a single changeset, a stack, a rebased one, a new ref and an import.
+limits: a single changeset, a stack, a rebased one, a new ref, the first ref of a
+repository, and an import.
 
 ## Decisions
 
